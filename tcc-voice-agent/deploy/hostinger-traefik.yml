@@ -11,7 +11,8 @@
 #   POSTGRES_PASSWORD=<letters and digits>
 #   INTERNAL_API_KEY=<long random>         your console sign-in key
 #   BOLNA_WEBHOOK_TOKEN=<long random>      signs every webhook link
-#   plus anything from .env.example (engine keys, seller GSTIN, Razorpay, …)
+#   plus any other setting from .env.example (engine keys, seller GSTIN and state, Razorpay, …):
+#   every one of them is named under `environment:` below and reaches the app once you set it here.
 name: tcc-voice
 services:
   app:
@@ -31,37 +32,90 @@ services:
       BOLNA_WEBHOOK_TOKEN: ${BOLNA_WEBHOOK_TOKEN:?Set BOLNA_WEBHOOK_TOKEN}
       DRY_RUN: ${DRY_RUN:-true}
       SEED_DEMO: ${SEED_DEMO:-false}
-      DEFAULT_ENGINE: ${DEFAULT_ENGINE:-bolna}
-      BOLNA_API_KEY: ${BOLNA_API_KEY:-}
-      BOLNA_FROM_NUMBER: ${BOLNA_FROM_NUMBER:-}
-      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
-      ELEVENLABS_PHONE_NUMBER_ID: ${ELEVENLABS_PHONE_NUMBER_ID:-}
-      ELEVENLABS_WEBHOOK_SECRET: ${ELEVENLABS_WEBHOOK_SECRET:-}
-      ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID:-}
-      SELLER_NAME: ${SELLER_NAME:-The Consulting Crew}
-      SELLER_GSTIN: ${SELLER_GSTIN:-}
-      SELLER_ADDRESS: ${SELLER_ADDRESS:-Jaipur, Rajasthan, India}
-      SELLER_EMAIL: ${SELLER_EMAIL:-}
-      SELLER_PHONE: ${SELLER_PHONE:-}
-      SELLER_BANK_DETAILS: ${SELLER_BANK_DETAILS:-}
-      SELLER_UPI: ${SELLER_UPI:-}
-      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
-      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
-      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
-      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
-    # Fetch the pinned release, install its three dependencies, run as the unprivileged `node` user.
+      VOICE_RELEASE: ${VOICE_RELEASE}
+      # Every other setting of .env.example. A name with no value here is handed to the app only when
+      # it is set in the project environment; when it is not, the app uses its built-in default.
+      DB_SCHEMA:
+      PG_POOL_MAX:
+      RATE_LIMIT_PER_MIN:
+      INVOICE_LINK_SECRET:
+      INVOICE_LINK_DAYS:
+      DEFAULT_ENGINE:
+      BOLNA_API_KEY:
+      BOLNA_BASE_URL:
+      BOLNA_FROM_NUMBER:
+      BOLNA_TELEPHONY_PROVIDER:
+      BOLNA_LLM_PROVIDER:
+      BOLNA_LLM_MODEL:
+      BOLNA_VOICE_ID:
+      ELEVENLABS_API_KEY:
+      ELEVENLABS_PHONE_NUMBER_ID:
+      ELEVENLABS_TELEPHONY:
+      ELEVENLABS_WEBHOOK_SECRET:
+      ELEVENLABS_VOICE_ID:
+      ELEVENLABS_TTS_MODEL:
+      CALL_WINDOW_START:
+      CALL_WINDOW_END:
+      OPTOUT_SUPPRESSION_DAYS:
+      REQUIRE_DLT_FOR_PROMO:
+      DND_SCRUB_URL:
+      DND_SCRUB_KEY:
+      RETENTION_DAYS:
+      MAX_CALLS_PER_NUMBER_PER_DAY:
+      TRIAL_MINUTES:
+      CAMPAIGN_MAX_CONTACTS:
+      CAMPAIGN_MAX_OPEN:
+      SELLER_NAME:
+      SELLER_GSTIN:
+      SELLER_STATE_CODE:
+      SELLER_STATE:
+      SELLER_ADDRESS:
+      SELLER_EMAIL:
+      SELLER_PHONE:
+      SELLER_PAN:
+      SELLER_BANK_DETAILS:
+      SELLER_UPI:
+      INVOICE_PREFIX:
+      SAC_CODE:
+      COGS_PER_MIN:
+      INVOICE_DUE_DAYS:
+      RAZORPAY_KEY_ID:
+      RAZORPAY_KEY_SECRET:
+      RAZORPAY_WEBHOOK_SECRET:
+      SLACK_WEBHOOK_URL:
+      INTERAKT_API_KEY:
+      ESCALATION_WHATSAPP:
+      INTERAKT_TPL_TEAM_ALERT:
+      ZOHO_CLIENT_ID:
+      ZOHO_CLIENT_SECRET:
+      ZOHO_REFRESH_TOKEN:
+      ZOHO_ACCOUNTS_URL:
+      ZOHO_API_DOMAIN:
+      SITE_DEMO_CALLS:
+      SITE_DEMO_DAILY_CAP:
+      SITE_LEADS_DAILY_CAP:
+      SCHEDULER_ENABLED:
+      AUTO_INVOICE:
+      LOG_LEVEL:
+    # First start of a release: fetch that pinned release and install its three dependencies. Later
+    # restarts of the same release start straight away and need neither GitHub nor the npm registry.
+    # The app itself runs as the unprivileged `node` user.
     command:
       - sh
       - -c
       - |
         set -e
-        rm -rf /tmp/src && mkdir -p /tmp/src && cd /tmp/src
-        node -e "fetch(process.env.VOICE_SOURCE).then(r=>{if(!r.ok)throw new Error('release download failed: HTTP '+r.status);return r.arrayBuffer()}).then(b=>require('fs').writeFileSync('src.tgz',Buffer.from(b))).catch(e=>{console.error(e.message);process.exit(1)})"
-        tar xzf src.tgz && rm src.tgz
-        rm -rf /srv/app/src /srv/app/public
-        cp -a /tmp/src/*/tcc-voice-agent/src /tmp/src/*/tcc-voice-agent/public /tmp/src/*/tcc-voice-agent/package.json /tmp/src/*/tcc-voice-agent/package-lock.json /srv/app/
-        rm -rf /tmp/src && cd /srv/app
-        npm ci --omit=dev --no-audit --no-fund
+        if [ "$$(cat /srv/app/.release 2>/dev/null)" != "$$VOICE_RELEASE" ] || [ ! -d /srv/app/node_modules ]; then
+          export WORK="$$(mktemp -d)" && cd "$$WORK"
+          node -e "fetch(process.env.VOICE_SOURCE).then(r=>{if(!r.ok)throw new Error('release download failed: HTTP '+r.status);return r.arrayBuffer()}).then(b=>require('fs').writeFileSync('src.tgz',Buffer.from(b))).catch(e=>{console.error(e.message);process.exit(1)})"
+          tar xzf src.tgz
+          cd "$$WORK"/*/tcc-voice-agent
+          node -e "const fs=require('fs');fs.rmSync('/srv/app/.release',{force:true});for(const d of ['src','public']){fs.rmSync('/srv/app/'+d,{recursive:true,force:true});fs.cpSync(d,'/srv/app/'+d,{recursive:true})}for(const f of ['package.json','package-lock.json'])fs.copyFileSync(f,'/srv/app/'+f)"
+          cd /srv/app && node -e "require('fs').rmSync(process.env.WORK,{recursive:true,force:true})"
+          npm ci --omit=dev --no-audit --no-fund
+          echo "$$VOICE_RELEASE" > /srv/app/.release
+        fi
+        cd /srv/app
         mkdir -p /srv/data && chown -R node:node /srv/data
         exec su node -s /bin/sh -c "exec node src/server.js"
     depends_on:
