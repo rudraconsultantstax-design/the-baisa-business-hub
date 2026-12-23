@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 // Usage metering + GST-compliant tax invoices for every reseller client.
 import { db } from '../db/index.js';
 import { cfg } from '../config/env.js';
@@ -161,8 +162,34 @@ export async function checkUsageAlerts(client, month = monthKey()) {
 }
 
 // Signed, expiring link so a client can open its invoice without an API key (emailed / WhatsApped).
-export function invoiceToken(clientId, month) { return hmac(cfg.adminKey || cfg.webhookSecret || 'dev', `invoice:${clientId}:${month}`).slice(0, 32); }
-export const checkInvoiceToken = (clientId, month, t) => safeEqual(String(t || ''), invoiceToken(clientId, month));
+// The signing secret is random, made once and kept in storage (or set INVOICE_LINK_SECRET), so a link says
+// nothing about the admin key. A token is "<expiry>.<mac>"; the expiry is inside the MAC.
+const LINK_DAYS = () => Math.max(1, Number(process.env.INVOICE_LINK_DAYS || 90));
+export async function linkSigner() {
+  let secret = process.env.INVOICE_LINK_SECRET;
+  if (!secret) {
+    let doc = await db.get('settings', 'invoice_link_secret');
+    if (!doc) {
+      await db.insert('settings', 'invoice_link_secret', { value: randomBytes(32).toString('hex'), at: new Date().toISOString() }); // first writer wins
+      doc = await db.get('settings', 'invoice_link_secret');
+    }
+    secret = doc.value;
+  }
+  const mac = (clientId, month, exp) => hmac(secret, `invoice:${clientId}:${month}:${exp}`).slice(0, 32);
+  const token = (clientId, month, now = Date.now()) => { const exp = Math.floor(now / 1000) + LINK_DAYS() * 86400; return `${exp.toString(36)}.${mac(clientId, month, exp)}`; };
+  return {
+    token,
+    url: (clientId, month, now) => `/invoice/${clientId}/${month}?t=${token(clientId, month, now)}`,
+    check(clientId, month, t, now = Date.now()) {
+      const [e, m] = String(t || '').split('.');
+      const exp = parseInt(e, 36);
+      if (!m || !Number.isSafeInteger(exp) || exp * 1000 < now) return false;
+      return safeEqual(m, mac(clientId, month, exp));
+    },
+  };
+}
+export const invoiceToken = async (clientId, month, now) => (await linkSigner()).token(clientId, month, now);
+export const checkInvoiceToken = async (clientId, month, t, now) => (await linkSigner()).check(clientId, month, t, now);
 
 export function renderInvoiceHtml(inv) {
   const s = inv.seller || {}, b = inv.buyer || {};

@@ -66,14 +66,16 @@ adminApi.get('/campaigns', wrap(async (_req, res) => res.json({ ok: true, campai
 
 adminApi.get('/invoices', wrap(async (req, res) => {
   const p = await billing.portfolio(month(req.query.month));
-  res.json({ ok: true, ...p, invoices: p.invoices.map((i) => ({ ...i, url: `/invoice/${i.clientId}/${i.month}?t=${billing.invoiceToken(i.clientId, i.month)}` })) });
+  const link = await billing.linkSigner();
+  res.json({ ok: true, ...p, invoices: p.invoices.map((i) => ({ ...i, url: link.url(i.clientId, i.month) })) });
 }));
 adminApi.post('/invoices/finalize', wrap(async (req, res) => {
   const m = req.body?.month;
   if (!billing.isMonth(m)) return res.status(400).json({ ok: false, error: 'month (YYYY-MM) is required' });
   if (m >= billing.monthKey() && !req.body?.force) return res.status(400).json({ ok: false, error: 'that month is not over yet — pass force:true to issue early' });
   const out = req.body?.client_id ? [await billing.finalizeInvoice(req.body.client_id, m, { actor: req.actor })] : await billing.finalizeAll(m, { actor: req.actor });
-  res.json({ ok: true, invoices: out.map((i) => ({ ...i, url: i.number ? `/invoice/${i.clientId}/${i.month}?t=${billing.invoiceToken(i.clientId, i.month)}` : null })) });
+  const link = await billing.linkSigner();
+  res.json({ ok: true, invoices: out.map((i) => ({ ...i, url: i.number ? link.url(i.clientId, i.month) : null })) });
 }));
 adminApi.post('/invoices/:clientId/:month/paid', wrap(async (req, res) => {
   const inv = await billing.markPaid(req.params.clientId, req.params.month, { ref: req.body?.ref, method: req.body?.method || 'manual', actor: req.actor });

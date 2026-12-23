@@ -3,7 +3,7 @@ export class HttpError extends Error {
   constructor(message, { status, body } = {}) { super(message); this.status = status; this.body = body; }
 }
 
-export async function httpJson(url, { method = 'GET', headers = {}, body, timeoutMs = 20000, retries = 2, label = 'http' } = {}) {
+export async function httpJson(url, { method = 'GET', headers = {}, body, timeoutMs = 20000, retries = 2, label = 'http', redirect = 'follow' } = {}) {
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
@@ -11,7 +11,7 @@ export async function httpJson(url, { method = 'GET', headers = {}, body, timeou
         method,
         headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
         body: body === undefined ? undefined : (typeof body === 'string' ? body : JSON.stringify(body)),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs), redirect,
       });
       const text = await res.text();
       let json; try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text }; }

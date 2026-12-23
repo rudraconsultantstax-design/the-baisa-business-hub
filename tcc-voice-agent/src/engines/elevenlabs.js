@@ -83,7 +83,7 @@ const flatten = (dc) => {
 export function parseWebhook({ body, rawBody, headers }) {
   if (cfg.elevenWebhookSecret) {
     if (!verifySignature(rawBody || '', headers['elevenlabs-signature'], cfg.elevenWebhookSecret)) return { unauthorized: true };
-  } else if (cfg.prod) return { unauthorized: true };
+  } else if (!cfg.allowInsecureDev) return { unauthorized: true }; // fail closed: no secret, no webhooks
 
   const type = body?.type;
   const d = body?.data || {};

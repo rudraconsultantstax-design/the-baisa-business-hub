@@ -19,7 +19,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  if (cfg.trustProxy) app.set('trust proxy', 1); // behind Caddy / nginx
+  if (cfg.trustProxy) app.set('trust proxy', cfg.trustProxy); // number of reverse proxies in front (Caddy / nginx / Traefik)
   app.use(securityHeaders);
   app.use(accessLog);
   // Keep the raw body: webhook signatures (ElevenLabs, Razorpay) are computed over the exact bytes.

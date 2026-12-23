@@ -26,31 +26,40 @@ publicApi.get('/api/public/catalog', (_req, res) => {
 });
 
 // Website enquiry form. Consent is mandatory, timestamped and stored with the exact wording shown.
-publicApi.post('/api/public/lead', rateLimit({ bucket: 'lead', perMin: 5 }), wrap(async (req, res) => {
+// Free text from strangers ends up in alerts and, for demo calls, in what the assistant says. Keep letters only.
+const personName = (s) => String(s || '').normalize('NFKC').replace(/[^\p{L}\p{M} .'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+const plainText = (s, max) => String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const LEADS_PER_DAY = () => Number(process.env.SITE_LEADS_DAILY_CAP || 300);
+
+publicApi.post('/api/public/lead', rateLimit({ bucket: 'lead', perMin: 5 }), rateLimit({ bucket: 'lead-all', perMin: 30, key: () => 'all' }), wrap(async (req, res) => {
   const b = req.body || {};
   if (b.website) return res.json({ ok: true }); // honeypot field — bots fill it, humans never see it
-  const name = String(b.name || '').trim().slice(0, 80);
+  const name = personName(b.name);
   const phone = normalizePhone(b.phone);
   if (name.length < 2) return res.status(400).json({ ok: false, error: 'Please enter your name.' });
   if (!isValidE164(phone)) return res.status(400).json({ ok: false, error: 'Please enter a valid mobile number.' });
   if (b.consent !== true) return res.status(400).json({ ok: false, error: 'Please tick the consent box so we can contact you.' });
 
+  const day = compliance.ist().day;
+  if ((await db.count('site_leads', { day })) >= LEADS_PER_DAY()) return res.status(429).json({ ok: false, error: 'We are receiving a lot of enquiries right now. Please try again tomorrow or call us.' });
   const id = newId('lead');
   const vertical = VERTICALS[b.vertical] ? b.vertical : null;
-  await db.put('site_leads', id, { name, phone, business: String(b.business || '').slice(0, 120), vertical, plan: String(b.plan || '').slice(0, 20), message: String(b.message || '').slice(0, 500), at: new Date().toISOString() });
+  const business = plainText(b.business, 120);
+  await db.put('site_leads', id, { name, phone, business, vertical, plan: plainText(b.plan, 20), message: plainText(b.message, 500), day, at: new Date().toISOString() });
   await compliance.logConsent({ clientId: 'tcc', number: phone, purpose: 'lead_qualify', source: 'website', ref: id, ip: req.ip, text: CONSENT_TEXT });
-  await notifyTeam(`New website enquiry: ${name} (${phone})${b.business ? ' — ' + String(b.business).slice(0, 60) : ''}${vertical ? ' [' + vertical + ']' : ''}`, { leadId: id });
+  await notifyTeam(`New website enquiry: ${name} (${phone})${business ? ' — ' + business.slice(0, 60) : ''}${vertical ? ' [' + vertical + ']' : ''}`, { leadId: id });
 
   // Optional "our AI calls you in 30 seconds" demo. Off by default: it lets a visitor trigger a call to
   // any number, so it is capped per day and still passes the full compliance gate.
   let calling = false, reason = null;
   if (process.env.SITE_DEMO_CALLS === 'true' && b.callMe === true) {
     const cap = Number(process.env.SITE_DEMO_DAILY_CAP || 25);
-    const today = compliance.ist().day;
+    const today = day;
     const tcc = await getClient('tcc');
     const usedToday = await db.count('calls', { clientId: 'tcc', source: 'website', day: today });
     const already = await db.count('calls', { clientId: 'tcc', to: phone, day: today });
     if (!tcc) reason = 'not configured';
+    else if (!/^\+91[6-9]\d{9}$/.test(phone)) reason = 'our team will call you shortly'; // demo calls go to Indian mobiles only
     else if (usedToday >= cap || already >= 1) reason = 'demo limit reached — our team will call you';
     else {
       const r = await placeCall({ client: tcc, agentKey: 'lead_qualify', to: phone, vars: { customer_name: name, interest: 'AI voice agent' }, consentRef: id, source: 'website' });
@@ -63,7 +72,7 @@ publicApi.post('/api/public/lead', rateLimit({ bucket: 'lead', perMin: 5 }), wra
 // Signed invoice link, safe to send over WhatsApp / email.
 publicApi.get('/invoice/:clientId/:month', wrap(async (req, res) => {
   const { clientId, month } = req.params;
-  if (!billing.isMonth(month) || !billing.checkInvoiceToken(clientId, month, req.query.t)) return res.status(404).send('Not found');
+  if (!billing.isMonth(month) || !(await billing.checkInvoiceToken(clientId, month, req.query.t))) return res.status(404).send('Not found');
   const inv = (await billing.getInvoice(clientId, month)) || (await billing.computeInvoice(clientId, month));
   if (!inv || inv.error) return res.status(404).send('Not found');
   res.set('Content-Type', 'text/html; charset=utf-8').set('Cache-Control', 'private, no-store').send(billing.renderInvoiceHtml(inv));

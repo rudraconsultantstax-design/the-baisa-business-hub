@@ -107,7 +107,7 @@ Send `contacts` (a list of `{to, vars}`) instead of `csv` if you prefer. `variab
 
 ### Invoices
 
-`GET /invoices` returns the running month (`current`) and issued invoices, each with a `url` that opens the printable invoice.
+`GET /invoices` returns the running month (`current`) and issued invoices, each with a `url` that opens the printable invoice. The link is signed and works for 90 days; ask for the list again to get a fresh one.
 
 ## Events sent to the client
 
@@ -183,7 +183,7 @@ A webhook delivered twice is counted once.
 | `GET /health` · `GET /ready` | Liveness and storage check |
 | `GET /api/public/catalog` | Plans, trades and sample lines for the website |
 | `POST /api/public/lead` `{name, phone, business, vertical, plan, message, consent: true}` | Website enquiry. Five a minute per address. |
-| `GET /invoice/:clientId/:month?t=<token>` | A printable invoice, by signed link |
+| `GET /invoice/:clientId/:month?t=<token>` | A printable invoice, by signed link (expires after 90 days) |
 
 ## Older endpoints
 

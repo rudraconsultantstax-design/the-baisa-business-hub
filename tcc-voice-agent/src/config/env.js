@@ -8,6 +8,7 @@ const str = (v, d = '') => (v == null ? d : String(v));
 
 export const cfg = {
   get port() { return num(process.env.PORT, 3000); },
+  get host() { return str(process.env.HOST) || undefined; }, // empty = all interfaces
   get prod() { return process.env.NODE_ENV === 'production'; },
   get dryRun() { return bool(process.env.DRY_RUN); },
   get publicBaseUrl() { return str(process.env.PUBLIC_BASE_URL, 'http://localhost:3000').replace(/\/+$/, ''); },
@@ -15,7 +16,11 @@ export const cfg = {
   // ---- security ----
   get adminKey() { return str(process.env.INTERNAL_API_KEY); },
   get webhookSecret() { return str(process.env.BOLNA_WEBHOOK_TOKEN || process.env.WEBHOOK_SECRET); },
-  get trustProxy() { return bool(process.env.TRUST_PROXY, true); },
+  // How many reverse proxies sit in front (0 = none: the client address is taken from the socket, and a
+  // forged X-Forwarded-For is ignored). The Compose files set 1. "true" is read as 1.
+  get trustProxy() { const v = str(process.env.TRUST_PROXY).trim().toLowerCase(); return /^\d+$/.test(v) ? Number(v) : (/^(true|yes|on)$/.test(v) ? 1 : 0); },
+  // Local experiments only: lets the admin API and webhooks work with no keys set. Never honoured in production.
+  get allowInsecureDev() { return !this.prod && bool(process.env.ALLOW_INSECURE_DEV); },
   get rateLimitPerMin() { return num(process.env.RATE_LIMIT_PER_MIN, 120); },
 
   // ---- storage ----

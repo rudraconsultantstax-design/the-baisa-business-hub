@@ -9,6 +9,7 @@ import { VERTICALS, ARCHETYPES, TIER_AGENT_LIMIT, buildAgentSpec, agentKeysFor, 
 import { ENGINES, getEngine } from '../engines/index.js';
 import { newApiKey, sha256, normalizePhone, newId } from '../util/ids.js';
 import { audit } from './audit.js';
+import { isPublicHttpsUrl } from '../util/net.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,40}$/;
@@ -37,7 +38,7 @@ function validate(c) {
   if (c.gstin && !GSTIN_RE.test(c.gstin)) bad('gstin is not a valid 15-character GSTIN');
   if (c.stateCode && !/^\d{2}$/.test(c.stateCode)) bad('stateCode must be a 2-digit GST state code');
   if (c.gstin && c.stateCode && c.gstin.slice(0, 2) !== c.stateCode) bad('stateCode does not match the GSTIN (its first two digits are the state code)');
-  if (c.webhookUrl && !/^https:\/\//.test(c.webhookUrl)) bad('webhookUrl must be https://');
+  if (c.webhookUrl && !isPublicHttpsUrl(c.webhookUrl)) bad('webhookUrl must be a public https:// address');
   for (const k of c.agentKeys || []) if (!ARCHETYPES[k]) bad(`unknown agent "${k}"`);
   const limit = TIER_AGENT_LIMIT[c.tier] ?? 99;
   if (c.agentKeys?.length > limit) bad(`${TIERS[c.tier].name} tier allows up to ${limit} agents (got ${c.agentKeys.length})`);

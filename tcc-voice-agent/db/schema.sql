@@ -14,7 +14,7 @@ create schema if not exists voice;
 
 -- One table of JSON documents. "coll" is the kind of record:
 --   clients, client_secrets, agents, calls, usage, leads, suppression, consent,
---   campaigns, campaign_contacts, invoices, site_leads, alerts, jobs, audit
+--   campaigns, campaign_contacts, invoices, site_leads, alerts, jobs, audit, settings
 create table if not exists voice.docs (
   coll        text        not null,
   id          text        not null,

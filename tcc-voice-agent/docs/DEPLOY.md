@@ -62,7 +62,9 @@ cp .env.example .env      # set DATABASE_URL, or leave it empty to store data in
 NODE_ENV=production node src/server.js
 ```
 
-Run it under systemd or pm2, behind a reverse proxy that terminates HTTPS.
+Run it under systemd or pm2, behind a reverse proxy that terminates HTTPS. With a proxy on the same machine, set `HOST=127.0.0.1` and `TRUST_PROXY=1` so the service is reachable only through the proxy and sees each visitor's real address.
+
+In production the service refuses to start unless `INTERNAL_API_KEY` and `BOLNA_WEBHOOK_TOKEN` are both set to 16 or more characters. Outside production it starts, but the console and webhooks stay closed until they are set.
 
 ## Storage
 

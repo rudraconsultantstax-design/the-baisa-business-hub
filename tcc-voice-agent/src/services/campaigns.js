@@ -10,6 +10,9 @@ import { log } from '../util/log.js';
 
 const MAX_CONTACTS = () => Number(process.env.CAMPAIGN_MAX_CONTACTS || 5000);
 const STUCK_MINUTES = 30;
+const MAX_OPEN = () => Number(process.env.CAMPAIGN_MAX_OPEN || 50);
+// Per-contact values are spoken by the assistant: same shape rules as a single call (calls.js).
+const cleanVars = (v) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([k]) => /^[a-z_][a-z0-9_]{0,40}$/i.test(k)).slice(0, 30).map(([k, x]) => [k, String(x ?? '').slice(0, 300)]));
 const CALLBACK_HOURS = 20; // "call me tomorrow"
 const PHONE_COLS = ['phone', 'mobile', 'number', 'to', 'to_number', 'contact', 'phone_number', 'mobile_number'];
 
@@ -32,27 +35,37 @@ export async function createCampaign({ clientId, name, agentKey, contacts = [], 
   if (!Array.isArray(list) || !list.length) throw new ValidationError('at least one contact is required');
   if (list.length > MAX_CONTACTS()) throw new ValidationError(`a campaign can hold at most ${MAX_CONTACTS()} contacts`);
 
+  const startDate = startAt ? new Date(startAt) : null;
+  if (startDate && Number.isNaN(startDate.getTime())) throw new ValidationError('start_at is not a valid date and time (use ISO 8601, e.g. 2026-07-10T04:30:00Z)');
+  const open = (await db.list('campaigns', { where: { clientId }, limit: 1000 })).filter((c) => ['draft', 'running', 'paused'].includes(c.status)).length;
+  if (open >= MAX_OPEN()) throw new ValidationError(`this account already has ${open} open campaigns; finish or cancel some first`);
+
+  // Everything is checked in memory first, so a refused upload leaves nothing behind.
   const id = newId('cmp');
   const now = new Date().toISOString();
-  const seen = new Set(); let n = 0, invalid = 0, duplicates = 0;
+  const base = cleanVars(defaultVars);
+  const seen = new Set(); const rows = []; let invalid = 0, duplicates = 0;
   for (const c of list) {
-    const to = normalizePhone(c.to ?? c.phone ?? c.to_number);
+    const to = normalizePhone(c?.to ?? c?.phone ?? c?.to_number);
     if (!isValidE164(to)) { invalid++; continue; }
     if (seen.has(to)) { duplicates++; continue; }
-    seen.add(to); n++;
-    await db.put('campaign_contacts', `${id}:${String(n).padStart(5, '0')}`, {
-      campaignId: id, clientId, to, vars: { ...defaultVars, ...(c.vars || {}) }, consentRef: c.consentRef || c.consent_ref || consentRef || null,
-      status: 'queued', attempts: 0, nextAt: null, seq: n, ord: String(n).padStart(6, '0'), at: now,
-    });
+    seen.add(to);
+    rows.push({ to, vars: { ...base, ...cleanVars(c.vars) }, consentRef: String(c.consentRef || c.consent_ref || consentRef || '').slice(0, 120) || null });
   }
+  const n = rows.length;
   if (!n) throw new ValidationError('no valid phone numbers found in the contact list');
   const campaign = {
     id, clientId, name: String(name).trim().slice(0, 120), agentKey, status: start ? 'running' : 'draft',
-    startAt: startAt ? new Date(startAt).toISOString() : now, ratePerMin: Math.min(60, Math.max(1, Number(ratePerMin) || 10)),
+    startAt: startDate ? startDate.toISOString() : now, ratePerMin: Math.min(60, Math.max(1, Number(ratePerMin) || 10)),
     maxAttempts: Math.min(5, Math.max(1, Number(maxAttempts) || 2)), retryMinutes: Math.max(15, Number(retryMinutes) || 120),
     total: n, invalid, duplicates, createdAt: now, at: now,
   };
   await db.put('campaigns', id, campaign);
+  for (let i = 0; i < n; i++) {
+    await db.put('campaign_contacts', `${id}:${String(i + 1).padStart(5, '0')}`, {
+      campaignId: id, clientId, ...rows[i], status: 'queued', attempts: 0, nextAt: null, seq: i + 1, ord: String(i + 1).padStart(6, '0'), at: now,
+    });
+  }
   await audit(actor, 'campaign.create', id, { clientId, agentKey, total: n });
   return campaign;
 }

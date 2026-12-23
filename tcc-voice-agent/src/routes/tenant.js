@@ -16,10 +16,13 @@ import { inc } from '../util/metrics.js';
 export const tenantApi = Router();
 const lim = (q, d = 50, max = 500) => Math.min(max, Math.max(1, Number(q) || d));
 const brief = ({ transcript, extracted, ...c }) => c;
+const TENANT_FIELDS = ['id', 'name', 'vertical', 'tier', 'status', 'engine', 'contact', 'phone', 'email', 'gstin', 'stateCode', 'address',
+  'profile', 'agentKeys', 'callWindow', 'dlt', 'webhookUrl', 'minuteCap', 'hasApiKey', 'apiKeyHint', 'hasEventSecret', 'createdAt', 'updatedAt'];
+const tenantView = (req, c) => { const p = publicClient(c); return req.isAdmin ? p : Object.fromEntries(TENANT_FIELDS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]])); };
 
 tenantApi.get('/me', wrap(async (req, res) => {
   const c = req.client;
-  res.json({ ok: true, client: publicClient(c), window: compliance.windowFor(c), agents: agentKeysFor(c).map((k) => ({ key: k, label: ARCHETYPES[k].label, category: ARCHETYPES[k].category, vars: ARCHETYPES[k].vars })) });
+  res.json({ ok: true, client: tenantView(req, c), window: compliance.windowFor(c), agents: agentKeysFor(c).map((k) => ({ key: k, label: ARCHETYPES[k].label, category: ARCHETYPES[k].category, vars: ARCHETYPES[k].vars })) });
 }));
 
 // A client may maintain its own business facts (hours, FAQs, services) — nothing commercial.
@@ -27,7 +30,7 @@ tenantApi.patch('/me/profile', wrap(async (req, res) => {
   const allowed = ['businessName', 'persona', 'language', 'city', 'address', 'hours', 'website', 'escalationPhone', 'services', 'faqs', 'policy'];
   const profile = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => allowed.includes(k)));
   const c = await updateClient(req.client.id, { profile }, req.actor);
-  res.json({ ok: true, client: c, note: 'Re-provision agents to apply the new facts to live calls.' });
+  res.json({ ok: true, client: tenantView(req, c), note: 'Re-provision agents to apply the new facts to live calls.' });
 }));
 
 tenantApi.get('/stats', wrap(async (req, res) => res.json({ ok: true, ...(await clientStats(req.client.id, billing.isMonth(req.query.month) ? req.query.month : undefined)) })));
@@ -92,7 +95,8 @@ tenantApi.post('/campaigns/:id/:action', wrap(async (req, res) => {
 tenantApi.get('/leads', wrap(async (req, res) => res.json({ ok: true, leads: await db.list('leads', { where: { clientId: req.client.id }, limit: lim(req.query.limit, 100) }) })));
 tenantApi.get('/usage', wrap(async (req, res) => res.json({ ok: true, usage: await billing.aggregate(req.client.id, billing.isMonth(req.query.month) ? req.query.month : undefined) })));
 tenantApi.get('/invoices', wrap(async (req, res) => {
-  const issued = (await billing.listInvoices(req.client.id)).map((i) => ({ ...i, economics: req.isAdmin ? i.economics : undefined, url: `/invoice/${i.clientId}/${i.month}?t=${billing.invoiceToken(i.clientId, i.month)}` }));
+  const link = await billing.linkSigner();
+  const issued = (await billing.listInvoices(req.client.id)).map((i) => ({ ...i, economics: req.isAdmin ? i.economics : undefined, url: link.url(i.clientId, i.month) }));
   const current = await billing.computeInvoice(req.client, billing.monthKey());
   if (!req.isAdmin) delete current.economics; // margins are the reseller's business
   res.json({ ok: true, current, invoices: issued });

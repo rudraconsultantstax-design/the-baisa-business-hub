@@ -79,7 +79,7 @@ export function parseWebhook({ body, query }) {
     const bound = safeEqual(t, webhookToken(clientId, agentKey));
     const legacy = clientId === 'tcc' && safeEqual(t, cfg.webhookSecret); // single-tenant installs from v1.x
     if (!bound && !legacy) return { unauthorized: true };
-  } else if (cfg.prod) return { unauthorized: true }; // fail closed in production
+  } else if (!cfg.allowInsecureDev) return { unauthorized: true }; // fail closed: no secret, no webhooks
 
   const b = body || {};
   const td = b.telephony_data || {};

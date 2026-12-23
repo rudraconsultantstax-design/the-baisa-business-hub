@@ -35,7 +35,7 @@ export async function placeCall({ client, agentKey, to, vars = {}, consentRef = 
     r = await engine.placeCall({ agentId: agent.engineAgentId, to: number, from: client.fromNumber, vars: filled, phoneNumberId: client.enginePhoneNumberId });
   } catch (e) {
     log.error('calls', 'engine placeCall failed', { clientId: client.id, agentKey, error: e.message });
-    return { ok: false, status: 502, error: e.message, retryable: true };
+    return { ok: false, status: 502, error: 'The voice engine did not accept the call. Please try again in a minute.', retryable: true };
   }
   if (!r.callId) return { ok: false, status: 502, error: 'engine returned no call id', retryable: true };
 

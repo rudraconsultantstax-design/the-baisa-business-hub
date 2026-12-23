@@ -12,6 +12,8 @@ import * as zoho from '../integrations/zoho.js';
 import { sendTemplate } from '../integrations/interakt.js';
 import { notifyTeam } from '../integrations/notify.js';
 import { httpJson } from '../util/http.js';
+import { resolvesPublic } from '../util/net.js';
+import { inc } from '../util/metrics.js';
 import { hmac, normalizePhone, newId } from '../util/ids.js';
 import { log } from '../util/log.js';
 
@@ -22,7 +24,9 @@ export async function emitClientEvent(client, type, data) {
   if (!client?.webhookUrl) return { skipped: true };
   const body = JSON.stringify({ id: newId('evt'), type, clientId: client.id, at: new Date().toISOString(), data });
   try {
-    await httpJson(client.webhookUrl, { method: 'POST', label: 'client-webhook', body, retries: 2, timeoutMs: 8000, headers: { 'Content-Type': 'application/json', 'X-TCC-Signature': 'sha256=' + hmac(client.eventSecret || '', body) } });
+    // The address was checked when it was saved; DNS can change, so it is checked again at the moment of sending.
+    if (!(await resolvesPublic(client.webhookUrl))) { log.warn('events', 'client webhook skipped: not a public address', { clientId: client.id }); return { delivered: false, error: 'not a public address' }; }
+    await httpJson(client.webhookUrl, { method: 'POST', label: 'client-webhook', body, retries: 2, timeoutMs: 8000, redirect: 'manual', headers: { 'Content-Type': 'application/json', 'X-TCC-Signature': 'sha256=' + hmac(client.eventSecret || '', body) } });
     return { delivered: true };
   } catch (e) { log.warn('events', 'client webhook failed', { clientId: client.id, error: e.message }); return { delivered: false, error: e.message }; }
 }
@@ -44,12 +48,21 @@ export async function processCallEvent(evt, { now = new Date() } = {}) {
   const id = callDocId(evt.engine, evt.callId);
   const placed = await db.get('calls', id);
 
-  // Who does this call belong to?  1) our own record  2) webhook routing  3) engine agent id
-  let clientId = placed?.clientId || evt.clientId, agentKey = placed?.agentKey || evt.agentKey;
-  if (!clientId || !agentKey) {
-    const a = await findAgentByEngineId(evt.engine, evt.engineAgentId);
-    if (a) { clientId = clientId || a.clientId; agentKey = agentKey || a.key; }
+  // Who does this call belong to? Trust, in this order: our own dial record; the assistant the engine says
+  // took the call; and only then what the request itself claims. A claim that contradicts the first two is
+  // refused, so one client's webhook link (or a caller-supplied variable) cannot bill another client.
+  const byAgent = !placed && evt.engineAgentId ? await findAgentByEngineId(evt.engine, evt.engineAgentId) : null;
+  const owner = placed ? { clientId: placed.clientId, agentKey: placed.agentKey } : byAgent ? { clientId: byAgent.clientId, agentKey: byAgent.key } : null;
+  if (owner && evt.clientId && evt.clientId !== owner.clientId) {
+    inc('webhooks_rejected_total', { engine: evt.engine, reason: 'owner_mismatch' });
+    log.warn('events', 'call event refused: it names a client that does not own the call', { engine: evt.engine, claimed: evt.clientId });
+    return { ok: false, error: 'call does not belong to this client' };
   }
+  // ElevenLabs has one workspace-wide webhook, so its events carry no per-client proof of their own:
+  // without a dial record or a known assistant there is nothing to attribute the minutes to.
+  if (!owner && evt.engine === 'elevenlabs') return { ok: false, error: 'unknown assistant for this call' };
+  const clientId = owner?.clientId || evt.clientId;
+  let agentKey = owner?.agentKey || evt.agentKey;
   const client = clientId ? await getClient(clientId) : null;
   if (!client) return { ok: false, error: 'unknown client for this call' };
   if (!ARCHETYPES[agentKey]) agentKey = 'receptionist';

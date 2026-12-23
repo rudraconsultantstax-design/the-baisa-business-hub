@@ -9,6 +9,7 @@ import { parseCsv } from '../src/util/csv.js';
 import { rupeesInWords, fyOf, prevMonth } from '../src/util/money.js';
 import { analyzeCall, flattenExtracted, pickName } from '../src/services/analysis.js';
 import { detectOptOut, ist } from '../src/services/compliance.js';
+import { isPublicHttpsUrl, isPrivateIp } from '../src/util/net.js';
 
 test('every vertical x agent builds a compliant script', () => {
   let n = 0;
@@ -122,6 +123,8 @@ test('elevenlabs: signature scheme, replay window, payload normalisation', () =>
     metadata: { call_duration_secs: 42, phone_call: { direction: 'inbound', external_number: '+919800000002', agent_number: '+911400000001', type: 'exotel' } },
     analysis: { transcript_summary: 'Caller got a GST notice.', data_collection_results: { name: { value: 'Ravi', rationale: 'said' }, callback_time: { value: null } } },
     conversation_initiation_client_data: { dynamic_variables: { tcc_client_id: 'tcc', tcc_agent_key: 'receptionist' } } } };
+  assert.ok(eleven.parseWebhook({ body: payload, rawBody: '', headers: {} }).unauthorized, 'no secret configured means no webhooks, in any mode');
+  process.env.ALLOW_INSECURE_DEV = 'true'; // parsing only, from here on
   const e = eleven.parseWebhook({ body: payload, rawBody: '', headers: {} });
   assert.equal(e.kind, 'completed'); assert.equal(e.callId, 'conv_1'); assert.equal(e.seconds, 42);
   assert.equal(e.direction, 'inbound'); assert.equal(e.fromNumber, '+919800000002'); assert.equal(e.clientId, 'tcc');
@@ -130,6 +133,15 @@ test('elevenlabs: signature scheme, replay window, payload normalisation', () =>
   const f = eleven.parseWebhook({ body: { type: 'call_initiation_failure', data: { agent_id: 'agent_x', conversation_id: 'conv_2', failure_reason: 'busy', metadata: { type: 'sip', body: { to_number: '+919800000003' } } } }, headers: {} });
   assert.equal(f.kind, 'failed'); assert.equal(f.failureReason, 'busy'); assert.equal(f.toNumber, '+919800000003');
   assert.equal(eleven.parseWebhook({ body: { type: 'post_call_audio', data: { conversation_id: 'c' } }, headers: {} }).kind, 'ignored');
+  delete process.env.ALLOW_INSECURE_DEV;
+});
+
+test('a client webhook address must be public https', () => {
+  for (const ok of ['https://hooks.example.com/tcc', 'https://example.in:8443/x?y=1', 'https://8.8.8.8/hook']) assert.ok(isPublicHttpsUrl(ok), ok);
+  for (const bad of ['http://hooks.example.com/tcc', 'https://localhost/x', 'https://127.0.0.1/x', 'https://169.254.169.254/latest/meta-data/', 'https://10.0.0.5/x',
+    'https://192.168.1.10/x', 'https://172.20.0.1/x', 'https://[::1]/x', 'https://[fd00::1]/x', 'https://[::ffff:10.0.0.1]/x', 'https://db/x', 'https://app.internal/x',
+    'https://printer.local/x', 'https://user:pw@example.com/x', 'ftp://example.com/x', 'not a url', '']) assert.ok(!isPublicHttpsUrl(bad), bad);
+  assert.ok(isPrivateIp('100.64.0.1') && isPrivateIp('0.0.0.0') && !isPrivateIp('1.1.1.1') && !isPrivateIp('2606:4700:4700::1111'));
 });
 
 test('elevenlabs agent body uses {{dynamic}} variables and a multilingual voice model for Hindi', () => {

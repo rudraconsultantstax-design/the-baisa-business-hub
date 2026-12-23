@@ -277,11 +277,108 @@ test('rate limiting on the public form', async () => {
 test('production fails closed when secrets are missing', async () => {
   const save = { ...process.env };
   process.env.NODE_ENV = 'production'; delete process.env.INTERNAL_API_KEY; delete process.env.BOLNA_WEBHOOK_TOKEN;
+  const closed = async (label) => {
+    assert.equal((await env.get('/api/admin/overview')).status, 503, label);
+    assert.equal((await env.get('/api/admin/overview', { 'x-api-key': 'anything' })).status, 503, label);
+    assert.equal((await env.get('/metrics')).status, 503, label);
+    assert.equal((await env.get('/api/v1/me')).status, 401, label);
+    assert.equal((await env.get('/billing')).status, 503, label);
+    assert.equal((await env.post('/webhooks/bolna?client_id=tcc&agent=receptionist', bolnaEvent({ id: 'closed-' + label }))).status, 401, label);
+    assert.equal((await env.post('/webhooks/elevenlabs', { type: 'post_call_transcription', data: {} })).status, 401, label);
+    assert.equal((await env.get('/health')).status, 200, label);
+  };
   try {
-    assert.equal((await env.get('/api/admin/overview')).status, 503);
-    assert.equal((await env.get('/api/v1/me')).status, 503);
-    assert.equal((await env.post('/webhooks/bolna?client_id=tcc&agent=receptionist', bolnaEvent())).status, 401);
-    assert.equal((await env.post('/webhooks/elevenlabs', { type: 'post_call_transcription', data: {} })).status, 401);
-    assert.equal((await env.get('/health')).status, 200);
-  } finally { process.env.NODE_ENV = save.NODE_ENV; process.env.INTERNAL_API_KEY = save.INTERNAL_API_KEY; process.env.BOLNA_WEBHOOK_TOKEN = save.BOLNA_WEBHOOK_TOKEN; }
+    await closed('production');
+    process.env.ALLOW_INSECURE_DEV = 'true'; await closed('production ignores ALLOW_INSECURE_DEV');
+    delete process.env.ALLOW_INSECURE_DEV; process.env.NODE_ENV = 'development'; await closed('development is closed by default too');
+    process.env.ALLOW_INSECURE_DEV = 'true'; // the one explicit way to run with no keys, outside production
+    assert.equal((await env.get('/api/admin/overview')).status, 200);
+    assert.equal((await env.get('/api/v1/me', A.h)).status, 200, 'client keys keep working either way');
+  } finally { delete process.env.ALLOW_INSECURE_DEV; process.env.NODE_ENV = save.NODE_ENV; process.env.INTERNAL_API_KEY = save.INTERNAL_API_KEY; process.env.BOLNA_WEBHOOK_TOKEN = save.BOLNA_WEBHOOK_TOKEN; }
+});
+
+test("a call event cannot be pinned on another client", async () => {
+  // B places a call; A, holding only its own webhook link, reports that call as finished with a huge duration.
+  const placed = await env.post('/api/v1/calls', { agent: 'appointment', to_number: '+919829077701', variables: { customer_name: 'Om' } }, B.h);
+  assert.equal(placed.status, 200, placed.text);
+  const before = (await env.get('/api/v1/usage', B.h)).json.usage;
+  const forged = await hook(A.id, 'feedback', bolnaEvent({ id: placed.json.callId, conversation_duration: 6000, telephony_data: { call_type: 'outbound', to_number: '+919829077701', duration: 6000 } }));
+  assert.equal(forged.json.ok, false); assert.match(forged.json.error, /does not belong/);
+  assert.deepEqual((await env.get('/api/v1/usage', B.h)).json.usage, before, "B's minutes are untouched");
+  assert.equal((await env.get(`/api/v1/calls/bolna/${placed.json.callId}`, B.h)).json.call.status, 'queued', "B's call record is untouched");
+  // the engine's own assistant id decides too: A's link with one of B's assistants in the body
+  await db.put('agents', `${B.id}:feedback`, { clientId: B.id, key: 'feedback', engine: 'bolna', engineAgentId: 'bolna-agent-of-b', at: new Date().toISOString() });
+  const viaAgent = await hook(A.id, 'feedback', bolnaEvent({ id: 'never-placed-1', agent_id: 'bolna-agent-of-b', conversation_duration: 600 }));
+  assert.equal(viaAgent.json.ok, false);
+  // B's real webhook for its own call still works
+  const real = await hook(B.id, 'appointment', bolnaEvent({ id: placed.json.callId, conversation_duration: 30, telephony_data: { call_type: 'outbound', to_number: '+919829077701', duration: 30 }, transcript: 'user: haan theek hai' }));
+  assert.equal(real.json.ok, true, real.text);
+
+  // ElevenLabs: one workspace webhook, so the variables a caller can set must never decide who is billed
+  process.env.ELEVENLABS_WEBHOOK_SECRET = 'el-secret-2';
+  const t = Math.floor(Date.now() / 1000);
+  const send = (payload) => { const raw = JSON.stringify(payload); return env.call('POST', '/webhooks/elevenlabs', { raw, headers: { 'content-type': 'application/json', 'elevenlabs-signature': `t=${t},v0=${hmac('el-secret-2', `${t}.${raw}`)}` } }); };
+  const ev = (agent_id, conversation_id, claim) => ({ type: 'post_call_transcription', event_timestamp: t, data: { agent_id, conversation_id, status: 'done', transcript: [{ role: 'user', message: 'hello' }], metadata: { call_duration_secs: 1800 }, conversation_initiation_client_data: { dynamic_variables: { tcc_client_id: claim, tcc_agent_key: 'receptionist' } } } });
+  const aUsage = (await env.get('/api/v1/usage', A.h)).json.usage;
+  assert.equal((await send(ev('agent_nobody_knows', 'conv_x1', A.id))).json.ok, false, 'unknown assistant: nothing to attribute the minutes to');
+  assert.equal((await send(ev('agent_live_1', 'conv_x2', A.id))).json.ok, false, "B's assistant, but the variables name A");
+  assert.deepEqual((await env.get('/api/v1/usage', A.h)).json.usage, aUsage);
+  delete process.env.ELEVENLABS_WEBHOOK_SECRET;
+});
+
+test('invoice links: their own secret, bound to client and month, and they expire', async () => {
+  const link = await billing.linkSigner();
+  const now = Date.now();
+  const tok = link.token(A.id, '2026-07', now);
+  assert.match(tok, /^[0-9a-z]+\.[0-9a-f]{32}$/);
+  assert.ok(link.check(A.id, '2026-07', tok, now));
+  assert.ok(!link.check(B.id, '2026-07', tok, now), 'another client');
+  assert.ok(!link.check(A.id, '2026-08', tok, now), 'another month');
+  assert.ok(!link.check(A.id, '2026-07', tok, now + 91 * 86400000), 'expired after 90 days');
+  const [exp, mac] = tok.split('.');
+  assert.ok(!link.check(A.id, '2026-07', `${(parseInt(exp, 36) + 9999999).toString(36)}.${mac}`, now), 'the expiry cannot be pushed out');
+  for (const key of [process.env.INTERNAL_API_KEY, process.env.BOLNA_WEBHOOK_TOKEN, 'dev']) assert.notEqual(mac, hmac(key, `invoice:${A.id}:2026-07`).slice(0, 32), 'not derived from a server key');
+  assert.equal((await billing.linkSigner()).token(A.id, '2026-07', now), tok, 'stable across calls: the secret is stored');
+  assert.ok((await db.get('settings', 'invoice_link_secret')).value.length >= 64);
+  for (const bad of ['', 'x', '.', 'zzz.', `.${mac}`, mac]) assert.equal((await env.get(`/invoice/${A.id}/2026-07?t=${bad}`)).status, 404);
+});
+
+test('operator-only fields stay with the reseller; webhook addresses must be public', async () => {
+  await env.patch(`/api/admin/clients/${A.id}`, { notes: 'pays late, chase on the 5th', crm: { type: 'zoho' } }, ADMIN);
+  const mine = (await env.get('/api/v1/me', A.h)).json.client;
+  assert.equal(mine.notes, undefined); assert.equal(mine.crm, undefined); assert.equal(mine.internal, undefined); assert.equal(mine.apiKeyHash, undefined);
+  assert.equal(mine.name, 'Gulab Sarees'); assert.ok(mine.profile);
+  assert.equal((await env.get('/api/v1/me', { ...ADMIN, 'x-client-id': A.id })).json.client.notes, 'pays late, chase on the 5th', 'the reseller still sees its own note');
+  assert.equal((await env.patch('/api/v1/me/profile', { city: 'Jaipur' }, A.h)).json.client.notes, undefined);
+  for (const url of ['https://169.254.169.254/latest/meta-data/', 'https://localhost:5432/', 'http://example.com/hook', 'https://10.1.2.3/hook']) {
+    assert.equal((await env.patch(`/api/admin/clients/${A.id}`, { webhookUrl: url }, ADMIN)).status, 400, url);
+  }
+  assert.equal((await env.patch(`/api/admin/clients/${A.id}`, { webhookUrl: 'https://hooks.example.com/tcc' }, ADMIN)).status, 200);
+  await env.patch(`/api/admin/clients/${A.id}`, { webhookUrl: '' }, ADMIN);
+});
+
+test('website form: names are names, forged addresses do not dodge the limit', async () => {
+  resetRateLimits();
+  const r = await env.post('/api/public/lead', { name: '<!channel> <https://evil.example|Open lead> Ravi', phone: '9829088801', business: 'Ravi <b>Motors</b>', consent: true });
+  assert.equal(r.status, 201, r.text);
+  const saved = (await env.get('/api/admin/site-leads', ADMIN)).json.leads.find((l) => l.phone === '+919829088801');
+  assert.doesNotMatch(saved.name + saved.business, /[<>|!]|https?:/); assert.match(saved.name, /Ravi/);
+  resetRateLimits();
+  let last = 0;
+  for (let i = 0; i < 7; i++) last = (await env.call('POST', '/api/public/lead', { body: { name: 'Asha', phone: `98290888${10 + i}`, consent: true }, headers: { 'x-forwarded-for': `203.0.113.${i + 1}` } })).status;
+  assert.equal(last, 429, 'X-Forwarded-For is ignored unless TRUST_PROXY says a proxy is in front');
+  resetRateLimits();
+});
+
+test('a refused campaign upload leaves nothing behind', async () => {
+  const count = async () => (await db.list('campaign_contacts', { where: { clientId: A.id }, limit: 5000 })).length;
+  const before = await count();
+  const bad = await env.post('/api/v1/campaigns', { name: 'Bad date', agent: 'feedback', start_at: 'next tuesday-ish', contacts: [{ to: '+919829066601' }, { to: '+919829066602' }] }, A.h);
+  assert.equal(bad.status, 400); assert.match(bad.json.error, /start_at/);
+  assert.equal(await count(), before, 'no orphan contacts');
+  const ok = await env.post('/api/v1/campaigns', { name: 'Trimmed', agent: 'feedback', contacts: [{ to: '+919829066603', vars: { customer_name: 'x'.repeat(5000), 'bad key!': 'y', nested: { a: 1 } } }] }, A.h);
+  assert.equal(ok.status, 201, ok.text);
+  const c = (await db.list('campaign_contacts', { where: { campaignId: ok.json.campaign.id } }))[0];
+  assert.equal(c.vars.customer_name.length, 300); assert.equal(c.vars['bad key!'], undefined); assert.equal(typeof c.vars.nested, 'string');
+  await env.post(`/api/v1/campaigns/${ok.json.campaign.id}/cancel`, {}, A.h);
 });
