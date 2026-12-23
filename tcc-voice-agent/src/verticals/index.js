@@ -15,7 +15,7 @@ const clean = (s, max = 600) => String(s ?? '').replace(/[{}]/g, '').replace(/\s
 // ---------------------------------------------------------------- verticals
 export const VERTICALS = {
   ca_tax: {
-    demo: { brand: 'Sharma & Associates', agent: 'gst_reminder', vars: { customer_name: 'Ravi', return_type: 'GSTR-3B', due_date: '20 tareekh' } },
+    demo: { brand: 'Demo Tax Associates', agent: 'gst_reminder', vars: { customer_name: 'Ravi', return_type: 'GSTR-3B', due_date: '20 tareekh' } },
     key: 'ca_tax', label: 'CA / Tax & Compliance Firm', persona: 'Sahayak',
     about: 'a tax and business compliance firm (GST, ITR, company/LLP registration, notices, accounts, payroll, loans)',
     terms: { customer: 'client', payment: 'invoice', appointment: 'consultation' },
@@ -25,7 +25,7 @@ export const VERTICALS = {
     sampleFaqs: [{ q: 'What documents are needed for GST registration?', a: 'PAN, Aadhaar, address proof, bank details and a photo. An expert will share the full checklist on WhatsApp.' }],
   },
   clinic: {
-    demo: { brand: 'Sawai Dental Clinic', agent: 'appointment', vars: { customer_name: 'Meena', expert: 'Dr. Gupta', date: '12 August', time: '11' } },
+    demo: { brand: 'Demo Dental Clinic', agent: 'appointment', vars: { customer_name: 'Meena', expert: 'Dr. Gupta', date: '12 August', time: '11' } },
     key: 'clinic', label: 'Clinic / Dental / Diagnostics', persona: 'Aarogya',
     about: 'a medical clinic that books patient appointments and follow-ups',
     terms: { customer: 'patient', payment: 'bill', appointment: 'appointment' },
@@ -35,7 +35,7 @@ export const VERTICALS = {
     sampleFaqs: [{ q: 'Do I need an appointment?', a: 'Appointments are preferred so you do not have to wait; walk-ins are seen as time allows.' }],
   },
   real_estate: {
-    demo: { brand: 'Manglam Realtors', agent: 'site_visit', vars: { customer_name: 'Vikram', project: 'Manglam Greens', date: 'Sunday', time: '4' } },
+    demo: { brand: 'Demo Realtors', agent: 'site_visit', vars: { customer_name: 'Vikram', project: 'Demo Residency', date: 'Sunday', time: '4' } },
     key: 'real_estate', label: 'Real Estate / Builders / Brokers', persona: 'Griha',
     about: 'a real-estate business selling or renting residential and commercial properties',
     terms: { customer: 'prospect', payment: 'payment instalment', appointment: 'site visit' },
@@ -45,7 +45,7 @@ export const VERTICALS = {
     sampleFaqs: [{ q: 'Is the project RERA registered?', a: 'Please check the project page; the sales manager will share the RERA number on WhatsApp.' }],
   },
   nbfc: {
-    demo: { brand: 'Marudhar Finance', agent: 'emi_reminder', vars: { customer_name: 'Suresh' } },
+    demo: { brand: 'Demo Finance', agent: 'emi_reminder', vars: { customer_name: 'Suresh' } },
     key: 'nbfc', label: 'NBFC / Microfinance / Loans', persona: 'Mitra',
     about: 'a regulated lender (NBFC / microfinance) that reminds borrowers about EMIs and serves loan enquiries',
     terms: { customer: 'borrower', payment: 'EMI', appointment: 'branch visit' },
@@ -60,7 +60,7 @@ export const VERTICALS = {
     sampleFaqs: [{ q: 'How can I pay my EMI?', a: 'Via the company app, UPI link on WhatsApp, or at the nearest branch.' }],
   },
   ecommerce: {
-    demo: { brand: 'Gulab Sarees', agent: 'cod_confirm', vars: { customer_name: 'Sunita', order_id: 'GS-1042', amount: '1,499', city: 'Jodhpur' } },
+    demo: { brand: 'Demo Sarees', agent: 'cod_confirm', vars: { customer_name: 'Sunita', order_id: 'DS-1042', amount: '1,499', city: 'Jodhpur' } },
     key: 'ecommerce', label: 'E-commerce / D2C / Retail (COD & NDR)', persona: 'Saathi',
     about: 'an online store that ships products across India, mostly with cash-on-delivery',
     terms: { customer: 'customer', payment: 'order amount', appointment: 'delivery slot' },
@@ -70,7 +70,7 @@ export const VERTICALS = {
     sampleFaqs: [{ q: 'How long does delivery take?', a: 'Usually 3 to 7 working days depending on the pincode.' }],
   },
   education: {
-    demo: { brand: 'City Coaching', agent: 'lead_qualify', vars: { customer_name: 'Jain', interest: 'NEET foundation batch' } },
+    demo: { brand: 'Demo Coaching', agent: 'lead_qualify', vars: { customer_name: 'Jain', interest: 'NEET foundation batch' } },
     key: 'education', label: 'Coaching / Schools / Skill Institutes', persona: 'Guru',
     about: 'an education institute running coaching classes, courses and admissions',
     terms: { customer: 'student or parent', payment: 'fee instalment', appointment: 'demo class' },

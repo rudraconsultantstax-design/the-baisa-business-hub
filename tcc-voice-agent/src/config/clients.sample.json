@@ -1,7 +1,7 @@
 [
   {
-    "id": "sawai-dental",
-    "name": "Sawai Dental & Skin Clinic",
+    "id": "demo-dental",
+    "name": "Demo Dental & Skin Clinic",
     "contact": "Dr. Meena",
     "phone": "+919812300011",
     "tier": "reception",
@@ -10,14 +10,14 @@
     "setupBilledMonth": "2026-07",
     "stateCode": "08",
     "profile": {
-      "businessName": "Sawai Dental & Skin Clinic",
+      "businessName": "Demo Dental & Skin Clinic",
       "city": "Jaipur",
       "hours": "Mon-Sat 10am-8pm"
     }
   },
   {
-    "id": "manglam-realtors",
-    "name": "Manglam Realtors LLP",
+    "id": "demo-realtors",
+    "name": "Demo Realtors LLP",
     "contact": "Vikram",
     "phone": "+919812300022",
     "tier": "growth",
@@ -25,13 +25,13 @@
     "status": "active",
     "stateCode": "08",
     "profile": {
-      "businessName": "Manglam Realtors",
+      "businessName": "Demo Realtors",
       "city": "Jaipur"
     }
   },
   {
-    "id": "marudhar-finance",
-    "name": "Marudhar Finance (NBFC)",
+    "id": "demo-finance",
+    "name": "Demo Finance (NBFC)",
     "contact": "Ravi",
     "phone": "+919812300033",
     "tier": "scale",
@@ -40,7 +40,7 @@
     "overageOverride": 8,
     "stateCode": "08",
     "profile": {
-      "businessName": "Marudhar Finance",
+      "businessName": "Demo Finance",
       "city": "Jodhpur"
     }
   }

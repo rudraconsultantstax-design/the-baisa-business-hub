@@ -23,7 +23,7 @@ You are shown the client's **API key** once. Send it to the client by a private 
 Command line, if you prefer:
 
 ```bash
-node src/cli.js client:add --name="Sharma Dental Care" --vertical=clinic --tier=growth --gstin=08ABCDE1234F1Z5
+node src/cli.js client:add --name="Demo Dental Care" --vertical=clinic --tier=growth --gstin=08ABCDE1234F1Z5
 ```
 
 ## 2. Teach it the business (15 minutes)

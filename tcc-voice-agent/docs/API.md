@@ -118,7 +118,7 @@ Set the client's `webhookUrl` (https only). The service posts two kinds of event
 
 ```json
 {
-  "id": "evt_…", "type": "call.completed", "clientId": "sharma-dental", "at": "2026-07-10T05:12:44.120Z",
+  "id": "evt_…", "type": "call.completed", "clientId": "demo-dental", "at": "2026-07-10T05:12:44.120Z",
   "data": {
     "callId": "…", "agent": "appointment", "direction": "outbound", "number": "+919829012345", "seconds": 48,
     "outcome": "confirmed", "score": 60, "sentiment": "positive", "needsHuman": false, "rating": null,
@@ -158,7 +158,7 @@ Create a client:
 
 ```bash
 curl -X POST https://<host>/api/admin/clients -H "x-api-key: <admin key>" -H "content-type: application/json" -d '{
-  "name": "Sharma Dental Care", "vertical": "clinic", "tier": "growth", "status": "trial",
+  "name": "Demo Dental Care", "vertical": "clinic", "tier": "growth", "status": "trial",
   "gstin": "08ABCDE1234F1Z5", "contact": "Dr Sharma", "phone": "9829012345",
   "profile": { "hours": "Mon to Sat, 10 am to 8 pm", "city": "Jaipur", "services": ["Root canal", "Braces", "Cleaning"] }
 }'

@@ -27,7 +27,7 @@ test('CSV upload: validates, de-duplicates, maps columns to script variables', a
   assert.equal(rows[1].vars.customer_name, 'Jain, S'); assert.equal(rows[0].vars.return_type, 'GSTR-3B'); assert.equal(rows[0].vars.due_date, '20 Aug');
   await assert.rejects(() => campaigns.createCampaign({ clientId: 'tcc', name: 'Empty', agentKey: 'gst_reminder', contacts: [] }), /at least one contact/);
   await assert.rejects(() => campaigns.createCampaign({ clientId: 'tcc', name: 'In', agentKey: 'receptionist', contacts: [{ to: '9829100003' }] }), /inbound agents/);
-  await assert.rejects(() => campaigns.createCampaign({ clientId: 'sawai-dental', name: 'Wrong', agentKey: 'gst_reminder', contacts: [{ to: '9829100003' }] }), /not enabled/);
+  await assert.rejects(() => campaigns.createCampaign({ clientId: 'demo-dental', name: 'Wrong', agentKey: 'gst_reminder', contacts: [{ to: '9829100003' }] }), /not enabled/);
   await assert.rejects(() => campaigns.createCampaign({ clientId: 'tcc', name: 'Bad', agentKey: 'gst_reminder', contacts: [{ to: 'abc' }] }), /no valid phone/);
 });
 
@@ -71,17 +71,17 @@ test('dialer paces calls, retries no-answers, and completes', async () => {
 });
 
 test('"call me tomorrow" is honoured: the contact is rung again the next day', async () => {
-  const c = await campaigns.createCampaign({ clientId: 'manglam-realtors', name: 'Later', agentKey: 'site_visit', contacts: [{ to: '9829700001' }, { to: '9829700002' }], ratePerMin: 60, maxAttempts: 2, startAt: T0, start: true });
+  const c = await campaigns.createCampaign({ clientId: 'demo-realtors', name: 'Later', agentKey: 'site_visit', contacts: [{ to: '9829700001' }, { to: '9829700002' }], ratePerMin: 60, maxAttempts: 2, startAt: T0, start: true });
   await tick(at(0));
   let rows = await contacts(c.id);
-  await finish('manglam-realtors', 'site_visit', rows[0].callId, { transcript: 'user: abhi busy hoon, kal subah call karna' });
-  await finish('manglam-realtors', 'site_visit', rows[1].callId, { transcript: 'user: haan aa raha hoon' });
+  await finish('demo-realtors', 'site_visit', rows[0].callId, { transcript: 'user: abhi busy hoon, kal subah call karna' });
+  await finish('demo-realtors', 'site_visit', rows[1].callId, { transcript: 'user: haan aa raha hoon' });
   rows = await contacts(c.id);
   assert.deepEqual(rows.map((r) => [r.status, r.lastCode ?? r.outcome]), [['retry', 'callback_requested'], ['done', 'confirmed']]);
   assert.equal((await tick(at(6 * 60))).dialed, 0, 'not the same day');
   assert.equal((await tick(at(20 * 60 + 1))).dialed, 1, 'about a day later');
   rows = await contacts(c.id);
-  await finish('manglam-realtors', 'site_visit', rows[0].callId, { transcript: 'user: abhi bhi busy hoon, baad mein' }, at(20 * 60 + 2));
+  await finish('demo-realtors', 'site_visit', rows[0].callId, { transcript: 'user: abhi bhi busy hoon, baad mein' }, at(20 * 60 + 2));
   assert.equal((await contacts(c.id))[0].status, 'done', 'after the last attempt it stops rather than pestering');
   await tick(at(20 * 60 + 3));
   assert.equal((await campaigns.getCampaign(c.id)).status, 'completed');
@@ -89,7 +89,7 @@ test('"call me tomorrow" is honoured: the contact is rung again the next day', a
 
 test('large lists are dialed in upload order', async () => {
   const list = Array.from({ length: 12 }, (_, i) => ({ to: `98296000${String(i).padStart(2, '0')}` }));
-  const c = await campaigns.createCampaign({ clientId: 'manglam-realtors', name: 'Order', agentKey: 'site_visit', contacts: list, ratePerMin: 60, startAt: T0, start: true });
+  const c = await campaigns.createCampaign({ clientId: 'demo-realtors', name: 'Order', agentKey: 'site_visit', contacts: list, ratePerMin: 60, startAt: T0, start: true });
   assert.equal((await tick(at(0))).dialed, 12);
   const rows = await contacts(c.id);
   assert.deepEqual(rows.map((r) => r.to), list.map((l) => '+91' + l.to));
@@ -149,10 +149,10 @@ test('scheduler: retention purge and month-end invoicing run once', async () => 
   assert.equal((await db.get('calls', 'bolna:new-1')).transcript, 'recent talk');
   assert.equal((await purgeExpired()).purged, 0);
 
-  await billing.recordUsage({ clientId: 'sawai-dental', callId: 'aug-1', seconds: 600, now: new Date('2026-08-10T06:00:00Z') });
+  await billing.recordUsage({ clientId: 'demo-dental', callId: 'aug-1', seconds: 600, now: new Date('2026-08-10T06:00:00Z') });
   const first = await runOnce(new Date('2026-09-01T02:00:00Z')); // 1 Sep, 07:30 IST
   assert.ok(first.invoiced >= 3);
-  const inv = await billing.getInvoice('sawai-dental', '2026-08');
+  const inv = await billing.getInvoice('demo-dental', '2026-08');
   assert.match(inv.number, /^TCC\/26-27\/\d{4}$/); assert.equal(inv.status, 'issued');
   assert.equal(await billing.getInvoice('tcc', '2026-08'), null, 'the internal account is never invoiced');
   const again = await runOnce(new Date('2026-09-01T04:00:00Z'));

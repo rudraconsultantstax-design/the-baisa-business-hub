@@ -39,7 +39,7 @@ test('onboarding a client returns a one-time API key and provisions its agents',
   assert.equal(r.json.client.apiKeyHash, undefined, 'hash never leaves the server'); assert.equal(r.json.client.eventSecret, undefined);
   assert.deepEqual(r.json.provisioned.map((p) => p.action), ['created', 'created', 'created', 'created', 'created']);
   A = { id: r.json.client.id, h: { 'x-api-key': r.json.apiKey } };
-  const r2 = await env.post('/api/admin/clients', { name: 'City Coaching', vertical: 'education', tier: 'reception', status: 'active' }, ADMIN);
+  const r2 = await env.post('/api/admin/clients', { name: 'Demo Coaching', vertical: 'education', tier: 'reception', status: 'active' }, ADMIN);
   B = { id: r2.json.client.id, h: { 'x-api-key': r2.json.apiKey } };
   assert.equal(r2.json.client.agentKeys.length, 3, 'Reception tier is capped at 3 agents');
   await env.patch(`/api/admin/clients/${A.id}`, { status: 'active' }, ADMIN);
@@ -174,8 +174,8 @@ test('v1.x endpoints keep working for existing n8n workflows', async () => {
   assert.equal((await env.post('/calls/outbound', { client_id: 'tcc', agent: 'lead_qualify', to_number: '+919829088888' }, ADMIN)).json.code, 'NO_CONSENT');
   assert.ok((await env.post('/calls/outbound', { client_id: 'tcc', agent: 'lead_qualify', to_number: '+919829088888', consent_ref: 'web-1' }, ADMIN)).json.ok);
   assert.ok((await env.post('/optout', { number: '+919829099999' }, ADMIN)).json.ok);
-  assert.equal((await env.get('/billing', ADMIN)).json.mrr, 62000 + 16000 + 6000, 'three seeded clients + Gulab (Growth) + City Coaching (Reception)');
-  assert.equal((await env.get('/billing/sawai-dental', ADMIN)).json.tier, 'Reception');
+  assert.equal((await env.get('/billing', ADMIN)).json.mrr, 62000 + 16000 + 6000, 'three seeded clients + Gulab (Growth) + Demo Coaching (Reception)');
+  assert.equal((await env.get('/billing/demo-dental', ADMIN)).json.tier, 'Reception');
   assert.equal((await env.get('/billing/ghost', ADMIN)).status, 404);
 });
 
@@ -240,7 +240,7 @@ test('invoices: finalise, signed public link, razorpay webhook marks paid', asyn
   const page = await env.get(inv.url);
   assert.equal(page.status, 200); assert.match(page.text, /TAX INVOICE/); assert.match(page.text, /Gulab Sarees/);
   assert.equal((await env.get(inv.url.replace(/t=.*/, 't=forged'))).status, 404);
-  assert.equal((await env.get(inv.url.replace(A.id, 'sawai-dental'))).status, 404, 'token is bound to the client');
+  assert.equal((await env.get(inv.url.replace(A.id, 'demo-dental'))).status, 404, 'token is bound to the client');
   process.env.RAZORPAY_WEBHOOK_SECRET = 'rzp-secret';
   const body = JSON.stringify({ event: 'payment_link.paid', payload: { payment_link: { entity: { id: 'plink_1', reference_id: inv.number } }, payment: { entity: { id: 'pay_9' } } } });
   assert.equal((await env.call('POST', '/webhooks/razorpay', { raw: body, headers: { 'content-type': 'application/json', 'x-razorpay-signature': 'bad' } })).status, 401);

@@ -35,7 +35,7 @@ function showTrade(v, agents) {
   panel.replaceChildren(
     el('h3', { textContent: v.label }),
     el('p', { className: 'muted', textContent: `The assistant introduces itself as ${v.persona}. You can rename it.` }),
-    v.sample ? el('p', { className: 'says' }, el('b', { textContent: `${v.sample.label}, as ${v.sample.brand} would hear it` }), v.sample.line) : '',
+    v.sample ? el('p', { className: 'says' }, el('b', { textContent: `Example: ${v.sample.label}, for a business we have called ${v.sample.brand}` }), v.sample.line) : '',
     el('ul', { className: 'jobs' }, ...v.agents.map((k) => { const a = agents[k]; return el('li', {}, a.label, el('small', { textContent: KIND[a.category] || '' })); })),
   );
 }

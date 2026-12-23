@@ -86,13 +86,13 @@ test('IST clock is independent of server timezone', () => {
 });
 
 test('bolna webhook: per-agent token, legacy token, status mapping', () => {
-  const tok = bolna.webhookToken('sawai-dental', 'appointment');
+  const tok = bolna.webhookToken('demo-dental', 'appointment');
   const body = { id: 'e1', status: 'completed', conversation_duration: 61, telephony_data: { call_type: 'outbound', to_number: '+919800000001', recording_url: 'u' }, transcript: 't', agent_id: 'a1' };
-  const ok = bolna.parseWebhook({ body, query: { client_id: 'sawai-dental', agent: 'appointment', token: tok } });
+  const ok = bolna.parseWebhook({ body, query: { client_id: 'demo-dental', agent: 'appointment', token: tok } });
   assert.equal(ok.kind, 'completed'); assert.equal(ok.seconds, 61); assert.equal(ok.toNumber, '+919800000001'); assert.equal(ok.direction, 'outbound');
-  assert.ok(bolna.parseWebhook({ body, query: { client_id: 'marudhar-finance', agent: 'appointment', token: tok } }).unauthorized, 'token is bound to the client');
-  assert.ok(bolna.parseWebhook({ body, query: { client_id: 'sawai-dental', agent: 'feedback', token: tok } }).unauthorized, 'token is bound to the agent');
-  assert.ok(bolna.parseWebhook({ body, query: { client_id: 'sawai-dental', agent: 'appointment', token: 'whsec-test' } }).unauthorized, 'global secret only works for the legacy tcc tenant');
+  assert.ok(bolna.parseWebhook({ body, query: { client_id: 'demo-finance', agent: 'appointment', token: tok } }).unauthorized, 'token is bound to the client');
+  assert.ok(bolna.parseWebhook({ body, query: { client_id: 'demo-dental', agent: 'feedback', token: tok } }).unauthorized, 'token is bound to the agent');
+  assert.ok(bolna.parseWebhook({ body, query: { client_id: 'demo-dental', agent: 'appointment', token: 'whsec-test' } }).unauthorized, 'global secret only works for the legacy tcc tenant');
   assert.equal(bolna.parseWebhook({ body, query: { client_id: 'tcc', agent: 'receptionist', token: 'whsec-test' } }).kind, 'completed');
   assert.equal(bolna.parseWebhook({ body: { ...body, status: 'no-answer' }, query: { client_id: 'tcc', agent: 'x', token: 'whsec-test' } }).kind, 'failed');
   assert.equal(bolna.parseWebhook({ body: { ...body, status: 'ringing' }, query: { client_id: 'tcc', agent: 'x', token: 'whsec-test' } }).kind, 'ignored');

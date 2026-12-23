@@ -86,7 +86,7 @@ npm run test:pg     # the same tests on a real Postgres
 npm run smoke       # starts the real server and walks sign-up -> calls -> invoice over HTTP
 
 node src/cli.js doctor                 # configuration check and go-live checklist
-node src/cli.js client:add --name="Sharma Dental" --vertical=clinic --tier=growth
+node src/cli.js client:add --name="Demo Dental" --vertical=clinic --tier=growth
 node src/cli.js provision all          # create or update every assistant on its engine
 node src/cli.js webhooks <clientId>    # webhook links to paste into Bolna
 node src/cli.js invoices 2026-07 --finalize
