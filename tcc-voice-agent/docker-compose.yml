@@ -1,22 +1,75 @@
-# Runs the middleware next to your existing self-hosted n8n on Hostinger.
-# n8n reaches it at http://tcc-voice-backend:3000 when both share the tcc-net network.
+# TCC Voice Agent — the whole product on one server: app + Postgres (+ automatic HTTPS).
+#
+#   cp .env.example .env            # fill in the lines marked REQUIRED
+#   docker compose --profile https up -d --build     # a fresh server: Caddy gets the certificate
+#   docker compose up -d --build                     # a server that already has a reverse proxy
+#
+# Check it:   docker compose exec app node src/cli.js doctor
 services:
-  tcc-voice-backend:
+  app:
     build: .
-    container_name: tcc-voice-backend
+    image: tcc-voice-agent:2.0.0
     restart: unless-stopped
+    init: true
     env_file: .env
-    ports:
-      - "3000:3000"          # put a reverse proxy (Caddy/nginx) in front for HTTPS
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATA_DIR: /app/data
+      DATABASE_URL: postgres://voice:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/voice?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 200
     volumes:
-      - ./data:/app/data     # persists usage / suppression / consent logs
-    networks:
-      - tcc-net
+      - appdata:/app/data
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"   # local only; the reverse proxy is the public door
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
 
-networks:
-  tcc-net:
-    name: tcc-net
-# To let your n8n container call this by hostname, add to n8n's compose:
-#   networks: [tcc-net]
-# and at the bottom:
-#   networks: { tcc-net: { external: true } }
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: voice
+      POSTGRES_DB: voice
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voice -d voice"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+  # Automatic HTTPS for a server with nothing else on ports 80/443. Point the DNS A record of
+  # SITE_HOST at this server first. Skip this profile when Traefik/nginx already runs here
+  # (see deploy/hostinger-traefik.yml).
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${SITE_HOST:-localhost} --to app:3000
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddydata:/data
+    depends_on: [app]
+
+volumes:
+  appdata:
+  pgdata:
+  caddydata:

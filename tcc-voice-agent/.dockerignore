@@ -1,8 +1,14 @@
 node_modules
 .env
 .env.*
-data/*.json
+!.env.example
+data
 .git
-npm-debug.log*
+test
+docs
+db
+n8n
+marketing
+deploy
 *.log
 .DS_Store

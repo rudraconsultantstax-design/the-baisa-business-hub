@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI phone receptionist for Indian businesses | The Consulting Crew</title>
+<meta name="description" content="An AI receptionist that answers every business call in Hindi, Hinglish or English, notes what the caller needs, sends the WhatsApp and tells your team who to call back. From ₹6,000 a month.">
+<link rel="preload" href="/assets/fonts/AnekLatin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="/" id="brand">The Consulting Crew</a>
+  <nav aria-label="Main">
+    <a href="#work">What it does</a>
+    <a href="#steps">Getting started</a>
+    <a href="#rules">Calling rules</a>
+    <a href="#pricing">Plans</a>
+    <a class="signin" href="/portal">Client sign in</a>
+  </nav>
+</header>
+
+<main>
+<div class="wrap hero">
+  <div>
+    <h1><span>Har call ka jawab.</span><span>Pehli ring par.</span></h1>
+    <p class="lede">An AI receptionist for your business phone. It answers every call in Hindi, Hinglish or English, notes what the caller needs, sends the WhatsApp, and tells your team who to call back.</p>
+    <div class="acts">
+      <a class="btn" href="#ask">Request a demo</a>
+      <a class="btn quiet" href="#pricing">See plans</a>
+    </div>
+    <ul class="facts">
+      <li>Answers day and night, including Sundays and festivals</li>
+      <li>Keep your number. Forward calls to the assistant when you are busy or closed</li>
+      <li>Every call opens by saying it is an AI, and stops calling anyone who asks</li>
+    </ul>
+  </div>
+
+  <div aria-label="Example call">
+    <div class="call ringing" id="call">
+      <div class="call-head"><span class="live"><span class="dot"></span><span id="call-state">Incoming call</span></span><span class="num" id="call-time">0:00</span></div>
+      <div class="lines" id="lines" aria-live="off">
+        <p class="line ai"><span class="who">Sahayak</span><span>Namaste! Main Sahayak, The Consulting Crew ka AI assistant hoon, aur yeh call record ho sakti hai. Boliye, main aapki kya madad kar sakta hoon?</span></p>
+        <p class="line caller"><span class="who">Caller</span><span>Ji, mujhe GST department se ek notice aaya hai. Kal tak reply karna hai.</span></p>
+        <p class="line ai"><span class="who">Sahayak</span><span>Samajh gaya, yeh urgent hai. Aapka naam bata dijiye?</span></p>
+        <p class="line caller"><span class="who">Caller</span><span>Ravi Sharma, Sharma Textiles se.</span></p>
+        <p class="line ai"><span class="who">Sahayak</span><span>Ravi ji, hamare expert aaj shaam 5 baje tak aapko call karenge. Notice ki photo WhatsApp par bhej dijiye, link abhi bhej raha hoon.</span></p>
+        <p class="line caller"><span class="who">Caller</span><span>Theek hai, dhanyavaad.</span></p>
+      </div>
+      <button class="replay" id="replay" type="button" hidden>Play the call again</button>
+    </div>
+    <div class="slip" id="slip">
+      <h3>Phone message</h3>
+      <dl>
+        <dt>Caller</dt><dd>Ravi Sharma, Sharma Textiles</dd>
+        <dt>Needs</dt><dd>Reply to a GST notice, due tomorrow</dd>
+        <dt>Call back</dt><dd>Today, before 5 pm</dd>
+        <dt>Call length</dt><dd class="num">48 seconds</dd>
+      </dl>
+      <ul>
+        <li class="urgent">Urgent</li><li>WhatsApp sent</li><li>Saved to CRM</li><li>Team alerted</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<section class="band" id="work">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>One assistant, trained for your kind of business</h2>
+      <p>Pick your trade to hear how the assistant opens a call, and which calls it can take off your team's hands.</p>
+    </div>
+    <div class="trades">
+      <div role="tablist" aria-label="Type of business" id="tabs"></div>
+      <div class="trade-panel" id="panel" role="tabpanel" tabindex="0">
+        <p class="muted">Loading examples.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="steps">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>From first conversation to first answered call in about a week</h2>
+    </div>
+    <ol class="steps">
+      <li><h3>Tell us how you work</h3><p>Your hours, services, prices you are happy to share, and the questions callers ask most. One short form.</p></li>
+      <li><h3>We build your assistant</h3><p>Its script, voice and language, your phone number, and the WhatsApp messages it sends after a call.</p></li>
+      <li><h3>You test it on your own phone</h3><p>Call it, argue with it, try to confuse it. We tune the wording until it sounds like your front desk.</p></li>
+      <li><h3>It starts answering</h3><p>See every call, summary and lead in your portal. One GST invoice a month.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="band" id="rules">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Built for Indian calling rules, so you never have to think about them</h2>
+      <p>The assistant will not place a call the rules do not allow. These limits are enforced by the software itself, on every call.</p>
+    </div>
+    <div class="rules">
+      <div><h3>Calls only in permitted hours</h3><p id="rule-window">Outgoing calls are made between 9 am and 9 pm, and loan reminders only between 8 am and 7 pm.</p></div>
+      <div><h3>Says it is an AI, every time</h3><p>The first sentence of every call tells the person they are speaking to an AI assistant and that the call may be recorded.</p></div>
+      <div><h3>"Stop calling" means stop</h3><p id="rule-stop">If someone asks not to be called, their number is blocked at once and stays blocked for 90 days.</p></div>
+      <div><h3>Marketing calls need consent</h3><p>Sales and follow-up calls go only to people who agreed to be contacted, under your own DLT registration. Reminders to existing customers are kept separate.</p></div>
+      <div><h3>Your customers' data stays yours</h3><p id="rule-retain">Recordings and transcripts are deleted after 90 days. You can export or erase everything held about any phone number.</p></div>
+      <div><h3>A person is one step away</h3><p>When a caller is upset, asks for a human, or has something urgent, your team is alerted straight away with a summary.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="pricing">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Plans</h2>
+      <p>Pay for the minutes your assistant spends on calls. Unanswered calls cost nothing.</p>
+    </div>
+    <table class="plans" id="plans">
+      <thead><tr><th scope="col"><span class="sr">Feature</span></th>
+        <th scope="col">Reception<span class="price num">₹6,000 <span class="per">a month</span></span></th>
+        <th scope="col" class="pick">Growth<span class="price num">₹16,000 <span class="per">a month</span></span></th>
+        <th scope="col">Scale<span class="price num">₹40,000 <span class="per">a month</span></span></th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Call minutes included</th><td data-plan="Reception" class="num">500</td><td data-plan="Growth" class="num pick">1,500</td><td data-plan="Scale" class="num">4,000</td></tr>
+        <tr><th scope="row">Each extra minute</th><td data-plan="Reception" class="num">₹15</td><td data-plan="Growth" class="num pick">₹12</td><td data-plan="Scale" class="num">₹10</td></tr>
+        <tr><th scope="row">One-time setup</th><td data-plan="Reception" class="num">₹15,000</td><td data-plan="Growth" class="num pick">₹30,000</td><td data-plan="Scale" class="num">₹60,000</td></tr>
+        <tr><th scope="row">Kinds of call it handles</th><td data-plan="Reception">Up to 3</td><td data-plan="Growth" class="pick">Up to 7</td><td data-plan="Scale">All of them</td></tr>
+        <tr><th scope="row">Suits</th><td data-plan="Reception">A single clinic, office or shop that misses calls</td><td data-plan="Growth" class="pick">A busy front desk plus reminders and follow-ups</td><td data-plan="Scale">High call volumes: lenders, online stores, multi-branch</td></tr>
+      </tbody>
+    </table>
+    <p class="fine">Prices exclude 18% GST. Minimum term is 3 months. WhatsApp messages go out from your own WhatsApp Business account.</p>
+  </div>
+</section>
+
+<section class="band" id="ask">
+  <div class="wrap ask">
+    <div class="side">
+      <h2>Hear it handle a call for your business</h2>
+      <p>Leave your number. We will call you, show you a live call in your trade, and tell you honestly whether it fits.</p>
+    </div>
+    <form id="lead" novalidate>
+      <div class="two">
+        <div class="field"><label for="f-name">Your name</label><input id="f-name" name="name" autocomplete="name" required></div>
+        <div class="field"><label for="f-phone">Mobile number</label><input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="98290 12345" required></div>
+      </div>
+      <div class="two">
+        <div class="field"><label for="f-biz">Business name</label><input id="f-biz" name="business" autocomplete="organization"></div>
+        <div class="field"><label for="f-trade">Type of business</label><select id="f-trade" name="vertical"><option value="">Choose one</option></select></div>
+      </div>
+      <div class="hp" aria-hidden="true"><label for="f-web">Website</label><input id="f-web" name="website" tabindex="-1" autocomplete="off"></div>
+      <label class="consent"><input type="checkbox" name="consent" id="f-consent" required><span id="consent-text">I agree to be contacted by phone and WhatsApp, including by an automated AI assistant, about this enquiry. I can opt out at any time.</span></label>
+      <div><button class="btn" type="submit" id="send">Request a demo</button></div>
+      <p role="status" id="lead-status"></p>
+    </form>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span id="foot-name">The Consulting Crew, Jaipur</span>
+    <span><a href="/privacy">Privacy notice</a> &nbsp; <a href="/portal">Client sign in</a></span>
+  </div>
+</footer>
+<script src="/assets/site.js" defer></script>
+</body>
+</html>

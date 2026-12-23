@@ -1,32 +1,71 @@
-# Client Onboarding SOP — selling the AI voice agent
+# Onboarding a client
 
-The delivery playbook so each new client is live in ~1 week at healthy margin.
+From signed agreement to first live call in a day. Times are for a client with a list of facts ready.
 
-## Sales → onboarding flow
-1. **Free demo call** — let the prospect talk to a live agent (use your own receptionist number). This closes deals.
-2. **Pick a tier** (Reception ₹6k / Growth ₹16k / Scale ₹40k) + collect the **setup fee 100% upfront**.
-3. **Intake form** (Jotform) — capture the fields below.
-4. **Build** — clone an agent prompt, swap business name + scripts, set the voice, connect their number/CRM. Reuse your templates (near-zero repeat labour).
-5. **Pilot 3–5 days** on real calls, tune Hinglish.
-6. **Go live** + add the client to the billing dashboard.
-7. **Day-14 report**, then **monthly report** (calls, leads, recovered ₹). Day-90: offer annual prepay (2 months free).
+## Before you start: collect this from the client (30 minutes)
 
-## Intake form fields
-Business name · contact + phone · use-cases (receptionist / reminders / lead calling / collections) · languages · their +91 number (new or port) · CRM (or use Zoho) · working hours · sample FAQs · **consent source** for any outbound list · GSTIN (for their invoice) · authorised signatory (for their DLT PE).
+| Ask for | Why |
+|---|---|
+| Legal name, GSTIN (if registered), billing address | The invoice. GSTIN decides CGST+SGST or IGST. |
+| Trade and plan | Which assistants they get |
+| Working hours, address, services, and the ten questions callers ask most, with answers | Everything the assistant is allowed to say |
+| A person and mobile number for callbacks | Where hot leads and "I want to talk to someone" go |
+| The number callers should dial, or that calls should come from | Telephony set-up |
+| For sales calls only: DLT entity ID and header; how consent is collected | Without these, sales calls are refused |
+| Signed service agreement | [Template](legal/SERVICE-AGREEMENT-TEMPLATE.md) |
 
-## Contract clauses to include (compliance push-down)
-- **Client is the sender / Principal Entity.** Client warrants it holds valid consent for all contacted numbers and is (or will be) DLT-registered.
-- **Lawful use.** Client will not use the service for promotional calls to non-consented / DND numbers; promotional calls use a 140-series number.
-- **Data roles.** Client = Data Fiduciary; TCC = Data Processor. Data stays in India; retention per policy; deletion on request.
-- **Recording.** Calls disclose recording; client owns customer data and indemnifies TCC for content it supplies.
-- **Liability.** TCC provides setup + platform ops; regulatory liability for the client's own campaigns rests with the client.
-- **Term.** 3-month minimum, then monthly; setup non-refundable; overage billed monthly in arrears from call logs.
+## 1. Create the account (2 minutes)
 
-## Pricing recap (keep margin ≥ 40%)
-| Tier | Setup | Monthly | Included | Overage |
-|---|---|---|---|---|
-| Reception | ₹15,000 | ₹6,000 | 500 min | ₹15/min |
-| Growth | ₹30,000 | ₹16,000 | 1,500 min | ₹12/min |
-| Scale | ₹60,000 | ₹40,000 | 4,000 min | ₹10/min |
+Console > Clients > **Add client**. Enter the name, trade, plan and GSTIN. Start them on **Trial** if they get free minutes first.
 
-Add-on: **"DLT + DPDP compliance setup" ₹5,000–10,000** — a natural TCC upsell and a real differentiator.
+You are shown the client's **API key** once. Send it to the client by a private channel; it is their portal sign-in.
+
+Command line, if you prefer:
+
+```bash
+node src/cli.js client:add --name="Sharma Dental Care" --vertical=clinic --tier=growth --gstin=08ABCDE1234F1Z5
+```
+
+## 2. Teach it the business (15 minutes)
+
+Client's page > **Edit details**, or let the client do it themselves in the portal under **What it knows**: hours, address, services, questions and answers, the callback number.
+
+The assistant answers only from these facts. Anything else it promises to confirm on WhatsApp. So the quality of the first week depends on this list more than on anything else.
+
+Press **Update assistants** to send the facts to the voice engine. Use **Read script** on any assistant to see exactly what it will say.
+
+## 3. Connect the phone number (varies)
+
+- **Incoming calls**: in the voice engine, point the client's number at their receptionist assistant. If the client keeps their existing number, set call forwarding from it to the new number (unconditional, or on busy/no answer).
+- **Outgoing calls**: nothing per client on Bolna; calls leave from your connected number. For a client-specific caller ID, add their number in the engine and set `fromNumber` on the client (`PATCH /api/admin/clients/<id>`).
+
+## 4. Test with the client on the line (15 minutes)
+
+1. Call the number. Ask two of their ten questions, and one thing that is not on the list.
+2. Console or portal > Calls > **Place a call** to the client's own mobile with a reminder assistant.
+3. On that call, say "manager se baat karni hai". Show them the entry under **People to call back**.
+4. Say "dobara call mat karna" on another call. Show them the number under **Do not call**.
+
+## 5. Hand over (10 minutes)
+
+Give the client:
+
+- The portal address (`https://<your host>/portal`) and their key.
+- One sentence: "Open it every morning and call back the people listed at the top."
+- For their developer, if they have one: [API.md](API.md).
+
+Set the account to **Active** when the trial ends. The setup fee is added to the invoice of the month you choose.
+
+## Running campaigns for a client
+
+Portal or console > Campaigns > **New campaign**: pick the kind of call, paste a list (`phone,customer_name,…` with one column per blank in the script), choose a start time and a calls-per-minute pace.
+
+The list is checked on upload: invalid and duplicate numbers are set aside and counted. Each number then passes the calling rules at the moment it is dialled, so a campaign started at 8 pm simply continues at 9 am. "Call me tomorrow" is honoured once, about a day later. No answer is retried up to the limit you set.
+
+## Each month
+
+On the 1st, an invoice for the month before is issued for every active client: plan fee, extra minutes, setup fee if due, GST. The client sees it in their portal with a link to open, print or pay. Console > Billing shows what is awaiting payment and your margin per client.
+
+## When a client leaves
+
+Set the account to **Churned**. Calls stop at once. Their data is erased on the normal retention schedule; invoices are kept. If they ask for erasure sooner, use `POST /api/v1/privacy/erase` per number or ask for a full export first.

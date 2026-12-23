@@ -1,0 +1,113 @@
+# TCC Voice Agent on a Hostinger VPS that already runs Traefik (the "Ubuntu with Docker and Traefik"
+# template) — or any server whose Traefik has the docker provider, a `websecure` entrypoint and a
+# `letsencrypt` certificate resolver.
+#
+# Nothing is built on the server: the app container downloads one pinned release of the code and
+# starts it, so this file can be pasted into hPanel > VPS > Docker Manager > Compose as it is.
+#
+# Project environment (Docker Manager "Environment" box, or a .env file beside this file):
+#   VOICE_HOST=voice.example.in            the DNS name; its A record must point at this server
+#   VOICE_RELEASE=<git commit or tag>      which release of the code to run
+#   POSTGRES_PASSWORD=<letters and digits>
+#   INTERNAL_API_KEY=<long random>         your console sign-in key
+#   BOLNA_WEBHOOK_TOKEN=<long random>      signs every webhook link
+#   plus anything from .env.example (engine keys, seller GSTIN, Razorpay, …)
+name: tcc-voice
+services:
+  app:
+    image: node:22-alpine
+    restart: unless-stopped
+    init: true
+    working_dir: /srv/app
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATA_DIR: /srv/data
+      VOICE_SOURCE: https://codeload.github.com/${VOICE_REPO:-rudraconsultantstax-design/the-baisa-business-hub}/tar.gz/${VOICE_RELEASE:?Set VOICE_RELEASE to a commit or tag}
+      PUBLIC_BASE_URL: https://${VOICE_HOST:?Set VOICE_HOST}
+      DATABASE_URL: postgres://voice:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/voice?sslmode=disable
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      BOLNA_WEBHOOK_TOKEN: ${BOLNA_WEBHOOK_TOKEN:?Set BOLNA_WEBHOOK_TOKEN}
+      DRY_RUN: ${DRY_RUN:-true}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      DEFAULT_ENGINE: ${DEFAULT_ENGINE:-bolna}
+      BOLNA_API_KEY: ${BOLNA_API_KEY:-}
+      BOLNA_FROM_NUMBER: ${BOLNA_FROM_NUMBER:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      ELEVENLABS_PHONE_NUMBER_ID: ${ELEVENLABS_PHONE_NUMBER_ID:-}
+      ELEVENLABS_WEBHOOK_SECRET: ${ELEVENLABS_WEBHOOK_SECRET:-}
+      ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID:-}
+      SELLER_NAME: ${SELLER_NAME:-The Consulting Crew}
+      SELLER_GSTIN: ${SELLER_GSTIN:-}
+      SELLER_ADDRESS: ${SELLER_ADDRESS:-Jaipur, Rajasthan, India}
+      SELLER_EMAIL: ${SELLER_EMAIL:-}
+      SELLER_PHONE: ${SELLER_PHONE:-}
+      SELLER_BANK_DETAILS: ${SELLER_BANK_DETAILS:-}
+      SELLER_UPI: ${SELLER_UPI:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+    # Fetch the pinned release, install its three dependencies, run as the unprivileged `node` user.
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        rm -rf /tmp/src && mkdir -p /tmp/src && cd /tmp/src
+        node -e "fetch(process.env.VOICE_SOURCE).then(r=>{if(!r.ok)throw new Error('release download failed: HTTP '+r.status);return r.arrayBuffer()}).then(b=>require('fs').writeFileSync('src.tgz',Buffer.from(b))).catch(e=>{console.error(e.message);process.exit(1)})"
+        tar xzf src.tgz && rm src.tgz
+        rm -rf /srv/app/src /srv/app/public
+        cp -a /tmp/src/*/tcc-voice-agent/src /tmp/src/*/tcc-voice-agent/public /tmp/src/*/tcc-voice-agent/package.json /tmp/src/*/tcc-voice-agent/package-lock.json /srv/app/
+        rm -rf /tmp/src && cd /srv/app
+        npm ci --omit=dev --no-audit --no-fund
+        mkdir -p /srv/data && chown -R node:node /srv/data
+        exec su node -s /bin/sh -c "exec node src/server.js"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - appcode:/srv/app
+      - appdata:/srv/data
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 6s
+      start_period: 90s
+      retries: 3
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.tccvoice.rule: "Host(`${VOICE_HOST}`)"
+      traefik.http.routers.tccvoice.entrypoints: "websecure"
+      traefik.http.routers.tccvoice.tls.certresolver: "letsencrypt"
+      traefik.http.services.tccvoice.loadbalancer.server.port: "3000"
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: voice
+      POSTGRES_DB: voice
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voice -d voice"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+volumes:
+  appcode:
+  appdata:
+  pgdata:

@@ -1,76 +1,111 @@
-# Deploy Guide — TCC Voice Agent
+# Deploy
 
-This runs the middleware next to your existing self-hosted n8n. Two ways: **Docker (recommended)** or **PM2**.
+The service is one container plus a Postgres database. Pick the path that matches your server.
 
-## 0. Prerequisites (one-time)
-- A server you control (your Hostinger box that already runs n8n is perfect).
-- A domain/subdomain for HTTPS webhooks, e.g. `voice.theconsultingcrew.in` → point it at the server.
-- Accounts: **Bolna** (agent brain), **Sarvam** (Hindi voice — add the key inside Bolna's Providers vault, BYOK), **Exotel or Plivo** (Indian +91 number), Zoho CRM, Interakt.
-- **DLT Principal-Entity registration** started (needed before any real outbound campaign — see COMPLIANCE.md).
+Whichever path you take, the app starts in **dry run**: every screen and rule works, but no call is dialled. Turning on real calls is a separate, deliberate step: [GO-LIVE.md](GO-LIVE.md).
 
-## 1. Configure
+## What you need first
+
+- A server with Docker (1 vCPU and 1 GB of memory is enough to start).
+- A DNS name for the service, for example `voice.yourfirm.in`, with an **A record pointing at the server**.
+- Two long random secrets. Generate each with `openssl rand -hex 24`:
+  - `INTERNAL_API_KEY`: your sign-in key for the console.
+  - `BOLNA_WEBHOOK_TOKEN`: signs the webhook links of every assistant.
+
+## Path A: a fresh server (app + Postgres + automatic HTTPS)
+
 ```bash
+git clone <this repository> && cd tcc-voice-agent
 cp .env.example .env
-# edit .env — set INTERNAL_API_KEY, BOLNA_WEBHOOK_TOKEN, Bolna/Zoho/Interakt keys, BOLNA_FROM_NUMBER, PUBLIC_BASE_URL
-# keep DRY_RUN=true until you've created agents and tested; then set DRY_RUN=false
+# edit .env: PUBLIC_BASE_URL, SITE_HOST, POSTGRES_PASSWORD, INTERNAL_API_KEY, BOLNA_WEBHOOK_TOKEN
+docker compose --profile https up -d --build
+docker compose exec app node src/cli.js doctor
 ```
 
-## 2. Create the Bolna agents
-```bash
-npm install
-npm run create-agents      # creates all 7 agents, writes src/config/agent-ids.json
-```
-Then in the Bolna dashboard, attach your +91 number to the **receptionist** agent for inbound. `create-agents` bakes `BOLNA_WEBHOOK_TOKEN` into each agent's webhook URL, so set it in `.env` **before** running this step.
+Caddy gets and renews the certificate for `SITE_HOST` by itself. Ports 80 and 443 must be open.
 
-## 3a. Run with Docker (recommended)
+## Path B: a server that already has a reverse proxy
+
+Leave out the `https` profile. The app then listens only on `127.0.0.1:3000` (change with `APP_PORT`) and your nginx, Caddy or Traefik forwards the host name to it.
+
 ```bash
 docker compose up -d --build
-docker compose logs -f
 ```
-Connect n8n so it can call this by hostname: add `networks: [tcc-net]` to your n8n compose service and `networks: { tcc-net: { external: true } }` at the file bottom, then `docker compose up -d` n8n. n8n now reaches the middleware at `http://tcc-voice-backend:3000`.
 
-## 3b. Or run with PM2
+## Path C: Hostinger VPS with the "Docker and Traefik" template
+
+`deploy/hostinger-traefik.yml` needs no build on the server, so it can be pasted into **hPanel > VPS > Docker Manager > Compose**. The app container downloads one pinned release of this code and runs it; Traefik gives it HTTPS.
+
+1. hPanel > Domains > DNS: add an **A record** `voice` pointing at the VPS IP address.
+2. Docker Manager > Compose > paste `deploy/hostinger-traefik.yml`, project name `tcc-voice`.
+3. In the Environment box:
+
+   ```
+   VOICE_HOST=voice.yourfirm.in
+   VOICE_RELEASE=<commit id or tag of the release to run>
+   POSTGRES_PASSWORD=<letters and digits>
+   INTERNAL_API_KEY=<long random>
+   BOLNA_WEBHOOK_TOKEN=<long random>
+   DRY_RUN=true
+   ```
+4. Deploy. The first start takes about a minute (it installs three packages). Open `https://voice.yourfirm.in/health`.
+
+To update, change `VOICE_RELEASE` to the new commit or tag and redeploy. Data lives in the `pgdata` volume and is untouched.
+
+## Without Docker
+
+Node 20 or newer.
+
 ```bash
-npm install
-npm i -g pm2
-pm2 start src/server.js --name tcc-voice
-pm2 save && pm2 startup
+npm ci --omit=dev
+cp .env.example .env      # set DATABASE_URL, or leave it empty to store data in files under DATA_DIR
+NODE_ENV=production node src/server.js
 ```
 
-## 4. HTTPS (Bolna webhooks need a public https URL)
-Put Caddy or nginx in front. Caddy example (`/etc/caddy/Caddyfile`):
-```
-voice.theconsultingcrew.in {
-    reverse_proxy localhost:3000
-}
-```
-Now your webhook base is `https://voice.theconsultingcrew.in`. The create-agents script already sets each agent's `webhook_url` to `.../webhooks/bolna?client_id=tcc&agent=<key>` using `PUBLIC_BASE_URL`.
-Optional hardening: allowlist Bolna's source IP `13.203.39.153` at the proxy.
+Run it under systemd or pm2, behind a reverse proxy that terminates HTTPS.
 
-## 5. Import n8n workflows
-In n8n → Import from File → import both files in `/n8n`. In n8n set two env vars: **`TCC_API_KEY`** = your `INTERNAL_API_KEY` (the workflows send it as the `x-api-key` header) and **`TCC_DUE_LIST_URL`** (Zoho COQL / Google Sheet returning due clients) for workflow 1. Point your website form / Zoho "lead created" automation at workflow 2's webhook — it now requires each lead to carry a `consent_ref` before a promotional call fires.
+## Storage
 
-## 6. Go-live test
+| Setting | Where data goes | Use it when |
+|---|---|---|
+| `DATABASE_URL` set | Postgres, in its own schema (`voice` by default). Tables are created on first start. | Production. Required if you ever run two copies. |
+| `DATABASE_URL` empty | Append-only files under `DATA_DIR` | A demo or a single small server. Mount a volume. |
+
+**Supabase**: use the pooler connection string from Project settings > Database. The service keeps to its own schema and turns on row-level security with no policies, so nothing is readable through the Supabase public API.
+
+Add `?sslmode=disable` only for a database on a private network (the bundled Compose Postgres does this already).
+
+## Backups
+
 ```bash
-npm run smoke              # dry-run end-to-end (routing, compliance, billing)
-# then with DRY_RUN=false, place a real test call to your own mobile:
-curl -X POST https://voice.theconsultingcrew.in/calls/outbound \
-  -H "x-api-key: $INTERNAL_API_KEY" -H "content-type: application/json" \
-  -d '{"client_id":"tcc","agent":"gst_reminder","to_number":"+91YOURMOBILE","variables":{"customer_name":"Test","return_type":"GSTR-3B","due_date":"20 Aug"}}'
+docker compose exec -T db pg_dump -U voice voice | gzip > voice-$(date +%F).sql.gz     # back up
+gunzip -c voice-2026-07-01.sql.gz | docker compose exec -T db psql -U voice voice      # restore
 ```
 
-## 7. Monthly billing
+Schedule the first line daily and keep the files off the server. Issued invoices are legal records: keep those backups for as long as your books require.
+
+## Health and monitoring
+
+| Address | Tells you |
+|---|---|
+| `GET /health` | The process is up; version; whether calls are simulated |
+| `GET /ready` | Storage is reachable (use this for load-balancer checks) |
+| `GET /metrics` (admin key) | Counters in Prometheus text format: calls placed and blocked by rule, webhooks, HTTP requests |
+
+Logs are one JSON object per line on standard output, with phone numbers masked.
+
+## Updating
+
 ```bash
-npm run invoices 2026-07   # prints table + writes data/invoices-2026-07.{json,csv}
+git pull && docker compose up -d --build
 ```
-Or open the **billing dashboard** HTML for the visual cockpit + printable GST invoices.
 
-## Endpoints
-| Method | Path | Auth | Purpose |
-|---|---|---|---|
-| GET | /health | – | status |
-| POST | /webhooks/bolna | token (`?token=`) + IP allowlist | Bolna call-completed → Zoho + WhatsApp + billing (idempotent) |
-| POST | /calls/outbound | x-api-key | trigger an outbound call (compliance-gated) |
-| POST | /optout | x-api-key | add a number to suppression |
-| GET | /billing/:clientId?month= | x-api-key | one client invoice |
-| GET | /billing?month= | x-api-key | portfolio + all invoices |
+Nothing to migrate by hand: the service adds what it needs at start-up. Issued invoices are never rewritten.
+
+## Running more than one copy
+
+Use Postgres, and set `SCHEDULER_ENABLED=false` on every copy but one. The scheduler runs campaigns, retries, data erasure and month-end invoicing; two of them would dial a campaign twice as fast as you set.
+
+## Connecting n8n
+
+The two workflows in `n8n/` place calls from a schedule or a new-lead form. In n8n set two environment variables: `TCC_VOICE_URL` (for example `https://voice.yourfirm.in`) and `TCC_API_KEY` (a **client** API key, or your admin key together with a `client_id` in the body).

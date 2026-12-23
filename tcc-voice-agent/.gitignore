@@ -1,7 +1,9 @@
 node_modules/
 .env
-data/*.json
+.env.*
+!.env.example
+data/*
 !data/.gitkeep
+src/config/agent-ids.json
 npm-debug.log*
 .DS_Store
-data/*.csv

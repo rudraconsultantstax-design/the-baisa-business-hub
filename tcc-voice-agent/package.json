@@ -1,21 +1,27 @@
 {
   "name": "tcc-voice-agent",
-  "version": "1.1.0",
-  "description": "The Consulting Crew — AI Voice Agent middleware: Bolna webhooks -> Zoho CRM + Interakt WhatsApp, with TRAI/DPDP compliance guardrails, per-client billing, and outbound campaign triggers.",
+  "version": "2.0.0",
+  "description": "TCC AI Voice Agent — multi-tenant, white-label AI voice calling platform for Indian SMBs: vertical agent packs, Bolna + ElevenLabs engines, TRAI/DLT/DPDP/RBI guardrails, campaigns, GST billing, reseller console and client portal.",
   "type": "module",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "create-agents": "node src/scripts/create-bolna-agents.js",
-    "invoices": "node src/scripts/generate-invoices.js",
-    "smoke": "bash test/smoke-test.sh",
-    "test": "DATA_DIR=$(mktemp -d) CALL_WINDOW_START=0 CALL_WINDOW_END=24 node --test"
+    "test": "node --test \"test/*.test.js\"",
+    "test:pg": "TEST_DATABASE_URL=${TEST_DATABASE_URL:-postgres://tcc:tcc@localhost/tcc_test} node --test \"test/*.test.js\"",
+    "smoke": "node test/smoke.mjs",
+    "tcc": "node src/cli.js",
+    "create-agents": "node src/cli.js provision tcc",
+    "invoices": "node src/cli.js invoices",
+    "doctor": "node src/cli.js doctor"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "dotenv": "^17.4.2",
-    "express": "^5.2.1"
+    "express": "^5.2.1",
+    "pg": "^8.23.1"
   },
   "author": "The Consulting Crew",
   "license": "UNLICENSED",

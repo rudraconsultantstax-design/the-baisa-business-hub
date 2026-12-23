@@ -113,7 +113,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://tcc-voice-backend:3000/calls/outbound",
+        "url": "={{ $env.TCC_VOICE_URL }}/calls/outbound",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

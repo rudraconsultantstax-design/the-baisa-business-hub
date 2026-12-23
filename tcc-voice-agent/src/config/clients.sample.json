@@ -1,21 +1,19 @@
 [
   {
-    "id": "tcc",
-    "name": "The Consulting Crew (internal)",
-    "contact": "Ashish Sharma",
-    "phone": "+919251022710",
-    "tier": "growth",
-    "status": "active",
-    "internal": true
-  },
-  {
     "id": "sawai-dental",
     "name": "Sawai Dental & Skin Clinic",
     "contact": "Dr. Meena",
     "phone": "+919812300011",
     "tier": "reception",
+    "vertical": "clinic",
     "status": "active",
-    "setupBilledMonth": "2026-07"
+    "setupBilledMonth": "2026-07",
+    "stateCode": "08",
+    "profile": {
+      "businessName": "Sawai Dental & Skin Clinic",
+      "city": "Jaipur",
+      "hours": "Mon-Sat 10am-8pm"
+    }
   },
   {
     "id": "manglam-realtors",
@@ -23,7 +21,13 @@
     "contact": "Vikram",
     "phone": "+919812300022",
     "tier": "growth",
-    "status": "active"
+    "vertical": "real_estate",
+    "status": "active",
+    "stateCode": "08",
+    "profile": {
+      "businessName": "Manglam Realtors",
+      "city": "Jaipur"
+    }
   },
   {
     "id": "marudhar-finance",
@@ -31,7 +35,13 @@
     "contact": "Ravi",
     "phone": "+919812300033",
     "tier": "scale",
+    "vertical": "nbfc",
     "status": "active",
-    "overageOverride": 8
+    "overageOverride": 8,
+    "stateCode": "08",
+    "profile": {
+      "businessName": "Marudhar Finance",
+      "city": "Jodhpur"
+    }
   }
 ]

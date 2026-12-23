@@ -1,0 +1,33 @@
+/* Shared tokens for the site, the reseller console and the client portal. */
+@font-face{font-family:"Anek Latin";src:url("/assets/fonts/AnekLatin.woff2") format("woff2");font-weight:100 800;font-stretch:75% 125%;font-display:swap}
+:root{
+  --glaze:#F7F9FB; --paper:#FFFFFF; --ink:#14203F; --ink-2:#4A5677; --line:#D9DFEC;
+  --cobalt:#1E3A9F; --cobalt-d:#152B78; --cobalt-t:#E8EDFB;
+  --turq:#12978F; --turq-t:#DDF3F1; --marigold:#F2B01E; --marigold-t:#FDF1CF; --rose:#FBE6E3; --rose-d:#C2574B;
+  --font:"Anek Latin","Noto Sans Devanagari","Nirmala UI","Kohinoor Devanagari",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:48px; --s8:72px; --s9:112px;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;font-family:var(--font);font-size:17px;line-height:1.55;color:var(--ink);background:var(--glaze);font-stretch:100%;font-weight:400}
+h1,h2,h3,h4{margin:0;font-weight:700;font-stretch:114%;line-height:1.12;letter-spacing:-.01em}
+p{margin:0}
+a{color:var(--cobalt)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--marigold);outline-offset:2px;border-radius:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:46px;padding:0 var(--s5);border:2px solid var(--cobalt);background:var(--cobalt);color:#fff;font-weight:600;font-stretch:108%;border-radius:4px;cursor:pointer;text-decoration:none}
+.btn:hover{background:var(--cobalt-d);border-color:var(--cobalt-d)}
+.btn.quiet{background:transparent;color:var(--cobalt)}
+.btn.quiet:hover{background:var(--cobalt-t)}
+.btn.small{min-height:34px;padding:0 var(--s3);font-size:15px}
+.btn.danger{background:transparent;border-color:var(--rose-d);color:var(--rose-d)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.field{display:grid;gap:6px}
+.field label,.field .lab{font-weight:600;font-size:15px}
+.field input,.field select,.field textarea{min-height:44px;padding:10px 12px;border:1.5px solid #B9C2D8;border-radius:4px;background:var(--paper);width:100%}
+.field textarea{min-height:96px;resize:vertical}
+.field .hint{font-size:14px;color:var(--ink-2)}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--ink-2)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}

@@ -1,4 +1,13 @@
 -- ============================================================
+--  HISTORICAL RECORD (version 1). Not used by version 2.
+--
+--  Version 2 stores everything in voice.docs and voice.counters,
+--  which the service creates itself (see schema.sql). The v1
+--  tables below can stay where they are; nothing reads or writes
+--  them any more, and their names do not clash with v2.
+-- ============================================================
+
+-- ============================================================
 --  DEPLOYED: Supabase project "oms-integrator" (mhlyicynbznlvbinvqna)
 --  Migration name: tcc_voice_agent_schema   (applied 2026-07-30)
 --

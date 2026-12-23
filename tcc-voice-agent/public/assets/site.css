@@ -1,0 +1,116 @@
+.wrap{max-width:1120px;margin:0 auto;padding:0 var(--s5)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);padding:var(--s4) 0}
+.brand{font-weight:800;font-stretch:120%;font-size:19px;color:var(--ink);text-decoration:none}
+.top nav{display:flex;gap:var(--s5);align-items:center}
+.top nav a{color:var(--ink);text-decoration:none;font-weight:500;font-size:16px}
+.top nav a:hover{color:var(--cobalt);text-decoration:underline}
+.top nav a.signin{color:var(--cobalt)}
+
+/* ---- hero: the call, then the slip ---- */
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:var(--s8);align-items:start;padding:var(--s7) 0 var(--s9)}
+.hero h1{font-size:clamp(33px,4.75vw,60px);font-stretch:122%;font-weight:800;line-height:1.04;letter-spacing:-.02em}
+.hero h1 span{display:block}
+.hero .lede{font-size:21px;line-height:1.5;max-width:34em;margin-top:var(--s5);color:var(--ink)}
+.hero .acts{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s6)}
+.hero .facts{margin-top:var(--s6);padding:0;list-style:none;display:grid;gap:var(--s2);color:var(--ink-2);font-size:16px}
+.hero .facts li{padding-left:22px;position:relative}
+.hero .facts li::before{content:"";position:absolute;left:0;top:.62em;width:10px;height:2px;background:var(--turq)}
+
+.call{background:var(--paper);border:1.5px solid var(--ink);border-radius:6px;overflow:hidden}
+.call-head{display:flex;justify-content:space-between;align-items:center;gap:var(--s3);padding:var(--s3) var(--s4);border-bottom:1.5px solid var(--ink);font-size:15px;font-weight:600}
+.call-head .live{display:inline-flex;align-items:center;gap:8px}
+.call-head .dot{width:9px;height:9px;border-radius:50%;background:var(--turq)}
+.call.ringing .dot{animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+.lines{padding:var(--s4);display:grid;gap:var(--s3);min-height:268px;align-content:start}
+.line{display:grid;grid-template-columns:74px 1fr;gap:var(--s3);font-size:16.5px;line-height:1.42;opacity:0;transform:translateY(6px);transition:opacity .35s ease,transform .35s ease}
+.line.on{opacity:1;transform:none}
+.line .who{font-weight:700;font-size:14px;padding-top:2px}
+.line.ai .who{color:var(--cobalt)}
+.line.caller .who{color:var(--ink-2)}
+.replay{margin:0 var(--s4) var(--s4);background:none;border:0;padding:0;color:var(--cobalt);font-weight:600;font-size:15px;text-decoration:underline;cursor:pointer}
+
+/* the message slip — the one loud thing on the page */
+.slip{margin:var(--s5) 0 0 var(--s6);background:var(--rose);border:1.5px solid var(--ink);padding:var(--s4) var(--s5) var(--s5);transform:rotate(-1.4deg);max-width:420px;position:relative;opacity:0;transition:opacity .5s ease .1s}
+.slip.on{opacity:1}
+.slip h3{font-size:15px;font-stretch:125%;letter-spacing:.04em;font-weight:800;color:var(--rose-d);margin-bottom:var(--s3)}
+.slip dl{margin:0;display:grid;grid-template-columns:86px 1fr;row-gap:7px;font-size:16px}
+.slip dt{color:var(--rose-d);font-size:14px;padding-top:2px}
+.slip dd{margin:0;border-bottom:1px solid rgba(194,87,75,.45);padding-bottom:3px;font-weight:600}
+.slip ul{list-style:none;margin:var(--s4) 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px var(--s4);font-size:15px;font-weight:600}
+.slip li{display:flex;align-items:center;gap:7px}
+.slip li::before{content:"✓";display:grid;place-items:center;width:17px;height:17px;border:1.5px solid var(--ink);font-size:12px;line-height:1;background:var(--paper)}
+.slip li.urgent::before{background:var(--marigold)}
+
+/* ---- sections ---- */
+section{padding:var(--s8) 0}
+section.band{background:var(--paper);border-top:1.5px solid var(--line);border-bottom:1.5px solid var(--line)}
+.sec-head{max-width:40em;margin-bottom:var(--s6)}
+.sec-head h2{font-size:clamp(28px,3.6vw,42px)}
+.sec-head p{margin-top:var(--s3);font-size:19px;color:var(--ink-2)}
+
+.trades{display:grid;grid-template-columns:260px 1fr;gap:var(--s6);align-items:start}
+.trades [role=tablist]{display:grid;gap:2px}
+.trades [role=tab]{text-align:left;background:none;border:0;border-left:3px solid var(--line);padding:11px var(--s4);font-weight:600;font-size:17px;cursor:pointer;color:var(--ink-2)}
+.trades [role=tab][aria-selected=true]{border-left-color:var(--cobalt);color:var(--ink);background:var(--cobalt-t)}
+.trade-panel h3{font-size:24px;margin-bottom:var(--s2)}
+.trade-panel .says{margin:var(--s4) 0 var(--s5);padding:var(--s4) var(--s5);background:var(--cobalt-t);border-left:3px solid var(--cobalt);font-size:18px;line-height:1.45;max-width:38em}
+.trade-panel .says b{display:block;font-size:14px;color:var(--cobalt);margin-bottom:4px}
+.jobs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 var(--s6)}
+.jobs li{padding:11px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:baseline;gap:var(--s3);font-weight:500}
+.jobs li small{color:var(--ink-2);font-weight:400;white-space:nowrap}
+
+.steps{list-style:none;margin:0;padding:0;counter-reset:s;display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s5)}
+.steps li{counter-increment:s;border-top:3px solid var(--ink);padding-top:var(--s3)}
+.steps li::before{content:counter(s);display:block;font-size:44px;font-weight:800;font-stretch:125%;line-height:1;color:var(--cobalt);margin-bottom:var(--s2)}
+.steps h3{font-size:19px;margin-bottom:6px}
+.steps p{color:var(--ink-2);font-size:16px}
+
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--s7)}
+.rules div{padding:var(--s4) 0;border-top:1px solid var(--line)}
+.rules h3{font-size:18px;margin-bottom:4px}
+.rules p{color:var(--ink-2);font-size:16px}
+
+.plans{width:100%;border-collapse:collapse;font-size:17px}
+.plans th,.plans td{padding:14px var(--s4);text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+.plans thead th{font-size:22px;font-stretch:116%;border-bottom:3px solid var(--ink);padding-bottom:var(--s3)}
+.plans thead th .price{display:block;font-size:30px;font-weight:800;margin-top:4px}
+.plans thead th .per{font-size:15px;font-weight:400;font-stretch:100%;color:var(--ink-2)}
+.plans tbody th{font-weight:500;color:var(--ink-2);width:30%}
+.plans td{font-weight:600}
+.plans .pick{background:var(--marigold-t)}
+.plans tfoot td{border:0;padding-top:var(--s4)}
+.fine{margin-top:var(--s4);font-size:15px;color:var(--ink-2);max-width:60em}
+
+.ask{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:var(--s8);align-items:start}
+.ask h2{font-size:clamp(28px,3.6vw,42px)}
+.ask .side p{margin-top:var(--s3);font-size:19px;color:var(--ink-2)}
+.ask form{display:grid;gap:var(--s4);background:var(--paper);border:1.5px solid var(--ink);border-radius:6px;padding:var(--s5)}
+.ask .two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s4)}
+.ask .consent{display:grid;grid-template-columns:22px 1fr;gap:var(--s3);font-size:15px;line-height:1.45;align-items:start}
+.ask .consent input{width:20px;height:20px;margin-top:2px}
+.ask .hp{position:absolute;left:-9999px}
+.ask [role=status]{font-weight:600;min-height:1.5em}
+.ask [role=status].ok{color:var(--turq)}
+.ask [role=status].err{color:var(--rose-d)}
+
+footer{padding:var(--s6) 0 var(--s7);font-size:15px;color:var(--ink-2)}
+footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s4)}
+
+@media (max-width:900px){
+  .hero,.ask,.trades{grid-template-columns:1fr;gap:var(--s6)}
+  .hero{padding:var(--s5) 0 var(--s8)}
+  .steps{grid-template-columns:1fr 1fr}
+  .rules{grid-template-columns:1fr}
+  .trades [role=tablist]{grid-template-columns:1fr 1fr}
+  .slip{margin:var(--s5) 14px 0 var(--s3);max-width:none}
+  .top nav a:not(.signin){display:none}
+  .plans,.plans thead,.plans tbody,.plans tr,.plans th,.plans td{display:block}
+  .plans thead tr{display:none}
+  .plans tbody tr{border-top:3px solid var(--ink);padding:var(--s3) 0}
+  .plans tbody th{width:auto;border:0;padding:var(--s3) 0 2px;color:var(--ink);font-weight:700}
+  .plans td{border:0;padding:3px 0;font-weight:400;display:flex;justify-content:space-between;gap:var(--s4)}
+  .plans td::before{content:attr(data-plan);color:var(--ink-2)}
+  .plans .pick{background:none}
+}
+@media (max-width:560px){.steps,.ask .two,.trades [role=tablist]{grid-template-columns:1fr}.line{grid-template-columns:62px 1fr}}

@@ -1,73 +1,87 @@
 -- ============================================================
---  TCC Voice Agent — production schema (Postgres / Supabase)
---  The JSON-file store is fine to start; move to this when you
---  have several clients or want dashboards/BI on the data.
+--  TCC Voice Agent v2 — Postgres / Supabase schema (reference)
+--
+--  You do NOT need to run this file. The service creates these
+--  objects itself on first start (src/db/postgres.js), in the
+--  schema named by DB_SCHEMA (default "voice").
+--
+--  It is here so a DBA can read what will be created, and for
+--  the optional reporting views at the bottom, which you may
+--  run by hand if you want to point a BI tool at the data.
 -- ============================================================
 
-create table if not exists clients (
-  id                text primary key,          -- e.g. 'smile-dental'
-  name              text not null,
-  contact           text,
-  phone             text,
-  tier              text not null default 'reception',   -- reception | growth | scale
-  status            text not null default 'active',      -- active | paused
-  monthly_override  integer,                   -- optional custom base fee (INR)
-  overage_override  numeric,                   -- optional custom overage rate (INR/min)
-  setup_billed_month text,                     -- 'YYYY-MM' the one-time setup is billed
-  internal          boolean not null default false,
-  created_at        timestamptz not null default now()
+create schema if not exists voice;
+
+-- One table of JSON documents. "coll" is the kind of record:
+--   clients, client_secrets, agents, calls, usage, leads, suppression, consent,
+--   campaigns, campaign_contacts, invoices, site_leads, alerts, jobs, audit
+create table if not exists voice.docs (
+  coll        text        not null,
+  id          text        not null,
+  data        jsonb       not null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  primary key (coll, id)
+);
+create index if not exists docs_data_gin on voice.docs using gin (data jsonb_path_ops);
+create index if not exists docs_coll_at  on voice.docs (coll, (data->>'at'));
+
+-- Atomic counters (invoice numbers per financial year).
+create table if not exists voice.counters (
+  name   text   primary key,
+  value  bigint not null default 0
 );
 
-create table if not exists usage_events (
-  id            bigserial primary key,
-  client_id     text references clients(id),
-  execution_id  text unique,                   -- Bolna execution id (idempotency key)
-  agent_key     text,
-  direction     text,                          -- inbound | outbound
-  seconds       integer not null default 0,
-  cost_estimate numeric,                        -- Bolna total_cost, if sent
-  month         text not null,                 -- 'YYYY-MM'
-  created_at    timestamptz not null default now()
-);
-create index if not exists idx_usage_client_month on usage_events(client_id, month);
+-- Row-level security is ON with NO policies: on Supabase nothing here is readable through the
+-- public (anon / authenticated) API. The service connects as the database owner.
+alter table voice.docs     enable row level security;
+alter table voice.counters enable row level security;
 
-create table if not exists call_logs (
-  execution_id  text primary key,
-  client_id     text,
-  agent_key     text,
-  direction     text,
-  customer      text,
-  seconds       integer,
-  recording_url text,
-  transcript    text,
-  extracted     jsonb,
-  outcome       text,
-  created_at    timestamptz not null default now()
-);
+-- ============================================================
+--  Optional reporting views (run by hand; safe to drop)
+-- ============================================================
 
-create table if not exists consent_log (
-  id         bigserial primary key,
-  number     text not null,
-  purpose    text,
-  source     text,
-  ref        text,
-  created_at timestamptz not null default now()
-);
-create index if not exists idx_consent_number on consent_log(number);
+create or replace view voice.v_calls as
+select
+  data->>'clientId'                    as client_id,
+  data->>'engine'                      as engine,
+  data->>'callId'                      as call_id,
+  data->>'agentKey'                    as assistant,
+  data->>'direction'                   as direction,
+  data->>'status'                      as status,
+  data->>'outcome'                     as outcome,
+  (data->>'seconds')::numeric          as seconds,
+  (data->>'score')::numeric            as lead_score,
+  data->>'sentiment'                   as sentiment,
+  data->>'followUp'                    as follow_up,
+  data->>'campaignId'                  as campaign_id,
+  (data->>'at')::timestamptz           as placed_at,
+  nullif(data->>'endedAt','')::timestamptz as ended_at
+from voice.docs where coll = 'calls';
 
-create table if not exists suppression (
-  number     text primary key,                -- opt-out / DND
-  reason     text,
-  since      timestamptz not null default now(),
-  until      timestamptz                       -- 90-day cool-off
-);
+create or replace view voice.v_invoices as
+select
+  data->>'number'                      as invoice_number,
+  data->>'clientId'                    as client_id,
+  data->>'month'                       as month,
+  data->>'status'                      as status,
+  (data->>'minutes')::numeric          as minutes,
+  (data->>'subtotal')::numeric         as taxable_value,
+  (data->>'cgst')::numeric             as cgst,
+  (data->>'sgst')::numeric             as sgst,
+  (data->>'igst')::numeric             as igst,
+  (data->>'total')::numeric            as total,
+  nullif(data->>'issuedAt','')::timestamptz as issued_at,
+  nullif(data->>'paidAt','')::timestamptz   as paid_at
+from voice.docs where coll = 'invoices';
 
--- Monthly billing rollup (join with your tier pricing in the app layer).
-create or replace view v_client_month_usage as
-select client_id,
-       month,
-       count(*)                       as calls,
-       coalesce(sum(seconds),0)       as seconds,
-       round(coalesce(sum(seconds),0)/60.0, 2) as minutes
-from usage_events
-group by client_id, month;
+create or replace view voice.v_clients as
+select
+  id                                   as client_id,
+  data->>'name'                        as name,
+  data->>'vertical'                    as trade,
+  data->>'tier'                        as plan,
+  data->>'status'                      as status,
+  data->>'engine'                      as engine,
+  (data->>'createdAt')::timestamptz    as created_at
+from voice.docs where coll = 'clients';
