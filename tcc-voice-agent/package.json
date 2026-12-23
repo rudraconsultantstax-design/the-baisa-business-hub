@@ -7,8 +7,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test \"test/*.test.js\"",
-    "test:pg": "TEST_DATABASE_URL=${TEST_DATABASE_URL:-postgres://tcc:tcc@localhost/tcc_test} node --test \"test/*.test.js\"",
+    "test": "node test/run.mjs",
+    "test:pg": "TEST_DATABASE_URL=${TEST_DATABASE_URL:-postgres://tcc:tcc@localhost/tcc_test} node test/run.mjs",
     "smoke": "node test/smoke.mjs",
     "tcc": "node src/cli.js",
     "create-agents": "node src/cli.js provision tcc",

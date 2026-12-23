@@ -110,7 +110,7 @@ dialog footer{display:flex;justify-content:flex-end;gap:var(--s3);padding:var(--
 .gate .err{color:var(--crit);font-weight:600;min-height:1.4em}
 
 @media (max-width:860px){
-  .shell{grid-template-columns:1fr}
+  .shell{grid-template-columns:minmax(0,1fr)}
   .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:var(--s3) var(--s4);gap:var(--s3);border-right:0;border-bottom:1.5px solid var(--line)}
   .side .who{padding:0}.side .who small{display:none}
   .side nav{display:flex;overflow-x:auto;order:3;width:100%}
@@ -119,7 +119,14 @@ dialog footer{display:flex;justify-content:flex-end;gap:var(--s3);padding:var(--
   .side .out{margin:0 0 0 auto;padding:0}
   .main{padding:var(--s5) var(--s4) var(--s7)}
   .cols,.form .two,.form .three{grid-template-columns:1fr}
-  .kpi{border-right:0;border-bottom:1px solid var(--line)}
+  .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .kpi{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:var(--s3) var(--s4)}
+  .kpi:nth-child(3n){border-right:0}
   .ranked .row{grid-template-columns:110px 1fr 40px}
   .kv{grid-template-columns:1fr}.kv dt{margin-top:6px}
+}
+@media (max-width:520px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi:nth-child(3n){border-right:1px solid var(--line)}
+  .kpi:nth-child(2n){border-right:0}
 }
