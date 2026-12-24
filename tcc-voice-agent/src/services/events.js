@@ -18,6 +18,7 @@ import { audit } from './audit.js';
 import * as zoho from '../integrations/zoho.js';
 import { sendTemplate } from '../integrations/interakt.js';
 import { notifyTeam } from '../integrations/notify.js';
+import { dataRequestAlert, optOutAlert, callbackAlert, checkAlert } from './alerts.js';
 import { httpJson } from '../util/http.js';
 import { resolvesPublic } from '../util/net.js';
 import { inc } from '../util/metrics.js';
@@ -212,7 +213,7 @@ async function processOne(evt, id, now) {
   // out in the same breath). The software deletes and sends nothing on the strength of a transcript.
   if (a.dataRequest) {
     if (!steps.dataAlert) {
-      await notifyTeam(`${client.name}: ${customer || 'a caller'} asked on a call ${a.dataRequest === 'erase' ? 'for their personal data to be deleted' : 'what personal data is held about them'}. Nothing was deleted or sent automatically: a person has to answer this request. The call is on the follow-up list. [${agentKey}]`, { clientId, callId: evt.callId });
+      await notifyTeam(dataRequestAlert({ client, customer, agentKey, kind: a.dataRequest }), { clientId, callId: evt.callId, name });
       await mark('dataAlert');
     }
     result.dataRequest = a.dataRequest;
@@ -222,7 +223,7 @@ async function processOne(evt, id, now) {
 
   if (a.optOut) {
     // No lead, no WhatsApp, no further attempts.
-    if (!steps.alert) { await notifyTeam(`Opt-out captured for ${client.name}: ${customer || 'unknown number'}`, { clientId, callId: evt.callId }); await mark('alert'); }
+    if (!steps.alert) { await notifyTeam(optOutAlert({ client, customer }), { clientId, callId: evt.callId, name }); await mark('alert'); }
     Object.assign(result, { optOut: true, suppressed: !!customer });
   } else {
     // 5) Lead capture: our own ledger (always) + the client's CRM. A repeat for the same call does not count twice.
@@ -248,12 +249,12 @@ async function processOne(evt, id, now) {
 
     // 7) Escalate hot leads / unhappy customers / requests for a human.
     if (a.callbackReason) {
-      if (!steps.alert) { await notifyTeam(`${client.name}: callback needed for ${customer || 'caller'} — ${String(a.callbackReason).toLowerCase()} [${agentKey}]`, { clientId, callId: evt.callId, summary: a.summary }); await mark('alert'); }
+      if (!steps.alert) { await notifyTeam(callbackAlert({ client, customer, agentKey, reason: a.callbackReason }), { clientId, callId: evt.callId, name, summary: a.summary }); await mark('alert'); }
     }
     // Not a clear "stop": the number is NOT blocked, and nobody is asked to ring back. Someone listens and decides.
     if (a.optOutUnsure) {
       if (!steps.checkAlert) {
-        await notifyTeam(`${client.name}: please check the call with ${customer || 'a caller'}. ${a.optOutUnsure === 'stop' ? 'They may have asked not to be called again' : 'They asked not to be called at certain times'}. The number was not blocked${call.contactId ? ', and the campaign will not ring them again by itself' : ''}. Listen to the call; if they want no more calls, add the number to the do-not-call list. [${agentKey}]`, { clientId, callId: evt.callId, summary: a.summary });
+        await notifyTeam(checkAlert({ client, customer, agentKey, kind: a.optOutUnsure, inCampaign: !!call.contactId }), { clientId, callId: evt.callId, name, summary: a.summary });
         await mark('checkAlert');
       }
       result.optOutCheck = a.optOutUnsure;

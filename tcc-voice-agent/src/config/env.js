@@ -50,7 +50,9 @@ export const cfg = {
   get elevenWebhookSecret() { return str(process.env.ELEVENLABS_WEBHOOK_SECRET); },
   get elevenVoiceId() { return str(process.env.ELEVENLABS_VOICE_ID); },
   get llmProvider() { return str(process.env.BOLNA_LLM_PROVIDER, 'openai'); },
-  get llmModel() { return str(process.env.BOLNA_LLM_MODEL, 'gpt-4.1-mini'); },
+  get llmModel() { return str(process.env.BOLNA_LLM_MODEL, 'gpt-5.4-mini').trim(); }, // gpt-4.1-mini stops working at Bolna on 31 December 2026
+  get bolnaTranscriber() { return str(process.env.BOLNA_TRANSCRIBER_MODEL, 'saaras:v4').trim(); },
+  get bolnaVoiceModel() { return str(process.env.BOLNA_VOICE_MODEL, 'bulbul:v3').trim(); },
   get telephony() { return str(process.env.BOLNA_TELEPHONY_PROVIDER, 'plivo'); },
 
   // ---- compliance ----
@@ -97,6 +99,18 @@ export const cfg = {
   get interaktKey() { return str(process.env.INTERAKT_API_KEY); },
   get interaktBase() { return str(process.env.INTERAKT_BASE_URL, 'https://api.interakt.ai'); },
   get zohoRefresh() { return str(process.env.ZOHO_REFRESH_TOKEN); },
+
+  // Alerts can also go to any web address of yours (an n8n or Make webhook, a chat bot): see integrations/notify.js.
+  get alertUrl() { return str(process.env.TEAM_ALERT_URL).trim(); },
+  get alertKey() { return str(process.env.TEAM_ALERT_KEY).trim(); },
+  get telegramToken() { return str(process.env.TELEGRAM_BOT_TOKEN).trim(); },
+  get telegramChat() { return str(process.env.TELEGRAM_CHAT_ID).trim(); },
+
+  // ---- practice calls (services/ai.js) and backups (services/backup.js) ----
+  get aiKey() { return str(process.env.AI_KEY).trim(); },
+  get aiUrl() { return str(process.env.AI_URL).trim(); },
+  get aiModel() { return str(process.env.AI_MODEL).trim(); },
+  get backupKey() { return str(process.env.BACKUP_KEY).trim(); },
 
   // ---- scheduler ----
   get schedulerEnabled() { return bool(process.env.SCHEDULER_ENABLED, true); },
