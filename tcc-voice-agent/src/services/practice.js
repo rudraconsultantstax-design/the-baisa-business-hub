@@ -8,14 +8,15 @@
 import { buildAgentSpec, agentKeysFor, describeVars, varLabel, VERTICALS } from '../verticals/index.js';
 import { chat, aiSetup, AiError } from './ai.js';
 import { analyzeCall, pickName, userText } from './analysis.js';
-import { alertsFor } from './alerts.js';
-import { emitClientEvent, isMessage, whatsappFor } from './events.js';
-import { notifyTeam } from '../integrations/notify.js';
+import { alertsFor, isMessage } from './alerts.js';
+import { callFacts, whatsappFor } from './events.js';
+import { sendOnce, meaning } from './outbox.js';
+import { notifyTeam, channelsOn, channelLabel } from '../integrations/notify.js';
 import { ist } from './compliance.js';
 import { ValidationError } from './clients.js';
 import { pick, flattenExtracted } from '../util/extracted.js';
 import { newId } from '../util/ids.js';
-import { cfg, envStr } from '../config/env.js';
+import { cfg } from '../config/env.js';
 
 const LINES = 100, LINE_CHARS = 500, ALL_CHARS = 16000; // a real call of three minutes stays far below all three
 // Texts and numbers only: anything else a request can hold (a list, an object) counts as nothing said.
@@ -184,8 +185,8 @@ const inWords = (q, v) => {
 };
 const hostOf = (url) => { try { return new URL(url).host; } catch { return 'the address on record'; } }; // the rest of the address can hold a secret
 
-// Whether a message to the team can reach anybody at all: the settings integrations/notify.js sends by.
-const teamReached = () => !!(cfg.slackWebhook || cfg.alertUrl || (cfg.telegramToken && cfg.telegramChat) || (cfg.escalationWhatsapp && cfg.interaktKey && envStr('INTERAKT_TPL_TEAM_ALERT').trim()));
+// Whether a message to the team can reach anybody at all.
+const teamReached = () => channelsOn().length > 0;
 
 // What a real call would have led to, step by step as services/events.js does it. `on` is false for a step that
 // would do nothing, with the reason: "not set up" is worth knowing before the first real call.
@@ -210,35 +211,32 @@ async function effectsOf({ client, isAdmin, spec, a, customer, name, alerts, mes
   return out;
 }
 
-const CHANNEL = { slack: 'Slack', whatsapp: 'WhatsApp', telegram: 'Telegram' }, channel = (k) => CHANNEL[k] || 'the alert address';
-// What became of the messages to the team, from what notifyTeam() answered to each: { slack: true }, or lists of what
-// was `delivered` and what `failed` and why. The reasons name settings, so only the reseller is shown them.
+const capped = (list) => list.join(' and ');
+// What became of the messages to the team, from what notifyTeam() answered to each. The reasons name settings, so only
+// the reseller is shown them.
 export function teamReport(results, { isAdmin = false } = {}) {
   const by = new Set(), not = new Map();
   for (const r of results) {
-    for (const k of Array.isArray(r?.delivered) ? r.delivered : Object.keys(r || {}).filter((x) => r[x] === true && x !== 'logged')) by.add(channel(k));
-    for (const f of r?.failed || []) not.set(channel(f.channel), f.error);
+    for (const k of r?.delivered || []) by.add(channelLabel(k));
+    for (const f of r?.failed || []) not.set(f.label, f.error);
   }
-  const refused = !not.size ? '' : isAdmin ? ` ${[...not.values()].join(' ')}` : ` It did not go out by ${[...not.keys()].join(' and ')}. Please ask us to check that.`;
-  return { ok: by.size > 0, detail: by.size ? `Sent by ${[...by].join(' and ')}.${refused}`
-    : results.some((r) => r?.logged) ? `Not sent: the service is in test mode${isAdmin ? ' (DRY_RUN)' : ''}, and in test mode it sends no messages to the team. Send the test again once test mode is off.`
-      : refused ? `Not sent.${refused}` : `Not sent: ${teamReached() ? `the message was refused where it was sent to. ${isAdmin ? 'Check the settings for messages to the team.' : 'Please ask us to check that.'}` : 'no way to reach the team is set up yet.'}` };
+  const refused = !not.size ? '' : isAdmin ? ` ${[...not.values()].join(' ')}` : ` It did not go out by ${capped([...not.keys()])}. Please ask us to check that.`;
+  return { ok: by.size > 0, detail: by.size ? `Sent by ${capped([...by])}.${refused}` : refused ? `Not sent.${refused}`
+    : `Not sent: no way to reach the team is set up yet.${isAdmin ? ' The Setup page says how.' : ' Please ask us to set one up.'}` };
 }
-// Really sends the team alert and the event, both marked as practice, and says what became of each.
+// Really sends the team alert and the event, both marked as practice, and says what became of each. Somebody ticked
+// "send" and is watching, so the alert goes out in test mode as well, and the event is sent once and written down nowhere.
 async function sendAsTest({ client, isAdmin, alerts, name, data }) {
   const sent = [];
   if (!alerts.length) sent.push({ what: 'Message to the team', ok: false, detail: 'A call like this leads to no message to the team, so none was sent. To see one, ask the assistant for a call back from a person.' });
   else {
     const results = []; // with the name and the summary, as after a real call
-    for (const text of alerts) results.push(await notifyTeam(`Practice call: ${text}`, { clientId: client.id, callId: data.callId, name, ...(data.optOut ? {} : { summary: data.summary }), practice: true }));
+    for (const text of alerts) results.push(await notifyTeam(`Practice call: ${text}`, { clientId: client.id, callId: data.callId, name, ...(data.optOut ? {} : { summary: data.summary }), practice: true }, { test: true }));
     sent.push({ what: 'Message to the team', ...teamReport(results, { isAdmin }) });
   }
-  const r = await emitClientEvent(client, 'call.completed', data), at = client.webhookUrl ? hostOf(client.webhookUrl) : '';
-  const why = r.error || '', status = /(?:->|answered) (\d{3})\b/.exec(why)?.[1];
-  sent.push({ what: 'The business\'s own software', ok: !!r.delivered, detail: r.skipped ? 'Not sent: no address is set up for call results.'
-    : r.delivered ? `Delivered to ${at}. The event says "practice": true, so your software can tell it from a real call.`
-      : `Not delivered: ${status ? `${at} answered ${status}.${status === '404' ? ' Check that the address is right and switched on there.' : ''}` : /public/.test(why) ? `${at} cannot be reached from the internet.`
-        : /time ?out|no answer/i.test(why) ? `${at} did not answer in time.` : `${at} could not be reached. Check that the address is right and that the software behind it is running.`}` });
+  const r = await sendOnce(client, 'call.completed', data);
+  sent.push({ what: 'The business\'s own software', ok: !!r?.ok, detail: !r ? 'Not sent: no address is set up for call results.'
+    : r.ok ? `Delivered to ${hostOf(client.webhookUrl)}. The event says "practice": true, so your software can tell it from a real call.` : `Not delivered to ${hostOf(client.webhookUrl)}. ${meaning(r)}` });
   return sent;
 }
 
@@ -273,9 +271,10 @@ export async function finish({ client, agent, vars, history, seconds, number = n
   };
   if (!send) return out;
   take(client, isAdmin, 'sends', now);
+  const waits = a.escalate || isMessage(direction, a.outcome);
   out.sent = await sendAsTest({ client, isAdmin, alerts, name, data: {
-    callId: newId('practice').replace('_', '-'), practice: true, agent: spec.key, direction, number, seconds: long, outcome: a.outcome, score: a.score, sentiment: a.sentiment,
-    needsHuman: a.needsHuman, rating: a.rating, summary: a.summary, extracted: a.fields, recordingUrl: null, optOut: !!a.optOut,
+    ...callFacts({ spec, a, callId: newId('practice').replace('_', '-'), direction, number, name, seconds: long, isLead: !a.optOut && !!spec.createsLead && !!number,
+      followUp: waits ? { kind: a.followUpKind || 'message', reason: a.escalateReason || 'Message taken' } : null }), practice: true,
   } });
   return out;
 }

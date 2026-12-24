@@ -11,6 +11,7 @@ import * as billing from '../services/billing.js';
 import * as compliance from '../services/compliance.js';
 import { placeCall } from '../services/calls.js';
 import { notifyTeam } from '../integrations/notify.js';
+import { keepClientEvents } from '../services/outbox.js';
 import { audit } from '../services/audit.js';
 import { normalizePhone, isValidE164, newId, sha256 } from '../util/ids.js';
 import { monthLabel } from '../util/money.js';
@@ -86,6 +87,8 @@ publicApi.post('/api/public/lead', rateLimit({ bucket: 'lead', perMin: 5 }), rat
   await db.put('site_leads', id, { name, phone, business, vertical, plan: plainText(b.plan, 20), message: plainText(b.message, 500), day, at: new Date().toISOString() });
   await compliance.logConsent({ clientId: 'tcc', number: phone, purpose: 'lead_qualify', source: 'website', ref: id, ip: req.ip, text: CONSENT_TEXT });
   await notifyTeam(`New website enquiry: ${name} (${phone})${business ? ' — ' + business.slice(0, 60) : ''}${vertical ? ' [' + vertical + ']' : ''}`, { leadId: id });
+  // The enquiry belongs to our own account, so its own system hears of it too, if it has an address.
+  (await keepClientEvents(await getClient('tcc'), [['enquiry.created', { enquiryId: id, name, number: phone, business, vertical, plan: plainText(b.plan, 20), message: plainText(b.message, 500), wantsCall: b.callMe === true, consoleUrl: `${cfg.publicBaseUrl}/admin` }]]))();
 
   // Optional "our AI calls you in 30 seconds" demo. Off by default: it lets a visitor trigger a call to
   // any number, so it is capped per day and still passes the full compliance gate.

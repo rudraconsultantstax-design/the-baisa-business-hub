@@ -4,6 +4,7 @@ import { h, client, gate, shell, head, kpis, table, tag, meter, columns, ranked,
   copy, followTag, followNotice, wantsRingBack, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
 import { moreFacts, leftOutNotice } from '/assets/facts.js';
 import { practiceScreen } from '/assets/practice.js';
+import { noticeForm, eventName } from '/assets/deliveries.js';
 
 const STORE = 'tcc_client_key';
 // Once signed in, a key the service stops accepting (replaced, account closed) sends every page and every button back to the sign-in gate.
@@ -263,6 +264,7 @@ function heldDialog(number, x) {
     ['calling lists', part('On calling lists', list('campaignContacts'), (c) => sheet(c, number, [['Added on', stamp(c.at), ['at']], ['Status', words(c.status === 'cancelled' ? 'cancelled with the campaign' : c.status), ['status']], ['Times tried', c.attempts, ['attempts']],
       ['Result', contactResult(c), ['outcome', 'lastCode', 'nextAt']], ['Details the assistant was given', c.vars, ['vars']], ['Erased after the retention period', c.purged ? `The details were erased${c.purgedAt ? ` on ${stamp(c.purgedAt)}` : ''}.` : '', ['purgedAt']]]))],
     ['a count of recent calls', part('Calls counted towards the daily limit', list('dialSlots'), (s) => sheet(s, number, [['Counted on', stamp(s.at), ['at']], ['Call number that day', s.n, ['n']]]))],
+    ['messages to your own system', part('Messages your own system has not taken yet', list('undeliveredEvents'), (e) => sheet(e.data, number, [['Kind', eventName(e.type), []], ['Written down on', stamp(e.at), []], ['Next try after', stamp(e.nextAt), []]]))],
     ['website enquiries', part('Website enquiries', list('siteLeads'), (l) => sheet(l, number, [['Received', stamp(l.at), ['at']], ['Name', l.name, ['name']], ['Business', l.business, ['business']], ['Message', l.message, ['message']]]))],
   ];
   const shown = parts.filter(([, node]) => node), none = parts.filter(([, node]) => !node).map(([name]) => name);
@@ -321,8 +323,10 @@ async function connect() {
       { label: 'Use this name', cell: (a) => h('code', { text: a.key }) }, { label: 'What it does', cell: (a) => a.label }, { label: 'Blanks to send in "variables"', cell: blanksOf }, { label: 'Needs consent', cell: (a) => (a.category === 'promotional' ? 'Yes' : 'No') },
     ], me.agents.filter((a) => a.category !== 'inbound'))),
     h('div', { class: 'panel' }, h('h2', { class: 'sub', style: 'margin-top:0', text: 'Receive results' }),
-      h('p', { text: me.client.webhookUrl ? `After every call we send a signed message to ${me.client.webhookUrl}.` : 'Ask us to add your https address and we will send a signed message after every call.' }),
+      h('p', { style: 'overflow-wrap:anywhere', text: me.client.webhookUrl ? `After every call we send a signed message to ${me.client.webhookUrl}.` : 'Ask us to add your https address and we will send a signed message after every call.' }),
       h('p', { class: 'muted', style: 'margin-top:8px', text: 'Each message carries the header X-TCC-Signature: sha256=HMAC(your signing secret, body). Check it before trusting the message.' })),
+    h('h2', { class: 'sub', text: 'Alerts and summary' }),
+    noticeForm(me.client, { reader: 'you', save: async (body) => { me.client = (await api('PATCH', '/api/v1/me/alerts', body)).client; } }),
   ];
 }
 

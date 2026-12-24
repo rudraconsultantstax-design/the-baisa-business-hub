@@ -27,6 +27,8 @@ async function held(clientId, n) {
     campaignContacts: await db.list('campaign_contacts', { where: { clientId, to: n } }),
     // Today's and yesterday's count of calls to this number (the daily limit); cleared by itself after two days.
     dialSlots: await db.list('dial_slots', { where: { clientId, to: n } }),
+    // Events about this person that the client's own system has not taken yet. One that has arrived names nobody any more.
+    undeliveredEvents: (await db.list('outbox', { where: { clientId, number: n } })).map(({ body, ...e }) => ({ ...e, data: JSON.parse(body || '{}').data ?? null })),
     // Enquiries from the public website belong to the internal account.
     siteLeads: client?.internal ? await db.list('site_leads', { where: { phone: n } }) : [],
   };
@@ -76,6 +78,7 @@ export async function eraseSubject(clientId, number, actor = 'admin') {
     consent: await eraseConsent(clientId, n),
     campaignContacts: await db.delWhere('campaign_contacts', { clientId, to: n }),
     dialSlots: await db.delWhere('dial_slots', { clientId, to: n }),
+    undeliveredEvents: await db.delWhere('outbox', { clientId, number: n }), // and with that they are not sent any more
     siteLeads: client?.internal ? await db.delWhere('site_leads', { phone: n }) : 0,
     alerts: forgetAlerts(clientId, n, !!client?.internal),
   };
@@ -135,5 +138,17 @@ export async function purgeExpired(now = new Date(), { batch = 1000, maxBatches 
   const leads = await sweep('leads', cutoff, now, { ...opts, blank: () => ({ name: '', summary: null }) });
   await markOlderRows('campaign_contacts', batch);
   const campaignContacts = await sweep('campaign_contacts', cutoff, now, { ...opts, ready: (c) => FINISHED.includes(c.status), blank: () => ({ vars: {} }) });
-  return { purged, leads, campaignContacts, cutoff };
+  // Events sent to the clients' own systems: one that never arrived still holds what was said, and one that did is only a
+  // line in a list. Both go.
+  const events = await dropOlder('outbox', cutoff, opts) + await dropOlder('outbox_tries', cutoff, opts);
+  return { purged, leads, campaignContacts, events, cutoff };
+}
+async function dropOlder(coll, cutoff, { batch, maxBatches }) {
+  let gone = 0;
+  for (let i = 0; i < maxBatches; i++) {
+    const old = (await db.list(coll, { sort: 'at', dir: 'asc', limit: batch })).filter((r) => r.at < cutoff);
+    for (const r of old) if (await db.del(coll, r.id)) gone++;
+    if (old.length < batch) break;
+  }
+  return gone;
 }

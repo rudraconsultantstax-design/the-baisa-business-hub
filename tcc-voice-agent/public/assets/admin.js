@@ -5,6 +5,7 @@ import { h, client, gate, shell, head, kpis, table, tag, meter, columns, ranked,
 import { moreFacts, leftOutNotice } from '/assets/facts.js';
 import { setupPage, setupLine } from '/assets/setup.js';
 import { practiceScreen } from '/assets/practice.js';
+import { deliveriesPanel, newSecretButton } from '/assets/deliveries.js';
 
 const STORE = 'tcc_admin_key';
 // Once signed in, a key the server stops accepting sends every page and every button back to the sign-in gate.
@@ -356,6 +357,7 @@ async function clientView(id) {
       h('button', { class: 'btn small quiet', type: 'button', text: 'Edit details', onclick: () => editClient(c, reload) }),
       // The new key is shown once the question has closed, and the page behind is redrawn so that it names the new key.
       h('button', { class: 'btn small quiet', type: 'button', text: 'Create new API key', onclick: () => confirmDo('Create a new API key?', 'The current key stops working straight away. The client must sign in again with the new one.', 'Create new key', async () => { const r = await api('POST', `/api/admin/clients/${id}/rotate-key`, {}); return () => { showKeys(r, 'New API key'); reload(); }; }) }),
+      newSecretButton(c, api),
       closed ? null : c.status === 'paused'
         ? h('button', { class: 'btn small', type: 'button', text: c.pausedFrom === 'trial' ? 'Resume trial' : 'Resume calling', onclick: resume })
         : h('button', { class: 'btn small danger', type: 'button', text: 'Pause calling', onclick: () => confirmDo('Pause calling for this client?', 'No outgoing calls will be placed until you resume. Incoming calls are still answered by the voice engine.', 'Pause calling', async () => { await api('PATCH', `/api/admin/clients/${id}`, { status: 'paused' }); return () => { toast('Calling paused'); reload(); }; }, true) })),
@@ -399,6 +401,7 @@ async function clientView(id) {
       h('div', { style: 'margin-top:16px' }, h('button', { class: 'btn small', type: 'button', text: toSetUp ? 'Set up assistants' : 'Update assistants', onclick: async () => { if (await provision(id)) reload(); } }), h('span', { class: 'muted', style: 'margin-left:12px', text: 'Sends the latest script and business facts to the voice engine.' }))),
     ...numberPanel(c, reload),
     ...doNotCallPanel(c, dnc.suppression, reload),
+    ...deliveriesPanel(c, { api, reload }),
     h('h2', { class: 'sub', text: 'Account' }),
     h('div', { class: 'panel' }, h('dl', { class: 'kv' },
       h('dt', { text: 'Client ID' }), h('dd', { text: c.id }),
@@ -656,7 +659,7 @@ const DID = {
   'call.place': 'Placed a call', 'followup.done': 'Marked a follow-up as handled', 'lead.create': 'Received a website enquiry',
   'suppression.add': 'Added a number to the do-not-call list', 'suppression.remove': 'Took a number off the do-not-call list',
   'consent.add': 'Recorded a person\'s consent', 'privacy.export': 'Looked up what is held about a number', 'privacy.erase': 'Erased what was held about a number',
-  'client.create': 'Added a client', 'client.update': 'Changed a client\'s details', 'client.rotate_key': 'Created a new API key', 'client.provision': 'Updated the assistants on the voice engine', 'client.phone_connect': 'Connected a phone number', 'client.phone_disconnect': 'Disconnected a phone number', 'client.stamp': 'Noted when a client\'s later trial began', 'client.secrets': 'Saved a connection key for a client',
+  'client.create': 'Added a client', 'client.update': 'Changed a client\'s details', 'client.rotate_key': 'Created a new API key', 'client.rotate_event_secret': 'Created a new signing secret for events', 'event.resend': 'Sent an event again', 'client.provision': 'Updated the assistants on the voice engine', 'client.phone_connect': 'Connected a phone number', 'client.phone_disconnect': 'Disconnected a phone number', 'client.stamp': 'Noted when a client\'s later trial began', 'client.secrets': 'Saved a connection key for a client',
   'invoice.finalize': 'Issued an invoice', 'invoice.paid': 'Marked an invoice as paid', 'invoice.number_unused': 'Took an invoice number that was not used',
   'campaign.create': 'Created a campaign', 'campaign.start': 'Started a campaign', 'campaign.pause': 'Paused a campaign', 'campaign.cancel': 'Cancelled a campaign',
   'backup.download': 'Fetched a backup', 'backup.save': 'Saved a backup to a file', 'backup.restore': 'Put a backup back into storage', 'alerts.test': 'Sent a test alert to the team',
@@ -666,7 +669,7 @@ const who = (actor) => { const a = String(actor || ''); return WHO[a] || (a.star
 // A client's details, as the edit form calls them.
 const FIELD = { tier: 'plan', gstin: 'GSTIN', stateCode: 'state for GST', vertical: 'type of business', engine: 'voice engine', profile: 'what the assistant knows', agentKeys: 'kinds of call', dlt: 'DLT registration',
   callWindow: 'calling hours', webhookUrl: 'address for call results', whatsapp: 'WhatsApp alerts', crm: 'CRM connection', monthlyOverride: 'special monthly price', overageOverride: 'special price per extra minute',
-  setupBilledMonth: 'month the setup fee is billed', minuteCap: 'minute limit', fromNumber: 'calling number', enginePhoneNumberId: 'calling number on the voice engine', internal: 'own account (not billed)' };
+  setupBilledMonth: 'month the setup fee is billed', minuteCap: 'minute limit', fromNumber: 'calling number', enginePhoneNumberId: 'calling number on the voice engine', internal: 'own account (not billed)', alertOn: 'which calls raise an alert', dailySummary: 'evening summary', webhookTranscript: 'transcript in the events' };
 // A status that changed says more than "changed details": pausing, resuming and closing are the events people look for.
 function did(a) {
   const [from, to] = String(a.detail?.status || '').split(' -> ');

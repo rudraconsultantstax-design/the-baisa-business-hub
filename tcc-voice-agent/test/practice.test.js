@@ -10,6 +10,7 @@ import { createClient, updateClient, getClient } from '../src/services/clients.j
 import { buildAgentSpec } from '../src/verticals/index.js';
 import { analyzeCall } from '../src/services/analysis.js';
 import { callbackAlert, optOutAlert } from '../src/services/alerts.js';
+import { callFacts } from '../src/services/events.js';
 import { sent as alerts } from '../src/integrations/notify.js';
 import fs from 'node:fs';
 
@@ -305,8 +306,7 @@ test('practice finish with send: the alert goes out marked as practice, the answ
   assert.equal(r.json.outcome, first.json.outcome); assert.equal(r.json.summary, first.json.summary);
   assert.match(alerts.at(-1).message, /^Practice call: Practice Shop: callback needed for \+919812345678/);
   const [team, software] = r.json.sent;
-  assert.equal(team.ok, false); assert.match(team.detail, /test mode/i);
-  assert.match(team.detail, /send the test again/i, 'a held message is not sent later by itself, so nothing may promise that');
+  assert.equal(team.ok, false); assert.match(team.detail, /no way to reach the team is set up/i);
   const { name, summary, practice } = alerts.at(-1).meta; assert.deepEqual([name, summary, practice], ['Suresh', HOT_ANSWERS.call_summary, true], 'whoever gets it is told the same as after a real call');
   assert.equal(software.ok, false); assert.match(software.detail, /no address/i);
   const calm = await env.post('/api/v1/practice/finish', { agent: 'receptionist', history: talk('Namaste', 'theek hai'), seconds: 30, send: true, noted: { answers: {}, summary: 'x' } }, KEY);
@@ -327,16 +327,21 @@ test('practice finish with send: the business\'s own software gets the real even
     assert.equal(event.type, 'call.completed'); assert.equal(event.data.practice, true); assert.equal(event.data.number, '+919812345678');
     assert.equal(event.data.agent, 'receptionist'); assert.equal(event.data.extracted.name, 'Suresh'); assert.match(event.data.callId, /^practice-/);
     assert.match(got[0].opts.headers['X-TCC-Signature'], /^sha256=[0-9a-f]{64}$/);
+    // The same facts a real call sends, so that the receiving side can be built and tried with practice calls alone.
+    const facts = callFacts({ spec: { key: 'receptionist', label: 'x' }, a: {}, callId: 'x', direction: 'inbound', number: null, name: '', seconds: 0, followUp: null, isLead: false });
+    assert.deepEqual(Object.keys(event.data).sort(), [...Object.keys(facts), 'practice'].sort());
+    assert.equal(event.data.name, 'Suresh'); assert.equal(event.data.temperature, 'hot'); assert.equal(event.data.isLead, true); assert.equal(event.data.followUp.kind, 'callback');
+    assert.equal(await db.count('outbox', { clientId: hooked.id }), 0, 'a practice call is written down nowhere, not even while it is being sent');
     assert.equal(r.json.sent[1].ok, true); assert.doesNotMatch(JSON.stringify(r.json), /secret-part/);
     status = 404; const no = await send(); assert.equal(no.json.sent[1].ok, false); assert.match(no.json.sent[1].detail, /404/); assert.doesNotMatch(no.json.sent[1].detail, /secret-part/);
     status = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); assert.match((await send()).json.sent[1].detail, /could not be reached/, 'refused at once is not "no answer in time"');
-    status = new DOMException('The operation was aborted due to timeout', 'TimeoutError'); assert.match((await send()).json.sent[1].detail, /in time/);
+    status = new DOMException('The operation was aborted due to timeout', 'TimeoutError'); assert.match((await send()).json.sent[1].detail, /no answer within 5 seconds/);
   } finally { globalThis.fetch = real; }
 });
 test('practice finish with send: what became of the message is told for every way to reach the team', () => {
-  assert.deepEqual(teamReport([{ slack: true, whatsapp: true }]), { ok: true, detail: 'Sent by Slack and WhatsApp.' });
-  assert.equal(teamReport([{ logged: true, delivered: [], failed: [] }]).ok, false);
-  assert.deepEqual(teamReport([{ delivered: ['telegram'], failed: [] }, { delivered: ['telegram', 'webhook'], failed: [] }]), { ok: true, detail: 'Sent by Telegram and the alert address.' });
+  assert.deepEqual(teamReport([{ delivered: ['slack', 'whatsapp'], failed: [] }]), { ok: true, detail: 'Sent by Slack and WhatsApp.' });
+  assert.equal(teamReport([{ delivered: [], failed: [] }]).ok, false);
+  assert.deepEqual(teamReport([{ delivered: ['telegram'], failed: [] }, { delivered: ['telegram', 'webhook'], failed: [] }]), { ok: true, detail: 'Sent by Telegram and Your alert address.' });
   const part = [{ delivered: ['telegram'], failed: [{ channel: 'slack', label: 'Slack', error: 'Slack did not take the message (error 404). Set a new SLACK_WEBHOOK_URL.' }] }];
   assert.match(teamReport(part, { isAdmin: true }).detail, /^Sent by Telegram\. Slack did not take the message \(error 404\)\. Set a new SLACK_WEBHOOK_URL\.$/);
   assert.match(teamReport(part).detail, /^Sent by Telegram\. It did not go out by Slack\. Please ask us/); assert.doesNotMatch(teamReport(part).detail, /SLACK_/);

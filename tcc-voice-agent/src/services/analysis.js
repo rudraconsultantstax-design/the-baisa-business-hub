@@ -4,6 +4,7 @@
 import { optOutSignal, detectDataRequest, turns } from './compliance.js';
 import { flattenExtracted } from '../util/extracted.js';
 import { romanise } from '../util/roman.js';
+import { asksForYes, wantsSomething } from './outcomes.js';
 
 export { flattenExtracted };
 const truthy = (v) => v === true || /^(true|yes|haan|1)$/i.test(romanise(v).trim());
@@ -115,13 +116,15 @@ export function analyzeCall({ transcript = '', extracted = null, summary = null,
   else if (RE.cold.test(u)) outcome = 'not_interested';
   else if (truthy(f.confirmed) || truthy(f.order_confirmed) || given(f.promised_pay_date)) outcome = 'confirmed';
   else if (score >= 70) outcome = 'hot_lead'; // a hot lead goes to a person now, even if they also said "call me later"
-  else if (RE.sure.test(u)) outcome = 'confirmed'; // a clear yes stands, whatever is said in goodbye afterwards
+  else if (asksForYes(agentKey) && RE.sure.test(u)) outcome = 'confirmed'; // a clear yes stands, whatever is said in goodbye afterwards
   else if (RE.callback.test(asked)) outcome = 'callback'; // only the customer's own words ask for another call
   else if (seconds > 0 && seconds < 6) outcome = 'no_response';
+  // A caller who says "theek hai" to the receptionist has confirmed nothing: there it matters whether they wanted something.
+  else if (!asksForYes(agentKey)) outcome = callbackTime || wantsSomething(u, f) ? 'enquiry' : 'completed';
   else if (RE.yes.test(u)) outcome = 'confirmed';
   else outcome = 'completed';
   // Someone who may have asked not to be called is not rung again by the dialer on a guess: a person looks first.
-  if (optOutUnsure && ['callback', 'no_response', 'completed'].includes(outcome)) outcome = 'needs_human';
+  if (optOutUnsure && ['callback', 'no_response', 'completed', 'enquiry'].includes(outcome)) outcome = 'needs_human';
 
   const sentiment = RE.neg.test(u) || (rating && rating <= 2) ? 'negative' : RE.pos.test(u) || (rating && rating >= 4) ? 'positive' : 'neutral';
   const lowRating = rating != null && rating <= 2;

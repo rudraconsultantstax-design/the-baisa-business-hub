@@ -164,7 +164,7 @@ export async function copy(text, from) {
 }
 
 // ---- building blocks ----
-const TAG = { active: 'good', paid: 'good', completed: 'good', confirmed: 'good', done: 'good', live: 'good', running: 'good', positive: 'good', hot: 'bad', hot_lead: 'warn',
+const TAG = { active: 'good', paid: 'good', completed: 'good', confirmed: 'good', enquiry: 'info', done: 'good', live: 'good', running: 'good', positive: 'good', hot: 'bad', hot_lead: 'warn',
   trial: 'info', issued: 'warn', draft: '', queued: 'info', calling: 'info', callback: 'info', warm: 'warn', retry: 'warn', paused: 'warn', 'dry-run': 'warn',
   needs_human: 'warn', message: 'info', open: 'warn', simulated: 'warn', already_paid: 'good', wrong_number: '',
   failed: 'bad', churned: 'bad', opt_out: 'bad', blocked: 'bad', cancelled: 'bad', negative: 'bad', not_interested: '', no_response: '', cold: '',
