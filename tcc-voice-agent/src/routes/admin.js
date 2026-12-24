@@ -16,6 +16,8 @@ import { log } from '../util/log.js';
 import { isDeepStrictEqual } from 'node:util';
 import { whole, lim, phoneFrom, subject, NEED_PHONE, sendToAssistants } from './tenant.js';
 import * as compliance from '../services/compliance.js';
+import * as numbers from '../services/numbers.js';
+import { voiceChoices, fixedVoice } from '../engines/voices.js';
 
 export const adminApi = Router();
 const month = (q) => (billing.isMonth(q) ? q : billing.monthKey());
@@ -27,7 +29,8 @@ export const catalog = () => ({
 });
 
 adminApi.get('/overview', wrap(async (req, res) => res.json({ ok: true, ...(await overview(month(req.query.month))) })));
-adminApi.get('/catalog', (_req, res) => res.json({ ok: true, ...catalog(), engines: engineStatus() }));
+// `voices`: what a client's assistant can speak with; `fixedVoice`: one voice set for all of them (BOLNA_VOICE_ID).
+adminApi.get('/catalog', (_req, res) => res.json({ ok: true, ...catalog(), engines: engineStatus(), voices: voiceChoices(), fixedVoice: fixedVoice() || null }));
 
 // A client record goes out with `gstinWarning` on it when the GSTIN saved for it cannot be right (clients.adminClient).
 adminApi.get('/clients', wrap(async (_req, res) => res.json({ ok: true, clients: (await clients.listClients()).map(clients.adminClient) })));
@@ -88,6 +91,12 @@ adminApi.post('/clients/:id/rotate-key', wrap(async (req, res) => {
   if (!apiKey) return res.status(404).json({ ok: false, error: 'client not found' });
   res.json({ ok: true, apiKey, note: 'The previous key stopped working immediately.' });
 }));
+// Phone numbers: which ones the Bolna account has, and which client's receptionist answers which (services/numbers.js).
+const said = (res, { status, ...r }) => res.status(r.ok ? 200 : status || 500).json(r);
+const withClient = async (id, r) => (r.ok ? { ...r, client: clients.adminClient(await clients.getClient(id)) } : r);
+adminApi.get('/phone-numbers', wrap(async (_req, res) => said(res, await numbers.phoneNumbers())));
+adminApi.post('/clients/:id/phone', wrap(async (req, res) => said(res, await withClient(req.params.id, await numbers.connectNumber(req.params.id, req.body?.numberId, req.actor)))));
+adminApi.delete('/clients/:id/phone', wrap(async (req, res) => said(res, await withClient(req.params.id, await numbers.disconnectNumber(req.params.id, req.actor)))));
 // Write-only secrets (e.g. the client's own Interakt key). Never returned by any endpoint.
 adminApi.put('/clients/:id/secrets', wrap(async (req, res) => {
   if (!(await clients.getClient(req.params.id))) return res.status(404).json({ ok: false, error: 'client not found' });

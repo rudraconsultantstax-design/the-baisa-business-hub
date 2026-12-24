@@ -2,6 +2,7 @@
 import { h, client, gate, shell, head, kpis, table, tag, meter, columns, ranked, dialog, confirmDo, toast, fail, flag, copy, field, input, select, transcript, inr, num, dur, when, day, words, monthName,
   placeCallDialog, signedOut, KEY_GONE, istMonth, webLink, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
   phone, PHONE_HELP, followTag, followNotice, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
+import { moreFacts, leftOutNotice } from '/assets/facts.js';
 
 const STORE = 'tcc_admin_key';
 // Once signed in, a key the server stops accepting sends every page and every button back to the sign-in gate.
@@ -173,6 +174,7 @@ function editClient(c, done) {
     services: h('textarea', { value: (p.services || []).join('\n') }), policy: h('textarea', { value: p.policy || '' }),
     faqs: h('textarea', { value: (p.faqs || []).map((x) => `${x.q} | ${x.a}`).join('\n') }),
   };
+  const more = moreFacts(p, c.engine === 'bolna' ? { voices: cat.voices, fixedVoice: cat.fixedVoice } : { sharedVoice: true });
   const state = statePicker(f.gstin, c.stateCode || '');
   const n = (el) => (el.value === '' ? null : Number(el.value));
   // A change of plan, special price, GSTIN or state normally applies from today: months before it are still
@@ -192,16 +194,18 @@ function editClient(c, done) {
     field('Send call results to', f.webhookUrl, 'Optional. The client\'s own https address; each event is signed. Blank sends nothing.'),
     h('h2', { class: 'sub', text: 'What the assistant knows' }),
     h('div', { class: 'three' }, field('Assistant name', f.persona), field('Language', f.language), field('City', f.city)),
-    h('div', { class: 'two' }, field('Opening hours', f.hours), field('Number for a human callback', f.esc)),
-    field('Services, one per line', f.services),
+    more.voice,
+    h('div', { class: 'two' }, field('Opening hours', f.hours), field('Number for a human callback', f.esc)), more.handover,
+    field('Services, one per line', f.services), more.lists,
     field('Common questions, one per line', f.faqs, 'Write each as: question | answer'),
-    field('Policies the assistant may state', f.policy, 'Refunds, cancellation, fees you are happy to quote. It will not go beyond this.'),
+    field('Policies the assistant may state', f.policy, 'Refunds, cancellations, how to pay. It will not go beyond this.'),
     h('div', {}, save));
   const d = dialog(`Edit ${c.name}`, form);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const q = parseFaqs(f.faqs.value);
     if (q.bad) { flag(f.faqs, faqProblem(q.bad)); return; }
+    const rest = more.read(); if (!rest) return;
     if (!gstinOk(f.gstin)) return;
     save.disabled = true;
     try {
@@ -211,7 +215,7 @@ function editClient(c, done) {
         gstin: f.gstin.value.trim(), stateCode: state.value(), address: f.address.value.trim(), webhookUrl: f.webhookUrl.value.trim(), minuteCap: n(f.minuteCap), monthlyOverride: n(f.monthly), overageOverride: n(f.overage),
         setupBilledMonth: f.setupMonth.value || null, dlt: { entityId: f.dltEntity.value.trim(), promoHeader: f.dltHeader.value.trim() },
         ...(mistake.checked ? { correction: true } : {}),
-        profile: { businessName: f.name.value.trim(), persona: f.persona.value.trim(), language: f.language.value, hours: f.hours.value.trim(), city: f.city.value.trim(), escalationPhone: f.esc.value.trim(), services: lines(f.services.value), policy: f.policy.value.trim(), faqs: q.faqs },
+        profile: { businessName: f.name.value.trim(), persona: f.persona.value.trim(), language: f.language.value, hours: f.hours.value.trim(), city: f.city.value.trim(), escalationPhone: f.esc.value.trim(), services: lines(f.services.value), policy: f.policy.value.trim(), faqs: q.faqs, ...rest },
       });
       d.close(); done();
       saved(c.id, r, done);
@@ -297,6 +301,37 @@ function doNotCallPanel(c, list, reload) {
   ];
 }
 
+// ---- one client's phone number ----
+// The number is bought in the Bolna dashboard; here it is given to this client's receptionist, or taken back.
+async function connectNumber(c, after) {
+  let r; try { r = await api('GET', '/api/admin/phone-numbers'); } catch (e) { return fail(e); }
+  const free = r.numbers.filter((n) => !n.client || n.client.id === c.id), taken = r.numbers.filter((n) => n.client && n.client.id !== c.id);
+  const others = taken.length ? h('p', { class: 'muted', text: `Used by other clients: ${taken.map((n) => `${n.number} (${n.client.name})`).join(', ')}.` }) : null;
+  if (!free.length) { const d = dialog('No free phone number', [h('p', { text: r.note || 'Every number in the Bolna account is already used by a client. Buy another one under Phone numbers in the Bolna dashboard, then come back here.' }), others], [h('button', { class: 'btn small', type: 'button', text: 'Close', onclick: () => d.close() })]); return; }
+  const pick = select(free.map((n) => [n.id, `${n.number}${n.provider ? `, ${words(n.provider)}` : ''}${n.inUse ? ' (another assistant on Bolna answers it now)' : ''}`]), free[0].id);
+  confirmDo(`Connect a phone number to ${c.name}`, [h('div', { class: 'form' }, field('Phone number', pick, 'From your Bolna account. The receptionist answers it from the moment it is connected, and calls to customers go out from it.')), others], 'Connect this number',
+    async () => { const done = await api('POST', `/api/admin/clients/${c.id}/phone`, { numberId: pick.value }); return () => { numberSaid(done); after(); }; }, false, 'Not now');
+}
+const numberSaid = (r) => { const d = dialog(r.dryRun ? 'Nothing was changed' : r.connected ? 'The number is connected' : 'The number is disconnected', h('p', { text: r.note }), [h('button', { class: 'btn small', type: 'button', text: 'Close', onclick: () => d.close() })]); };
+// A number stays with the assistant it was given to until somebody takes it back, whatever happens to the client's account.
+const numberNow = (c) => (!c.phoneLine ? ' is the number calls to customers go out from. It was entered by hand, so connect it here if the receptionist should answer it.'
+  : c.engine !== 'bolna' ? ' is still answered by the assistant this client had on Bolna, which does not get changes to the details any more. Disconnect the number to stop that.'
+  : c.status === 'churned' ? ' is still answered by this client\'s receptionist, although the account is closed. Disconnect the number to stop that.'
+  : ` is answered by this client's receptionist. Calls to customers go out from ${c.fromNumber === c.phoneLine.number ? 'it too' : c.fromNumber || 'the number set for the whole service'}.`);
+function numberPanel(c, reload) {
+  const number = c.phoneLine?.number || c.fromNumber;
+  return [
+    h('h2', { class: 'sub', text: 'Phone number' }),
+    h('div', { class: 'panel' },
+      number ? h('p', {}, h('strong', { text: number }), numberNow(c))
+        : h('p', { text: 'No phone number is connected. Until there is one, nobody can call this client\'s receptionist, and calls to customers go out from the number set for the whole service.' }),
+      h('div', { class: 'row-actions', style: 'margin-top:12px' },
+        c.phoneLine || c.engine !== 'bolna' || c.status === 'churned' ? null : h('button', { class: 'btn small', type: 'button', text: 'Connect a number', onclick: () => connectNumber(c, reload) }),
+        number ? h('button', { class: 'btn small quiet', type: 'button', text: 'Disconnect', onclick: () => confirmDo(`Disconnect ${number}?`, c.phoneLine ? `Nobody will answer calls to ${number} until it is connected again. The number stays in your Bolna account and is still charged there.` : `Calls to this client's customers will no longer go out from ${number}. If one of this client's assistants on Bolna answers the number, it stops doing so.`, 'Disconnect', async () => { const r = await api('DELETE', `/api/admin/clients/${c.id}/phone`); return () => { numberSaid(r); reload(); }; }, true) }) : null),
+      c.engine === 'bolna' ? null : h('p', { class: 'muted', style: 'margin-top:12px', text: 'This client\'s assistants run on another voice engine than Bolna. Numbers for it are connected in that engine\'s own dashboard.' })),
+  ];
+}
+
 async function clientView(id) {
   const [{ client: c }, st, ag, dnc] = await Promise.all([api('GET', `/api/admin/clients/${id}`), api('GET', `/api/v1/stats?month=${month}`, undefined, as(id)), api('GET', '/api/v1/agents', undefined, as(id)), api('GET', '/api/v1/suppression?limit=1000', undefined, as(id))]);
   const inv = st.invoice, reload = () => app.go('client', id), closed = c.status === 'churned';
@@ -321,13 +356,14 @@ async function clientView(id) {
     // Why the assistants need another update: the service was updated since they were set up ('version'), only the
     // questions for the engine's AI are missing ('questions'), or a change to the details did not reach the engine.
     c.assistantsNeedUpdate ? h('div', { class: 'notice bad' }, h('strong', { text: c.assistantsNeedUpdateWhy === 'version' ? 'The assistants are from an earlier version of this service. ' : c.assistantsNeedUpdateWhy === 'questions' ? 'The voice engine\'s AI is not being asked about every call yet. ' : 'The assistants are behind this client\'s record. ' }),
-      c.assistantsNeedUpdateWhy === 'version' ? 'They go on working, but without what is new, such as asking the voice engine\'s AI after each call whether the person wants no more calls. Update them once; this notice goes when that has worked.'
+      c.assistantsNeedUpdateWhy === 'version' ? 'They go on working for now, but without what is new, such as Hindi written the way the voices read it best, and the AI model an older one uses may be switched off at the engine one day. Update them soon; this notice goes when that has worked.'
         : c.assistantsNeedUpdateWhy === 'questions' ? 'The assistants use the current details, but the questions the engine\'s AI answers after each call could not be set up. Until then a request not to be called again is looked for by rules only. Update the assistants to try again.'
           : `A change to its details${c.assistantsNeedUpdateSince ? ` on ${day(c.assistantsNeedUpdateSince)}` : ''} did not reach the voice engine, so calls still use the earlier details. Update the assistants to send the current ones; this notice goes once that has worked.`,
       h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn small', type: 'button', text: 'Update assistants', onclick: async () => { if (await provision(id)) reload(); } }))) : null,
     // A saved GSTIN that cannot be right: the server's sentence says which fault and what to do about it.
     c.gstinWarning ? h('div', { class: 'notice bad' }, h('strong', { text: 'No invoice is issued for this client until its GSTIN is put right. ' }), c.gstinWarning,
       h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn small', type: 'button', text: 'Edit details', onclick: () => editClient(c, reload) }))) : null,
+    leftOutNotice(c),
     kpis([
       { label: 'Status', value: tag(c.status) },
       { label: 'Calls this month', value: num(st.calls), note: `${num(st.completed)} answered${st.unconfirmed ? `, ${num(st.unconfirmed)} not confirmed` : ''}` },
@@ -350,9 +386,10 @@ async function clientView(id) {
         { label: 'On the voice engine', cell: (a) => (!a.provisioned ? tag('warn', 'Not set up') : a.engine !== c.engine ? tag('warn', `Still on ${words(a.engine)}`) : a.simulated ? tag('simulated', 'Simulated') : tag('live', 'Live')) },
         { label: 'Blanks to fill', cell: blanksOf },
         { label: '', cell: (a) => (a.category === 'inbound' || closed ? null : h('button', { class: 'btn small quiet', type: 'button', text: 'Place a call', onclick: (e) => { e.stopPropagation(); place(a); } })) },
-        { label: '', cell: (a) => h('button', { class: 'btn small quiet', type: 'button', text: 'Read script', onclick: async (e) => { e.stopPropagation(); try { const r = await api('GET', `/api/v1/agents/${a.key}/preview`, undefined, as(id)); dialog(a.label, [h('div', { class: 'field' }, h('span', { class: 'lab', text: 'Opening line' }), h('pre', { class: 'code', text: r.spec.welcome })), h('div', { class: 'field' }, h('span', { class: 'lab', text: 'Instructions' }), h('pre', { class: 'code', text: r.spec.systemPrompt }))]); } catch (ex) { fail(ex); } } }) },
+        { label: '', cell: (a) => h('button', { class: 'btn small quiet', type: 'button', text: 'Read script', onclick: async (e) => { e.stopPropagation(); try { const r = await api('GET', `/api/v1/agents/${a.key}/preview`, undefined, as(id)); dialog(a.label, [h('div', { class: 'field' }, h('span', { class: 'lab', text: 'Opening line' }), h('pre', { class: 'code', text: r.spec.welcome }), r.spec.welcomeRoman !== r.spec.welcome ? [h('span', { class: 'lab', text: 'The same line in English letters' }), h('pre', { class: 'code', text: r.spec.welcomeRoman })] : null), h('div', { class: 'field' }, h('span', { class: 'lab', text: 'Instructions' }), h('pre', { class: 'code', text: r.spec.systemPrompt }))]); } catch (ex) { fail(ex); } } }) },
       ], ag.agents),
       h('div', { style: 'margin-top:16px' }, h('button', { class: 'btn small', type: 'button', text: toSetUp ? 'Set up assistants' : 'Update assistants', onclick: async () => { if (await provision(id)) reload(); } }), h('span', { class: 'muted', style: 'margin-left:12px', text: 'Sends the latest script and business facts to the voice engine.' }))),
+    ...numberPanel(c, reload),
     ...doNotCallPanel(c, dnc.suppression, reload),
     h('h2', { class: 'sub', text: 'Account' }),
     h('div', { class: 'panel' }, h('dl', { class: 'kv' },
@@ -611,7 +648,7 @@ const DID = {
   'call.place': 'Placed a call', 'followup.done': 'Marked a follow-up as handled', 'lead.create': 'Received a website enquiry',
   'suppression.add': 'Added a number to the do-not-call list', 'suppression.remove': 'Took a number off the do-not-call list',
   'consent.add': 'Recorded a person\'s consent', 'privacy.export': 'Looked up what is held about a number', 'privacy.erase': 'Erased what was held about a number',
-  'client.create': 'Added a client', 'client.update': 'Changed a client\'s details', 'client.rotate_key': 'Created a new API key', 'client.provision': 'Updated the assistants on the voice engine', 'client.stamp': 'Noted when a client\'s later trial began', 'client.secrets': 'Saved a connection key for a client',
+  'client.create': 'Added a client', 'client.update': 'Changed a client\'s details', 'client.rotate_key': 'Created a new API key', 'client.provision': 'Updated the assistants on the voice engine', 'client.phone_connect': 'Connected a phone number', 'client.phone_disconnect': 'Disconnected a phone number', 'client.stamp': 'Noted when a client\'s later trial began', 'client.secrets': 'Saved a connection key for a client',
   'invoice.finalize': 'Issued an invoice', 'invoice.paid': 'Marked an invoice as paid', 'invoice.number_unused': 'Took an invoice number that was not used',
   'campaign.create': 'Created a campaign', 'campaign.start': 'Started a campaign', 'campaign.pause': 'Paused a campaign', 'campaign.cancel': 'Cancelled a campaign',
 };
@@ -640,6 +677,7 @@ function detail(a) {
     const fields = (Array.isArray(d.fields) ? d.fields : []).filter((k) => !kept.includes(k)).map((k) => FIELD[k] || String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase());
     return [d.tier ? `Plan: ${String(d.tier).replace(' -> ', ' to ')}` : '', fields.length ? `Changed: ${fields.join(', ')}` : ''].filter(Boolean).join('. ');
   }
+  if (/^client\.phone_/.test(a.action)) return d.number || '';
   if (a.action === 'invoice.finalize') return [d.number, d.total != null ? inr(d.total) : ''].filter(Boolean).join(', ');
   if (a.action === 'invoice.paid') return d.ref ? `Reference: ${d.ref}` : '';
   if (a.action === 'invoice.number_unused') return [d.client && /^\d{4}-\d{2}$/.test(d.month) ? `Taken for ${d.client}, ${monthName(d.month)}` : '', typeof d.why === 'string' ? d.why : ''].filter(Boolean).join('. ');

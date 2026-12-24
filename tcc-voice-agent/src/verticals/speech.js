@@ -1,0 +1,35 @@
+// What is spoken word for word, and the rules for how to speak.
+//
+// Hindi goes to the voice engine in Devanagari with English words in Latin letters: a Hindi word in Latin letters
+// is read out with an English accent, or letter by letter. The same line is also kept in Latin letters ("roman"),
+// for the website and for people who read Hindi that way; that one is only ever shown, never sent to the engine.
+//
+// [he|she]: the form a man's voice uses, then the one a woman's voice uses.
+export const gendered = (s, gender) => String(s).replace(/\[([^|[\]]*)\|([^|[\]]*)\]/g, (_, m, f) => (gender === 'male' ? m : f));
+
+// The opening line. Every one says that an AI is speaking and that the call may be recorded; the law expects both,
+// and nothing a client writes in its details can take them out. `greet` puts the person's name in the greeting; a
+// call that first has to find out who answered (`ask` holds the name) greets without it.
+export function opening({ persona, personaHi, brand, ask, named, gender }) {
+  const greet = named && !ask.english.includes('{customer_name}');
+  return {
+    hi: gendered(`नमस्ते${greet ? ' {customer_name} जी' : ''}! मैं ${personaHi || persona} बोल [रहा|रही] हूँ, ${brand} [का|की] AI assistant। यह call record हो सकती है। ${ask.hi}`, gender),
+    roman: gendered(`Namaste${greet ? ' {customer_name} ji' : ''}! Main ${persona} bol [raha|rahi] hoon, ${brand} [ka|ki] AI assistant. Yeh call record ho sakti hai. ${ask.roman}`, gender),
+    english: `Hello${greet ? ' {customer_name}' : ''}! I'm ${persona}, the AI assistant of ${brand}. This call may be recorded. ${ask.english}`,
+  };
+}
+
+const LANGUAGE = {
+  hinglish: 'LANGUAGE: speak the warm, everyday Hindi of a good receptionist in Jaipur, with the English words everybody uses. Mirror the caller: a caller who speaks English gets English, one who speaks pure Hindi gets simple Hindi.',
+  hindi: 'LANGUAGE: speak simple, polite, everyday Hindi. A caller who speaks English gets English.',
+  english: 'LANGUAGE: speak clear, simple Indian English. Switch to Hindi if the caller speaks Hindi.',
+};
+const WRITING = 'WRITING: what you write is read aloud by a voice. Write every Hindi word in Devanagari (नमस्ते, ठीक है, बताइए), never in Latin letters. Write English words, names of people and businesses, and numbers in digits just as they are: "आपका GST return 20 तारीख तक due है". No lists, symbols, emojis or notes to yourself.';
+const SELF = {
+  male: 'YOUR VOICE is a man\'s. In Hindi always use the masculine forms for yourself: बोल रहा हूँ, कर सकता हूँ, भेज दूँगा. Never the feminine ones.',
+  female: 'YOUR VOICE is a woman\'s. In Hindi always use the feminine forms for yourself: बोल रही हूँ, कर सकती हूँ, भेज दूँगी. Never the masculine ones.',
+};
+export const howToSpeak = (lang, gender) => [LANGUAGE[lang] || LANGUAGE.hinglish, WRITING, SELF[gender] || SELF.female];
+
+// The one question asked when it is not clear whether somebody wants no more calls.
+export const STOP_QUESTION = { hi: 'क्या आप चाहते हैं कि हम आपको आगे से call न करें?', english: 'Would you like us not to call you again?' };

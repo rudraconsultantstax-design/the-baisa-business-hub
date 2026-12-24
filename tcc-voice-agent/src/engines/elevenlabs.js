@@ -28,7 +28,7 @@ export function buildBody(spec) {
   return {
     name: spec.name,
     conversation_config: {
-      agent: { first_message: toDynamic(spec.welcome), language, prompt: { prompt: toDynamic(spec.systemPrompt) } },
+      agent: { first_message: toDynamic(spec.welcome), language, prompt: { prompt: toDynamic(spec.systemPrompt), timezone: 'Asia/Kolkata' } }, // with a time zone the engine adds the date and time to the script
       ...(Object.keys(tts).length ? { tts } : {}),
       conversation: { max_duration_seconds: spec.terminate || 120 },
     },
