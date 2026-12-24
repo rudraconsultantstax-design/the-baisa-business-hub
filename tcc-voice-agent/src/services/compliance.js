@@ -894,18 +894,31 @@ export function turns(transcript) {
 //   - its doubt stands too where the line is in Hindi script only, because then its rules saw every word ("कॉल नहीं
 //     आए कभी" may be a complaint that nobody rang). With English words in between they saw half of it;
 //   - otherwise the second reading decides, and where it finds nothing, what the first one put before a person stays.
-// Three ways of setting a limit that the romanised rules take for a refusal. They temper only this second reading: what
-// is typed in Latin letters is blocked for them as it always was.
-const STILL_WELCOME = [
-  new RegExp(`\\b${TILL}\\s+mat\\s+(?:kiya\\s+)?kar\\w*\\s+${CALL}\\b`, 'i'), // "सोमवार से शुक्रवार तक मत करना call"
-  new RegExp(`\\b(?:record(?:ing|ed)|robot|machine|computer|automatic|ai)\\s+(?:(?:wal[aei]|ka|ki|se)\\s+)?${CALL}\\s+${NEG}(?:\\s+${DO})?(?=${GAP}{0,24}\\b(?:aadmi|insaan|human|person|staff|khud)\\b${GAP}{0,16}\\b(?:call|phone|baat)\\b)`, 'i'), // "recording वाला call मत करो, किसी आदमी से call करवाओ"
-  /\bek\s+(?:hi\s+)?(?:baar|bar)\s+(?:hi\s+)?(?:karo|karna|kijiye|kariye|kar\s+lo)\b/i, // "दिन में तीन बार call मत करो, एक बार करो बस"
-];
+// The romanised rules take many limits for a refusal ("दुकान पर call मत करना, घर पर करना"). So a block that only the second
+// reading finds, with nothing final said, goes to a person when every "don't call" in it names a place, a time, a purpose
+// or somebody else, or when the same breath asks for a call. What is typed in Latin letters is blocked as it always was.
+// ABOUT_ME is taken out first: "मेरे number पर", "हम लोगों को", "किसी भी काम के लिए", "जब मैंने मना कर दिया" limit nothing.
+const ABOUT_ME = new RegExp('\\b(?:is|iss|mere|hamare|humare|apne)\\s+(?:(?:is|iss|wale|phone|mobile|contact)\\s+){0,2}(?:number|phone|mobile)\\s+(?:par|pe|ko)\\b'
+  + '|\\b(?:mere?|mujh|hum|ham|tum|aap)(?:\\s+(?:log|logon|sab))?\\s+(?:ko|par|pe)\\b|\\bkisi\\s+(?:bhi\\s+(?:[a-z]+\\s+){1,2}?|number\\s+)(?:ke\\s+liye|ke\\s+baare\\s+mein|par|pe|mein|ko|se)\\b'
+  + '|\\b(?:jab|agar)\\s+(?:[a-z]+\\s+){0,3}?mana\\b|\\b(?:dnd(?:\\s+list)?|future|zindagi)\\s+(?:mein|par|pe)\\b|(?<!\\bke\\s)\\b(?:call|phone)\\s+(?:par|pe)\\b', 'gi');
+const LIMITED = /\b(?:ko|mein|par|pe|tak|(?:ke|se)\s+(?:pehle|baad|liye|time|waqt|samay|din|saamne|beech|alawa)|jab|tab|agar|ho\s+to|wahan|roz|rozana|zyada|hafte|mahine|din|raat|subah|shaam|dopahar|wal[aei]\s+(?:call|phone)|(?:number|machine|robot|computer|recording|software)\s+se)\b/i;
+const CALL_WORD = new RegExp(`\\b${CALL}\\b`, 'i'), DONT_WORD = new RegExp(`\\b${NEG}\\b`, 'i');
+const refusesCall = (c) => CALL_WORD.test(c) && DONT_WORD.test(c);
+const ASKS_CALL = new RegExp(`\\b(?:${CALL}|baat)\\s+(?:kar(?:o|na|iye|iyega|ein|wao|wana|waiye)|kijiye(?:ga)?|kar\\s+(?:lo|lena|lijiye|do|dena|dijiye))$`, 'i');
+function onlyLimited(roman) {
+  if (THIS_NUMBER.some((re) => re.test(roman))) return false; // "not on this number, call the other one" blocks this number
+  const parts = roman.replace(ABOUT_ME, ' ').split(/[,.?!|;]|\s(?:aur|lekin)\s/).map((c) => c.trim());
+  const refused = parts.filter(refusesCall);
+  return refused.length > 0 && (refused.every((c) => LIMITED.test(c)) || parts.some((c) => ASKS_CALL.test(c) && !refusesCall(c)));
+}
+// "मेरा number बदल गया है, पुराना हटा दो" corrects a number. It blocks only if something else in the line does.
+const NUMBER_CHANGED = /\bnumber\s+(?:ab\s+)?(?:badal\s+(?:ga|di|li|chuk)|change\s+(?:ho|kar))/i;
+const onlyCorrected = (roman) => NUMBER_CHANGED.test(roman) && heard(cut(plain(roman), NUMBER_OFF)) !== 'yes';
 function inBothScripts(read, text) {
   const first = read(text);
   if (first === 'yes' || first === 'time' || !hasHindi(text)) return first;
   const roman = romanise(text), second = read(roman);
-  if (second === 'yes' && !isFinal(text) && STILL_WELCOME.some((re) => re.test(roman))) return 'maybe';
+  if (second === 'yes' && read === heard && (isFinal(text) ? onlyCorrected(roman) : onlyLimited(roman))) return 'maybe';
   return first === 'maybe' && second === 'yes' && !/[a-z]/i.test(text) ? first : second || first;
 }
 const OPT_KEY = /^(?:(?:customer|caller|user|person)[_\s-]?)?(?:opt(?:ed)?[_\s-]?out|do[_\s-]?not[_\s-]?call|dnd)$/i;

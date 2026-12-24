@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boot, db, bolnaEvent } from './helpers.js';
-import { FIRST, SECOND } from './hindi-lines.js';
+import { FIRST, SECOND, THIRD } from './hindi-lines.js';
 import { romanise } from '../src/util/roman.js';
 import { analyzeCall, userText } from '../src/services/analysis.js';
 import * as compliance from '../src/services/compliance.js';
@@ -44,7 +44,7 @@ test('Latin text comes back exactly as it was, whatever is in it', () => {
 });
 test('a very long transcript is read in a moment, whatever it is full of', () => {
   const full = (s) => s.repeat(Math.ceil(200_000 / s.length)).slice(0, 200_000);
-  for (const s of ['मुझे दोबारा call मत करना ', 'क', 'क्', 'ना ', 'कॉल नहीं कॉल मत ', 'कल शाम ', 'दो दिन तक ', 'ये ', '९८२९०', '\u093C', 'पेमेंट ', 'पाँच में से ', 'यह number ', 'user: call मत करो\n']) {
+  for (const s of ['मुझे दोबारा call मत करना ', 'क', 'क्', 'ना ', 'कॉल नहीं कॉल मत ', 'कल शाम ', 'दो दिन तक ', 'ये ', '९८२९०', '\u093C', 'पेमेंट ', 'is is mere phone ', 'कॉल दुकान पर ', 'पाँच में से ', 'यह number ', 'user: call मत करो\n']) {
     const t = full(s);
     let from = performance.now(); romanise(t); let took = performance.now() - from;
     assert.ok(took < 1500, `romanise "${s.trim()}": ${Math.round(took)} ms`);
@@ -93,7 +93,22 @@ test('mood and rating are heard in Hindi: words, Hindi digits and "out of five"'
 });
 test('answers of the engine in Hindi count too: "हाँ" is a yes, "नहीं" is not a new time', () => {
   assert.equal(call('ठीक', { extracted: { already_paid: 'हाँ' } }).outcome, 'already_paid');
-  assert.equal(call('ठीक', { extracted: { new_preferred_time: 'नहीं' } }).callbackReason, null);
+  for (const none of ['नहीं', 'कोई नहीं', 'नहीं बताया', 'कुछ नहीं कहा']) assert.equal(call('ठीक', { extracted: { new_preferred_time: none } }).callbackReason, null, none);
+  assert.equal(call('ठीक', { extracted: { new_preferred_time: 'कल शाम ५ बजे' } }).callbackReason, 'Asked for a new time (कल शाम ५ बजे)');
+  const optOut = (v) => kind(compliance.optOutSignal({ transcript: 'user: ठीक है', extracted: { opt_out: v } }));
+  for (const v of ['हाँ', 'हां', 'जी हाँ', 'हाँ, call मत करना']) assert.equal(optOut(v), 'block', v);
+  for (const v of ['नहीं', 'नही', 'जी नहीं', 'ji nahi']) assert.equal(optOut(v), 'nothing', v); // else every such call goes before a person, or is blocked for good
+  assert.equal(optOut('पता नहीं'), 'person');
+});
+test('English sentences written in Hindi script are read as the English they are', () => {
+  for (const [line, outcome] of [['कॉल मी टुमारो', 'callback'], ['मुझे कॉल बैक कीजिए', 'callback'], ['रिमूव माय नंबर', 'opt_out'], ['इनकम टैक्स का समन आया है', 'hot_lead'], ['राइट नाउ चाहिए', 'hot_lead'], ['अर्जंट है', 'hot_lead'], ['नोटीस आया है', 'hot_lead']]) assert.equal(call(line).outcome, outcome, line);
+  assert.equal(compliance.detectDataRequest('user: डिलीट माय डेटा'), 'erase');
+  assert.equal(heard('number पे कॉल आया था'), 'nothing');
+});
+test('"payment done" and "next week" are heard, typed or in Hindi script', () => {
+  for (const line of ['payment done है', 'पेमेंट डन है', 'payment done hai']) assert.equal(call(line).outcome, 'already_paid', line);
+  for (const line of ['payment done नहीं है', 'payment done नहीं हुआ', 'payment done क्या?', 'payment done कर दूंगा', 'payment done हो जाएगा कल', 'payment done है क्या']) assert.notEqual(call(line).outcome, 'already_paid', line);
+  for (const line of ['अगले हफ्ते call करना', 'अगले महीने कॉल कीजिए', 'agle hafte call karna']) assert.equal(call(line).outcome, 'callback', line);
 });
 test('what is stored and shown is what the engine sent, in the script it sent', async () => {
   const transcript = 'assistant: नमस्ते जी\nuser: मुझे दोबारा call मत करना। ठीक है?';
@@ -118,9 +133,15 @@ test('do not call, set one (the rules were improved on it): refusals are acted o
   assert.ok(limits.block <= 1, `blocked ${limits.block}`); assert.ok(limits.nothing <= 7, `unnoticed ${limits.nothing}`); // those seven ask for a call at another time
   assert.deepEqual(everyday, { block: 0, times: 0, person: 0, nothing: FIRST.everyday.length });
 });
+test('do not call, set two: a caller who only sets a limit is not put on the do-not-call list for good', (t) => {
+  for (const k of ['direct', 'indirect', 'limits', 'everyday']) { const n = count(SECOND[k]); t.diagnostic(`${k}: ${show(n)} of ${SECOND[k].length}`); }
+  // It was 13 of 42. The one that is left is blocked by the older Devanagari rules, and what they block stays blocked.
+  const n = count(SECOND.limits); assert.ok(n.block <= 1, `blocked ${n.block}`);
+  assert.ok(count(SECOND.direct).block >= 26, 'and no refusal was lost for it'); assert.equal(count(SECOND.everyday).block, 0);
+});
 // No thresholds on purpose: this set measures, it does not steer. The numbers are printed with the test run.
-test('do not call, set two (nothing was tuned on it): the numbers, for the record', (t) => {
-  for (const k of ['direct', 'indirect', 'limits', 'everyday']) { const n = count(SECOND[k]); t.diagnostic(`${k}: ${show(n)} of ${SECOND[k].length}`); assert.equal(n.block + n.times + n.person + n.nothing, FIRST[k].length); }
+test('do not call, set three (nothing was tuned on it): the numbers, for the record', (t) => {
+  for (const k of ['direct', 'indirect', 'limits', 'everyday']) { const n = count(THIRD[k]); t.diagnostic(`${k}: ${show(n)} of ${THIRD[k].length}`); assert.equal(n.block + n.times + n.person + n.nothing, THIRD[k].length); }
 });
 test('the two readings of a line: a block stays a block, doubt about a line in Hindi script only stays doubt, a limit stays a limit', () => {
   for (const l of ['मुझे दोबारा कॉल मत करना', 'फोन मत किया करो', 'मेरा नंबर हटा दो', 'कॉल करना बंद करो']) for (const end of ['', '।', ' ।', '॥', '.', '!']) assert.equal(heard(l + end), 'block', l + end);
@@ -129,6 +150,15 @@ test('the two readings of a line: a block stays a block, doubt about a line in H
   assert.equal(heard('अभी call मत करो, शाम को करना'), 'nothing'); assert.equal(call('अभी call मत करो, शाम को करना').outcome, 'callback');
   // Several things said in one call are still judged one by one.
   assert.equal(kind(compliance.optOutSignal({ transcript: 'user: बाद में call करना\nassistant: ठीक है\nuser: नहीं, अब कभी call मत करना' })), 'block');
+});
+test('a place, a time, a purpose or somebody else named with the "don\'t call" is a limit; words about the caller are not', () => {
+  for (const l of ['factory में network नहीं रहता, वहाँ call मत करना', 'audit season में call मत करना, उसके बाद बात करेंगे', 'reminder के लिए call मत करो, SMS कर दो', 'मुझे English में call मत करो, हिंदी वाले से करवाओ', 'private number से call मत करना, मैं उठाता नहीं', 'offer वाले call मत करो, report आए तो बता देना']) assert.equal(heard(l), 'person', l);
+  for (const l of ['मेरे नंबर पर call मत किया करो', 'हम लोगों को call मत करो आप', 'किसी भी scheme के लिए call मत करना मुझे', 'जब मैंने मना कर दिया तो call मत करो', 'मैं DND में registered हूँ, call मत करो', 'मुझको call मत कीजिए please', 'मेरे phone पर call मत करो',
+    'मैं office में हूँ और सुन लो, मुझे call मत किया करो', 'शनिवार को कभी call मत करना', 'इस number पर call मत करना, मेरे दूसरे number पर call करो']) assert.equal(heard(l), 'block', l);
+});
+test('a corrected number is not a refusal, unless one is said with it', () => {
+  assert.equal(heard('number बदल गया है, पुराना हटा दो'), 'person');
+  for (const l of ['मेरा number बदल गया है, अब call मत करना', 'number बदल गया है, call करना बंद कर दो', 'call करना बंद कीजिए वरना मैं number बदल लूंगा']) assert.equal(heard(l), 'block', l);
 });
 test('the engine being unsure and nothing final said: a person decides, also in Hindi script', () => {
   const unsure = (l) => kind(compliance.optOutSignal({ transcript: `user: ${l}`, extracted: { opt_out: 'unsure' } }));

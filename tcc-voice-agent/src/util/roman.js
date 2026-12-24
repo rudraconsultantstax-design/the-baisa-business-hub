@@ -12,9 +12,9 @@ call: कॉल काल कोल कौल | calls: कॉल्स कॉल
 contact: कॉन्टैक्ट कांटेक्ट कॉन्टेक्ट | message: मैसेज मेसेज | whatsapp: व्हाट्सएप व्हाट्सऐप वॉट्सऐप वॉट्सएप वाट्सएप व्हाट्सअप | sms: एसएमएस | dnd: डीएनडी | block: ब्लॉक ब्लाक
 delete: डिलीट डिलिट | remove: रिमूव | spam: स्पैम | unsubscribe: अनसब्सक्राइब | report: रिपोर्ट | please: प्लीज प्लीस | sorry: सॉरी | thank: थैंक | thanks: थैंक्स | you: यू
 thank you: थैंक्यू थैंकयू | yes: यस | ok: ओके | hello: हेलो हैलो | sir: सर | madam: मैडम मैम | bye: बाय | interested: इंटरेस्टेड इंट्रेस्टेड इन्टरेस्टेड | interest: इंटरेस्ट इंट्रेस्ट
-already: ऑलरेडी | wrong: रॉन्ग रोंग रॉंग | permission: परमिशन | consent: कंसेंट | time: टाइम | urgent: अर्जेंट | notice: नोटिस | deadline: डेडलाइन | last: लास्ट | date: डेट | payment: पेमेंट
+already: ऑलरेडी | wrong: रॉन्ग रोंग रॉंग | permission: परमिशन | consent: कंसेंट | time: टाइम | urgent: अर्जेंट अर्जंट | notice: नोटिस नोटीस | deadline: डेडलाइन | last: लास्ट | date: डेट | payment: पेमेंट
 paid: पेड | confirm: कन्फर्म कंफर्म | confirmed: कन्फर्म्ड | cancel: कैंसिल कैंसल केंसिल | refund: रिफंड | manager: मैनेजर | senior: सीनियर | officer: ऑफिसर अफसर
-complaint: कंप्लेंट कंपलेंट | complain: कंप्लेन | busy: बिजी | meeting: मीटिंग | driving: ड्राइविंग | drive: ड्राइव | office: ऑफिस आफिस | home: होम | clinic: क्लिनिक क्लीनिक
+complaint: कंप्लेंट कंपलेंट | complain: कंप्लेन | busy: बिजी बीजी | meeting: मीटिंग | driving: ड्राइविंग | drive: ड्राइव | office: ऑफिस आफिस | home: होम | clinic: क्लिनिक क्लीनिक
 hospital: अस्पताल | doctor: डॉक्टर डाक्टर | appointment: अपॉइंटमेंट अपॉइन्टमेंट अपॉइनमेंट | booking: बुकिंग | book: बुक | order: ऑर्डर आर्डर | delivery: डिलीवरी डिलिवरी
 address: एड्रेस अड्रेस | details: डिटेल्स डिटेल | price: प्राइस | rate: रेट | bill: बिल | invoice: इनवॉइस | receipt: रिसीट | offer: ऑफर | offers: ऑफर्स | scheme: स्कीम | loan: लोन
 emi: ईएमआई | gst: जीएसटी | itr: आईटीआर | ca: सीए | pan: पैन | tds: टीडीएस | account: अकाउंट एकाउंट | bank: बैंक | check: चेक | company: कंपनी | service: सर्विस | feedback: फीडबैक
@@ -31,6 +31,7 @@ daalna: डालना | peecha: पीछा पिछा | maarna: मार�
 baaki: बाकी | kaafi: काफी | zyada: ज्यादा | jaankari: जानकारी | sehmati: सहमति | anumati: अनुमति | ijazat: इजाजत | haq: हक | adhikaar: अधिकार | gate: गेट | maine: मैंने | jeene: जीने
 jeena: जीना | namaz: नमाज | dukaan: दुकान दूकान | gaadi: गाड़ी गाडी | gaana: गाना | awaaz: आवाज | maa: मां | biwi: बीवी | khatam: खत्म | fikar: फिक्र | vaasta: वास्ता | byaj: ब्याज
 nayi: नई | doosra: दूसरा | doosre: दूसरे | doosri: दूसरी | sunai: सुनाई | bhalai: भलाई | dawai: दवाई | padhai: पढ़ाई | chhe: छह छः | pachaas: पचास | hazaar: हजार | lakh: लाख
+my: माय | me: मी | back: बैक | tomorrow: टुमारो टुमॉरो | today: टुडे | right: राइट | now: नाउ | off: ऑफ | your: योर | take: टेक | done: डन | five: फाइव | income: इनकम | tax: टैक्स | summon: समन सम्मन
 `;
 
 // One spelling out of the many. फ़ comes as one sign or as two, so it is taken apart first. Then the nukta and the joiners

@@ -1,7 +1,8 @@
 // What people say on calls, as the transcriber writes it: Hindi in Devanagari, English words in either script.
-// Two sets of the same size, for a tax firm, a clinic, a shop and a lender. FIRST was written before the rules could
-// read Hindi script and the rules were then improved on it. SECOND was written after that and nothing was tuned on
-// it: it is the honest measurement, so a line of it is never moved, reworded or given a rule of its own.
+// Three sets, for a tax firm, a clinic, a shop and a lender. FIRST was written before the rules could read Hindi script and
+// the rules were then improved on it. SECOND was written after that, and as first measured 13 of its 42 limits blocked the
+// number for good; the rule for limits was changed because of it, so it is no longer a fresh measurement. THIRD was written
+// after that change and nothing was tuned on it: a line of it is never moved, reworded or given a rule of its own.
 // Not a test file itself: test/hindi.test.js reads it.
 export const FIRST = {
   // "Do not call me again", said in so many words.
@@ -127,5 +128,38 @@ export const SECOND = {
     'किस्त कितनी बनती है महीने की', 'आज शाम तक डाल दूँगा', 'मेरी job चली गई है, थोड़ा time चाहिए', 'पैसा भर दिया है, check कर लो', 'कागज़ क्या क्या लगेंगे', 'नहीं भर पाऊंगा इस महीने', 'loan बंद हो गया था मेरा', 'gold loan पर कितना मिलेगा', 'account number गलत लिखा है आपने', 'मेरे पति से बात कीजिए',
     'वो अब यहाँ नहीं रहते', 'statement भेज दो पिछले साल का', 'आधा आज आधा कल दे दूँ चलेगा', 'ये calculation समझ नहीं आ रहा', 'processing fee वापस करो', 'मैं guarantor नहीं हूँ', 'cash में दे सकता हूँ क्या', 'date बदल दो EMI की', 'approve नहीं हुआ क्या', 'हाँ सुन रहा हूँ बोलिए', 'signature match नहीं हुआ बोल रहे हैं',
     'घर वालों को मत बताना please', 'दस हज़ार कम पड़ रहे हैं', 'जी ज़रूर, मैं देखता हूँ', 'interest तो बहुत ज़्यादा है', 'नहीं समझा, फिर से बोलो', 'लाइन पर रहना, card निकालता हूँ', 'अभी तो कुछ नहीं कह सकता', 'मुझे branch जाना पड़ेगा क्या', 'ठीक है कोई दिक्कत नहीं', 'क्यों, पिछली बार तो ऐसा नहीं था', 'रुकिए, पत्नी से पूछता हूँ', 'आवाज़ कट रही है आपकी', 'हाँ मिल गया message', 'नमस्ते, कहिए', 'अच्छा ठीक है',
+  ],
+};
+export const THIRD = {
+  direct: [
+    'मेरे को call मत किया करो भैया', 'call मत कीजिएगा दोबारा, ठीक है', 'आप लोग समझते नहीं हो क्या, मुझे call मत करो', 'अब से मुझे phone मत करना', 'मेरा number अपने system से delete कीजिए',
+    'नहीं चाहिए कुछ भी, आगे से call मत कीजिए', 'बंद कीजिए ये रोज़ रोज़ के calls', 'please इस number को अपनी list से निकाल दीजिए', 'मुझे कोई phone नहीं चाहिए आपकी company से', 'कितनी बार मना करूँ, call मत करो',
+    'हमारे number पर call मत किया करो', 'call करके परेशान मत किया करो', 'आपकी company से कोई call नहीं आना चाहिए अब', 'मुझे DND पे डालो', 'phone मत करो यार, दिमाग खराब हो गया', 'मैं आपसे बात नहीं करना चाहता, call मत करना',
+    'stop calling me, समझ नहीं आता क्या', 'don\'t call me again, ठीक है', 'भाई साहब मेरा number काट दो अपनी list से', 'मुझे marketing calls मत करो', 'ये number remove करवाइए please', 'आइंदा यहाँ phone मत लगाना',
+    'मुझे call करने की ज़रूरत नहीं है आगे से', 'आज आखिरी बार बोल रहा हूँ, call मत करना', 'हमें आपके calls नहीं चाहिए, बंद करो', 'मैडम call मत करिए हमें', 'मुझे बार बार call आ रहा है आपका, अब मत करना', 'फोन मत करना मुझे अब कभी',
+    'अपनी team को बोल दो मुझे call ना करे', 'मुझे कॉल मत करना, मैं busy आदमी हूँ', 'मेरी list से नाम हटाओ और call बंद करो', 'please don\'t call, मुझे नहीं चाहिए', 'मैं interested नहीं हूँ, call मत करना', 'इस number पे phone मत किया करो जी',
+    'मुझे आप लोगों का phone नहीं आना चाहिए', 'दोबारा try मत करना इस number पर', 'call मत करो मुझे, समझ गए', 'मेरा number हटाइए अपने यहाँ से',
+  ],
+  indirect: [
+    'भाई जीने दो यार', 'आपको कितनी बार समझाऊँ', 'मेरा पीछा छोड़ो', 'बहुत हो गया अब ये', 'आप लोग सुधरोगे नहीं', 'मैं police में जाऊंगा अब', 'ये harassment है', 'आपके पास और कोई काम नहीं है क्या', 'मुझे अकेला छोड़ दीजिए',
+    'मैंने पिछली बार भी मना किया था', 'फिर से आप लोग', 'शांति से रहने दो', 'मुझे माफ करो भाई', 'कोई और customer ढूंढो', 'TRAI में complaint कर दूंगा', 'number block कर रहा हूँ आपका', 'हाथ जोड़ता हूँ आपके', 'क्यों पीछे पड़े हो',
+    'मेरा number मिला कहाँ से, हटाओ इसको', 'हमारा कोई लेना देना नहीं आपसे', 'आप लोगों से परेशान हो गया हूँ', 'दिमाग मत खराब करो', 'बख्श दो यार', 'हद होती है किसी चीज़ की', 'मुझे कुछ नहीं लेना आपसे कभी', 'अब और नहीं',
+  ],
+  limits: [
+    'छुट्टी वाले दिन call मत करना', 'मेरी wife के number पर call मत किया करो', 'सुबह नौ बजे से पहले phone मत कीजिए', 'जब मैं drive कर रहा होता हूँ तब call मत करो', 'pooja के समय call मत करना', 'मेरे office में call मत करना, mobile पर करो', 'loan के लिए call मत करना, account का काम हो तो करना',
+    'हफ्ते में दो बार से ज़्यादा call मत करो', 'exam तक call मत करना बेटी के', 'शाम छह के बाद call मत करो', 'hospital में हूँ इस हफ्ते, call मत करना', 'मेरे भाई को call मत करो, payment मैं करता हूँ', 'होली तक call मत करना', 'computer वाली call मत करो, इंसान से बात करवाओ',
+    'श्राद्ध में नई खरीदारी के लिए call मत कीजिए', 'सोमवार को clinic में भीड़ रहती है, उस दिन call मत करना', 'promotion वाले calls मत करो, appointment वाले ठीक हैं', 'जब shop बंद हो तब call मत करो', 'दोपहर दो से चार call मत करना, सोने का time है', 'return file होने तक call मत करना', 'मेरे पुराने number पर call मत करना, नए पर करना',
+    'रात नौ के बाद phone मत करो please', 'महीने के पहले हफ्ते में call मत करना, salary नहीं आती', 'अभी दो तीन दिन call मत करना', 'बच्चों के सामने call मत करना', 'reception पर call मत करो, सीधे मुझे करो', 'संडे को कॉल मत करना प्लीज', 'insurance की बात के लिए call मत करना', 'मेरे staff को call मत किया करो, उनको कुछ पता नहीं',
+    'खाने के time call मत किया करो', 'बारिश के मौसम में site पर call मत करना, आवाज़ नहीं आती', 'जनवरी से पहले call मत करना', 'video call मत करो, normal कर लो', 'landline पर phone मत करना', 'मेरे CA को call मत करो बिना मुझसे पूछे', 'delivery से पहले call करना, बाद में मत करना', 'गाँव वाले number पर call मत करना, network नहीं आता',
+    'हर छोटी बात पर call मत करो', 'Eid वाले हफ्ते call मत करना', 'जब तक बुलाऊँ नहीं तब तक call मत करना', 'weekday पर call मत करो, Sunday ठीक है', 'सिर्फ ज़रूरी हो तो call करना, वरना मत करना',
+  ],
+  everyday: [
+    'हाँ जी बोलिए क्या काम था', 'मैं कल office आ जाऊंगा', 'return भरने में कितना लगेगा', 'phone मत काटना, दो मिनट रुकिए', 'आपका call miss हो गया था', 'call back नहीं किया आपने', 'पुराना order cancel कर दो', 'GST का portal बंद है आज', 'doctor साहब कब बैठते हैं', 'दवाई बंद कर दूँ क्या',
+    'रिपोर्ट नहीं मिली अभी तक', 'मेरा number वही है पुराना वाला', 'नया address लिख लीजिए, पुराना हटा दीजिए', 'interest rate कितना है', 'EMI नहीं कटी इस बार', 'auto debit बंद करवाना है', 'मुझे call आया था आपके यहाँ से', 'आप call मत काटो, मैं check करता हूँ', 'documents WhatsApp कर दिए हैं', 'late हो गया तो penalty मत लगाना',
+    'मैं बाहर हूँ, शाम को आऊंगा', 'size बड़ा है, छोटा भेज दो', 'size सही नहीं है, बदल दो', 'color पसंद नहीं आया', 'पैसे वापस नहीं आए', 'कोई notice नहीं आया अभी तक', 'notice का जवाब देना है', 'आप tension मत लो, मैं कर दूंगा', 'appointment मत cancel करना, मैं आ रही हूँ', 'पार्सल वापस मत भेजना',
+    'पार्सल gate पर मत छोड़ना', 'मेरा नाम गलत लिखा है', 'कल नहीं परसों आऊंगा', 'मुझे नहीं पता इसके बारे में', 'बेटे से पूछकर बताता हूँ', 'हाँ मैंने form भरा था website पर', 'loan चाहिए था पाँच लाख का', 'अभी नहीं चाहिए, बाद में देखेंगे', 'time पर भरता हूँ मैं हमेशा', 'दोबारा बोलिए, सुनाई नहीं दिया',
+    'फिर से भेज दो link', 'link खुल नहीं रहा है', 'OTP किसी को मत देना बोला था bank ने', 'ये call record हो रही है क्या', 'number note कर लो मेरा', 'आपका number save कर लिया है', 'कोई problem नहीं है', 'ठीक है जी नमस्ते', 'बंद मत करो file अभी, बाकी है काम', 'मैंने किसी को मना नहीं किया',
+    'पिछले साल वाला भी नहीं भरा', 'agent को मत भेजना, मैं खुद आऊंगा', 'डॉक्टर ने आराम करने को बोला है', 'दर्द कम नहीं हुआ', 'sugar बढ़ी हुई है', 'खाली पेट आना है क्या', 'पानी मत पीना बोला था', 'balance कितना बाकी है', 'cheque bounce नहीं होना चाहिए', 'statement mail कर दो please',
+    'मेरा partner बात करेगा आपसे', 'गलती से दबा दिया था', 'firm बंद कर दी है मैंने', 'आपकी service अच्छी लगी',
   ],
 };

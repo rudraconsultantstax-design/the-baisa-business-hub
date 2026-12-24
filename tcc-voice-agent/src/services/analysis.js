@@ -9,7 +9,7 @@ export { flattenExtracted };
 const truthy = (v) => v === true || /^(true|yes|haan|1)$/i.test(romanise(v).trim());
 // A date or time field counts only when it holds one: "no" and "false" are not a promised date, and "No change",
 // "same time" or "Not requested" in the new-time field mean the booking stands — nobody has to move anything.
-const NOT_A_TIME = /^(no|false|nahi|0|no change|unchanged|same(?: time| slot| as before)?|as (?:scheduled|planned|booked)|not (?:requested|required|needed|asked|discussed|changed)|no (?:request|preference|new time|reschedul\w*|change requested))\.?$/i;
+const NOT_A_TIME = /^(no|false|(?:koi |kuchh? )?nahin?(?: (?:bataya|diya|kaha|maanga|manga|hai|tha|chahiye|pata)(?: .{0,20})?)?|0|no change|unchanged|same(?: time| slot| as before)?|as (?:scheduled|planned|booked)|not (?:requested|required|needed|asked|discussed|changed)|no (?:request|preference|new time|reschedul\w*|change requested))\.?$/i;
 const given = (v) => { const t = String(v ?? '').trim(); return t !== '' && !NOT_A_TIME.test(romanise(t)) ? t : null; };
 
 // What the person said, in lower case. The speakers are told apart the way the opt-out rules do it, so a transcript
@@ -24,7 +24,7 @@ export function userText(transcript) {
 // me" itself is left out: "abhi call mat karo, shaam ko karna" still asks for a call in the evening.
 const REFUSED_CALL = /\b(?:not to|to not|never to|don'?t|dont|do not|never|mat)\s+(?:(?:ever|even|you|please)\s+)?(?:call|ring|phone|contact)\s+(?:me|us)\b(?:\s+(?:back|again|later|tomorrow|tonight|today|right now|now))?/g;
 
-const LATER = '(?:later|baad|kal|parso|shaam|sham|subah|dopahar|raat|tomorrow|evening|morning|afternoon|tonight|next (?:week|month)|\\d{1,2}(?::\\d{2})?\\s*(?:baje|bajey|pm|am)|\\d+ (?:minute|min|ghante|ghanta|hour)s?|thodi der|(?:mon|tues|wednes|thurs|fri|satur|sun)day|somvar|mangalvar|budhvar|guruvar|shukravar|shanivar|ravivar)';
+const LATER = '(?:later|baad|kal|parso|shaam|sham|subah|dopahar|raat|tomorrow|evening|morning|afternoon|tonight|next (?:week|month)|agle (?:hafte|mahine|week|month)|\\d{1,2}(?::\\d{2})?\\s*(?:baje|bajey|pm|am)|\\d+ (?:minute|min|ghante|ghanta|hour)s?|thodi der|(?:mon|tues|wednes|thurs|fri|satur|sun)day|somvar|mangalvar|budhvar|guruvar|shukravar|shanivar|ravivar)';
 const ASK = '(?:kar(?:na|o|iye|iyega|ein|en|ta|te|ti| lena| lijiye| dena| dijiye| lo| do| lunga| lungi| dunga| dungi)|kijiye|kijiyega)\\b';
 const RE = {
   // Urgency needs an explicit signal. Bare "abhi" / "today" are not enough ("abhi busy hoon" is the opposite of urgent),
@@ -42,7 +42,7 @@ const RE = {
   // Said to have paid, not that they will ("payment kar dunga"), not that it failed, came back or is in question.
   paid: new RegExp('\\balready paid\\b|\\b(?:i|we)(?: have|\'ve)? (?:already )?paid\\b'
     + '|(?<!\\b(?:agar|jab|yadi|refund|refund ka|refund ki) )\\b(?:payment|paise|paisa|fees?|emi|kist|bill|amount|kiraya|premium|bhugtan|dues?)\\b(?:(?!\\b(?:nahin?|na|fail(?:ed)?|refund|wapas|bounce|galat|double|kab|kya|kyun)\\b)[^.?!|]){0,24}?'
-    + '\\b(?:ho (?:gaya|gayi|chuka|chuki)|kar (?:diya|di|chuk[aie])|de (?:diy[ae]|di|chuk[aie])|bhej (?:diy[ae]|di)|bhar (?:diya|di|chuk[aie])|daal (?:diy[ae]|di)|jama (?:kar (?:diy[ae]|di)|karwa (?:diy[ae]|di)|ho gay[ai]))\\b(?!\\s*(?:\\?|kya\\b|to\\b|jaa?yeg))'),
+    + '\\b(?:ho (?:gaya|gayi|chuka|chuki)|kar (?:diya|di|chuk[aie])|de (?:diy[ae]|di|chuk[aie])|bhej (?:diy[ae]|di)|bhar (?:diya|di|chuk[aie])|daal (?:diy[ae]|di)|jama (?:kar (?:diy[ae]|di)|karwa (?:diy[ae]|di)|ho gay[ai])|done(?! hai kya)(?= (?:hai|sir|ji|bhai)\\b|\\s*(?:$|[.,!|])))\\b(?!\\s*(?:\\?|kya\\b|to\\b|jaa?yeg))'),
   // A refund is a matter for a person only when the customer is asking for one, not when they mention one they got.
   refund: /(refund|paise wapas|paisa wapas|money back)/,
   refundAsk: /(chahiye|nahi (mila|aaya|hua|diya)|nahin (mila|aaya|hua|diya)|not (received|got|yet|come)|abhi tak|kab (milega|aayega|doge|denge)|pending|wapas (do|karo|kijiye|chahiye|kar)|de ?do|dijiye|kar ?do|karwa|want|need|give|where is|haven'?t|didn'?t|still)/,
