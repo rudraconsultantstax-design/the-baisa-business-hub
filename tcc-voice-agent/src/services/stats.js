@@ -7,12 +7,12 @@ import { db } from '../db/index.js';
 import { ist } from './compliance.js';
 import * as billing from './billing.js';
 import { listClients, savedGstinProblem } from './clients.js';
+import { OUTCOMES } from './outcomes.js';
 import { engineStatus } from '../engines/index.js';
 import { sent as alerts } from '../integrations/notify.js';
 import { suppressionWarning } from '../config/env.js';
 
-const OUTCOMES = ['confirmed', 'callback', 'hot_lead', 'needs_human', 'not_interested', 'already_paid', 'wrong_number', 'opt_out', 'no_response']; // "completed" is whatever is left
-const HOT_SCORES = [80, 85]; // the two scores of 70 or more that call analysis gives (services/analysis.js)
+export const HOT_SCORES = [80, 85]; // the two scores of 70 or more that call analysis gives (services/analysis.js)
 const minutesOf = (rows) => +(rows.reduce((s, r) => s + (r.seconds || 0), 0) / 60).toFixed(2);
 const pad = (n) => String(n).padStart(2, '0');
 

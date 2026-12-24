@@ -494,7 +494,7 @@ test('export and erase reach every place a number is kept; the do-not-call entri
   assert.deepEqual([other.calls.length, other.siteLeads.length, other.campaignContacts.length], [0, 0, 0], 'another client sees none of it');
 
   const gone = (await env.post('/api/v1/privacy/erase', { number: n }, asTcc)).json;
-  assert.deepEqual(gone.erased, { calls: 3, leads: 1, consent: 1, campaignContacts: 1, dialSlots: 0, siteLeads: 1, alerts: 1 }); assert.ok(gone.suppressionKept); assert.ok(gone.withdrawalKept);
+  assert.deepEqual(gone.erased, { calls: 3, leads: 1, consent: 1, campaignContacts: 1, dialSlots: 0, undeliveredEvents: 0, siteLeads: 1, alerts: 1 }); assert.ok(gone.suppressionKept); assert.ok(gone.withdrawalKept);
   assert.equal(alerts.some((x) => x.message.includes(n)), false, 'the alert that named the number is gone from the console');
   const after = await exportSubject('tcc', n);
   assert.deepEqual([after.calls.length, after.leads.length, after.consent.length, after.campaignContacts.length, after.siteLeads.length], [0, 0, 0, 0, 0]);
@@ -526,26 +526,30 @@ test('client events do not hold up the answer to the engine; call.completed is s
     const inbound = (callId, transcript) => event(id, 'receptionist', bolnaEvent({ id: callId, conversation_duration: 48, telephony_data: { call_type: 'inbound', from_number: n, to_number: '+911400000009' }, transcript, extracted_data: { name: 'Meena' } }));
     const r = await within(processCallEvent(inbound('hook-call-1', 'user: appointment chahiye kal ke liye')), 1500, 'answering the engine');
     assert.ok(r.ok && r.billed, 'the call is stored and answered while the client endpoint has not replied');
-    await until(() => got.length === 1);
+    // A receptionist's call also writes a lead, and the ledger entry is an event of its own (lead.updated, test/delivery.test.js).
+    await until(() => got.length === 2);
     release();
     assert.deepEqual(await flushClientEvents(), { waiting: 0 });
-    const sentEvent = JSON.parse(got[0].body);
-    assert.equal(got[0].signature, 'sha256=' + hmac(secret, got[0].body));
+    for (const g of got) assert.equal(g.signature, 'sha256=' + hmac(secret, g.body));
+    assert.deepEqual(got.map((g) => JSON.parse(g.body).type).sort(), ['call.completed', 'lead.updated']);
+    const sentEvent = got.map((g) => JSON.parse(g.body)).find((e) => e.type === 'call.completed');
     assert.equal(sentEvent.type, 'call.completed'); assert.match(sentEvent.id, /^evt_[0-9a-f]{16}$/); assert.equal(sentEvent.clientId, id);
-    assert.deepEqual(Object.keys(sentEvent.data).sort(), ['agent', 'callId', 'direction', 'extracted', 'needsHuman', 'number', 'optOut', 'outcome', 'rating', 'recordingUrl', 'score', 'seconds', 'sentiment', 'summary']);
+    // The first fourteen are what receivers have been built on: none of them may go. The others were added later.
+    const first = ['agent', 'callId', 'direction', 'extracted', 'needsHuman', 'number', 'optOut', 'outcome', 'rating', 'recordingUrl', 'score', 'seconds', 'sentiment', 'summary'];
+    assert.deepEqual(Object.keys(sentEvent.data).sort(), [...first, 'agentLabel', 'attempt', 'campaignId', 'consoleUrl', 'followUp', 'isLead', 'name', 'temperature'].sort());
     assert.deepEqual([sentEvent.data.callId, sentEvent.data.number, sentEvent.data.seconds, sentEvent.data.optOut], ['hook-call-1', n, 48, false]);
 
     // An opt-out is a finished call too: both events go out.
     await processCallEvent(inbound('hook-call-2', 'user: mujhe dobara call mat karna'));
     await flushClientEvents();
-    const two = got.slice(1).map((g) => JSON.parse(g.body));
+    const two = got.slice(2).map((g) => JSON.parse(g.body));
     assert.deepEqual(two.map((e) => e.type).sort(), ['call.completed', 'call.opt_out']);
     assert.equal(two.find((e) => e.type === 'call.completed').data.optOut, true);
     assert.deepEqual(two.find((e) => e.type === 'call.opt_out').data, { callId: 'hook-call-2', number: n });
 
     assert.ok((await processCallEvent(inbound('hook-call-2', 'user: mujhe dobara call mat karna'))).duplicate);
     await flushClientEvents();
-    assert.equal(got.length, 3, 'a repeated webhook sends nothing again');
+    assert.equal(got.length, 4, 'a repeated webhook sends nothing again');
   } finally { globalThis.fetch = realFetch; release(); }
 });
 

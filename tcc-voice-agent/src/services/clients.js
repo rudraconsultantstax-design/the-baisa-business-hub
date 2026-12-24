@@ -88,12 +88,15 @@ function validate(c, fresh = null) {
     }
   }
   for (const k of NUMERIC) if (c[k] != null && !(typeof c[k] === 'number' && Number.isFinite(c[k]) && c[k] >= 0)) bad(`${k} must be a number, 0 or more (or null to remove it).`);
+  if (c.alertOn != null && !ALERT_ON.includes(c.alertOn)) bad('alertOn must be "urgent" (only calls that need somebody) or "every_message" (every message taken on an incoming call).');
+  for (const k of ['webhookTranscript', 'dailySummary']) if (c[k] != null && typeof c[k] !== 'boolean') bad(`${k} must be true or false.`);
   if (c.setupBilledMonth != null && !(typeof c.setupBilledMonth === 'string' && MONTH_RE.test(c.setupBilledMonth))) bad('setupBilledMonth must be a month written as YYYY-MM, for example 2026-07 (or null for none).');
 }
 
+export const ALERT_ON = ['urgent', 'every_message'];
 const EDITABLE = ['name', 'contact', 'phone', 'email', 'gstin', 'stateCode', 'address', 'tier', 'vertical', 'engine', 'status',
   'profile', 'agentKeys', 'dlt', 'callWindow', 'webhookUrl', 'whatsapp', 'crm', 'monthlyOverride', 'overageOverride',
-  'setupBilledMonth', 'minuteCap', 'fromNumber', 'enginePhoneNumberId', 'internal', 'notes'];
+  'setupBilledMonth', 'minuteCap', 'fromNumber', 'enginePhoneNumberId', 'internal', 'notes', 'webhookTranscript', 'alertOn', 'dailySummary'];
 // Set by the service as the record changes; never taken from a request. Billing reads all of them:
 //   activatedAt     the first time the client became a paying one (null = it never has)
 //   churnedAt       when it left (cleared when it comes back)

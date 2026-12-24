@@ -6,6 +6,7 @@ import * as clients from '../services/clients.js';
 import * as billing from '../services/billing.js';
 import * as campaigns from '../services/campaigns.js';
 import { overview } from '../services/stats.js';
+import { listDeliveries, resendEvent, sendTestEvent, rotateEventSecret } from '../services/outbox.js';
 import { runOnce } from '../services/scheduler.js';
 import { TIERS, MIN_TERM_MONTHS, TRIAL_MINUTES } from '../config/tiers.js';
 import { VERTICALS, ARCHETYPES, TIER_AGENT_LIMIT, LANGUAGES, sampleLine, agentKeysFor } from '../verticals/index.js';
@@ -87,6 +88,27 @@ adminApi.post('/clients/:id/rotate-key', wrap(async (req, res) => {
   const apiKey = await clients.rotateKey(req.params.id, req.actor);
   if (!apiKey) return res.status(404).json({ ok: false, error: 'client not found' });
   res.json({ ok: true, apiKey, note: 'The previous key stopped working immediately.' });
+}));
+// ---- events sent to the client's own system (services/outbox.js) ----
+const noClient = (res) => res.status(404).json({ ok: false, error: 'client not found' });
+adminApi.post('/clients/:id/rotate-event-secret', wrap(async (req, res) => {
+  const eventSecret = await rotateEventSecret(req.params.id, req.actor);
+  if (!eventSecret) return noClient(res);
+  res.json({ ok: true, eventSecret, note: 'Store it now: it is shown only once. Every event from now on is signed with it. A receiver that still has the old one refuses the events until it is given this one.' });
+}));
+adminApi.get('/clients/:id/deliveries', wrap(async (req, res) => {
+  if (!(await clients.getClient(req.params.id))) return noClient(res);
+  res.json({ ok: true, deliveries: await listDeliveries(req.params.id) });
+}));
+adminApi.post('/clients/:id/deliveries/:eventId/resend', wrap(async (req, res) => {
+  const r = await resendEvent(req.params.id, req.params.eventId, req.actor);
+  if (!r) return res.status(404).json({ ok: false, error: 'No such event for this client. It may have been removed after the retention period or by an erase request.' });
+  res.json({ ok: true, ...r });
+}));
+adminApi.post('/clients/:id/events/test', wrap(async (req, res) => {
+  const c = await clients.getClient(req.params.id);
+  if (!c) return noClient(res);
+  res.json({ ok: true, ...(await sendTestEvent(c)) });
 }));
 // Write-only secrets (e.g. the client's own Interakt key). Never returned by any endpoint.
 adminApi.put('/clients/:id/secrets', wrap(async (req, res) => {

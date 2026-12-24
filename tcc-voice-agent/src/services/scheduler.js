@@ -8,6 +8,8 @@ import * as campaigns from './campaigns.js';
 import { placeCall } from './calls.js';
 import { purgeExpired } from './privacy.js';
 import * as billing from './billing.js';
+import { sendDueEvents } from './outbox.js';
+import { dailySummaries } from './digest.js';
 import { prevMonth, inr } from '../util/money.js';
 import { notifyTeam } from '../integrations/notify.js';
 import { log } from '../util/log.js';
@@ -65,6 +67,8 @@ async function monthEnd(now, out) {
 }
 
 async function pass(now, dial) {
+  // Events that did not arrive are tried again, and the evening summary goes out. Neither can stop the dialer.
+  for (const fn of [sendDueEvents, dailySummaries]) await fn(now).catch((e) => log.error('scheduler', `${fn.name} failed`, { error: e.message }));
   const out = { campaigns: await campaigns.tick({ placeCall: dial, now, tickSeconds: TICK_SECONDS, shouldStop: () => stopping }) };
   if (!stopping && now.getTime() - lastHourly > 3600000) {
     lastHourly = now.getTime();

@@ -18,52 +18,17 @@ import { audit } from './audit.js';
 import * as zoho from '../integrations/zoho.js';
 import { sendTemplate } from '../integrations/interakt.js';
 import { notifyTeam } from '../integrations/notify.js';
-import { dataRequestAlert, optOutAlert, callbackAlert, checkAlert } from './alerts.js';
-import { httpJson } from '../util/http.js';
-import { resolvesPublic } from '../util/net.js';
+import { dataRequestAlert, optOutAlert, checkAlert, followUpAlert, isMessage } from './alerts.js';
+import { keepClientEvents, eventIdOf } from './outbox.js';
 import { inc } from '../util/metrics.js';
-import { hmac, sha256, normalizePhone, newId } from '../util/ids.js';
+import { normalizePhone } from '../util/ids.js';
 import { log } from '../util/log.js';
-import { envStr } from '../config/env.js';
+import { cfg, envStr } from '../config/env.js';
 
-const isMessage = (direction, outcome) => direction === 'inbound' && !['no_response', 'wrong_number', 'not_interested', 'opt_out'].includes(outcome);
-
-// Signed push to the client's own endpoint:  X-TCC-Signature: sha256=<hmac(eventSecret, body)>
-// `id` is the same every time the same event is sent again, so the receiver can drop a repeat.
-const EVENT_TIMEOUT_MS = 5000;
-export async function emitClientEvent(client, type, data, { id = newId('evt') } = {}) {
-  if (!client?.webhookUrl) return { skipped: true };
-  const body = JSON.stringify({ id, type, clientId: client.id, at: new Date().toISOString(), data });
-  try {
-    // The address was checked when it was saved; DNS can change, so it is checked again at the moment of sending.
-    if (!(await resolvesPublic(client.webhookUrl))) { log.warn('events', 'client webhook skipped: not a public address', { clientId: client.id }); return { delivered: false, error: 'not a public address' }; }
-    await httpJson(client.webhookUrl, { method: 'POST', idempotent: true, label: 'client-webhook', body, retries: 2, timeoutMs: EVENT_TIMEOUT_MS, redirect: 'manual', headers: { 'Content-Type': 'application/json', 'X-TCC-Signature': 'sha256=' + hmac(client.eventSecret || '', body) } });
-    return { delivered: true };
-  } catch (e) { log.warn('events', 'client webhook failed', { clientId: client.id, error: e.message }); return { delivered: false, error: e.message }; }
-}
-
-// A client's endpoint can be slow or down. That must never hold up our answer to the voice engine, which would
-// then repeat its webhook: events are sent in the background, each with its own time limit.
-const inFlight = new Set();
-const MAX_IN_FLIGHT = 500;
-export function queueClientEvent(client, type, data, opts) {
-  if (!client?.webhookUrl) return null;
-  if (inFlight.size >= MAX_IN_FLIGHT) { log.warn('events', 'client webhook dropped: too many still waiting to be delivered', { clientId: client.id, type }); return null; }
-  const p = emitClientEvent(client, type, data, opts).finally(() => inFlight.delete(p));
-  inFlight.add(p);
-  return p;
-}
-// For shutdown and tests: wait until the events queued so far have been delivered or given up on.
-export async function flushClientEvents(timeoutMs = 20000) {
-  const until = Date.now() + timeoutMs;
-  while (inFlight.size && Date.now() < until) {
-    let t;
-    await Promise.race([Promise.allSettled([...inFlight]), new Promise((r) => { t = setTimeout(r, Math.max(1, until - Date.now())); })]);
-    clearTimeout(t);
-  }
-  return { waiting: inFlight.size };
-}
-const eventId = (engine, callId, type) => 'evt_' + sha256(`${engine}:${callId}:${type}`).slice(0, 16);
+// What the client's own systems are told goes through the outbox (services/outbox.js): written down first, sent in the
+// background, tried again until it arrives. These three are used from here by the rest of the service.
+export { emitClientEvent, queueClientEvent, flushClientEvents } from './outbox.js';
+const consoleUrl = () => `${cfg.publicBaseUrl}/admin`;
 
 const ENV_TEMPLATES = { welcome: 'INTERAKT_TPL_WELCOME', payment: 'INTERAKT_TPL_PAYMENT', gst: 'INTERAKT_TPL_GST' };
 async function whatsappFor(client, templateKey) {
@@ -155,6 +120,8 @@ async function processOne(evt, id, now) {
     await db.put('calls', id, doc);
     if (placed?.hold) await compliance.releaseMinutes({ id: placed.hold }); // the call is over and used no minutes: the ones held for it are free
     if (doc.contactId) await onCallResult({ contactId: doc.contactId, callId: evt.callId, attempt: doc.attempt, kind: 'failed', reason: doc.failureReason, now });
+    // The same call can still turn out to have connected (see above): then call.completed follows, and that one counts.
+    (await keepClientEvents(client, [['call.failed', { callId: evt.callId, agent: agentKey, agentLabel: spec.label, direction, number: doc.customer || null, reason: doc.failureReason, attempt: doc.attempt ?? 1, campaignId: doc.campaignId || null, consoleUrl: consoleUrl() }, eventIdOf(evt.engine, evt.callId, 'call.failed')]]))();
     return { ok: true, failed: true, reason: doc.failureReason };
   }
 
@@ -221,6 +188,7 @@ async function processOne(evt, id, now) {
   // An account that should not be taking calls any more is still answered while its number points at the assistant.
   if (direction === 'inbound') await inactiveInboundAlert(client, now);
 
+  let lead = null; // as it stands in the ledger after this call
   if (a.optOut) {
     // No lead, no WhatsApp, no further attempts.
     if (!steps.alert) { await notifyTeam(optOutAlert({ client, customer }), { clientId, callId: evt.callId, name }); await mark('alert'); }
@@ -230,7 +198,8 @@ async function processOne(evt, id, now) {
     if (spec.createsLead && customer) {
       const leadId = `${clientId}:${customer}`;
       const prev = await db.get('leads', leadId);
-      await db.put('leads', leadId, { clientId, number: customer, name: name || prev?.name || '', source: `voice:${agentKey}`, score: a.score, temperature: a.temperature, outcome: a.outcome, summary: a.summary, lastCallId: evt.callId, calls: (prev?.calls || 0) + (prev?.lastCallId === evt.callId ? 0 : 1), purged: false, createdAt: prev?.createdAt || now.toISOString(), at: now.toISOString() });
+      lead = { clientId, number: customer, name: name || prev?.name || '', source: `voice:${agentKey}`, score: a.score, temperature: a.temperature, outcome: a.outcome, summary: a.summary, lastCallId: evt.callId, calls: (prev?.calls || 0) + (prev?.lastCallId === evt.callId ? 0 : 1), purged: false, createdAt: prev?.createdAt || now.toISOString(), at: now.toISOString() };
+      await db.put('leads', leadId, lead);
       result.lead = leadId;
       if (client.crm?.type === 'zoho' && !steps.crm) {
         try { const z = await zoho.upsertLead({ name: name || customer, phone: customer, intent: agentKey, source: `AI Voice (${agentKey})`, score: a.score, summary: a.summary, transcript: evt.transcript, recordingUrl: evt.recordingUrl }); result.crmLead = z.id; await mark('crm'); }
@@ -247,10 +216,9 @@ async function processOne(evt, id, now) {
       } catch (e) { log.error('events', 'whatsapp failed', { error: e.message }); result.whatsappError = e.message; }
     }
 
-    // 7) Escalate hot leads / unhappy customers / requests for a human.
-    if (a.callbackReason) {
-      if (!steps.alert) { await notifyTeam(callbackAlert({ client, customer, agentKey, reason: a.callbackReason }), { clientId, callId: evt.callId, name, summary: a.summary }); await mark('alert'); }
-    }
+    // 7) Escalate hot leads / unhappy customers / requests for a human, and every message if the client wants that.
+    const ring = followUpAlert({ client, customer, agentKey, a, name, message });
+    if (ring && !steps.alert) { await notifyTeam(ring, { clientId, callId: evt.callId, name, summary: a.summary }); await mark('alert'); }
     // Not a clear "stop": the number is NOT blocked, and nobody is asked to ring back. Someone listens and decides.
     if (a.optOutUnsure) {
       if (!steps.checkAlert) {
@@ -262,12 +230,24 @@ async function processOne(evt, id, now) {
     if (a.escalate) result.escalated = true;
   }
 
-  // 8) Done. From here a repeat of this webhook is a duplicate.
+  // 8) What the client's own systems are told is written down before the call counts as dealt with: a server that stops
+  //    in between finds it again, and the repeat of this webhook writes nothing twice (each event has a fixed id).
+  const idFor = (type) => eventIdOf(evt.engine, evt.callId, type);
+  const events = [['call.completed', {
+    callId: evt.callId, agent: agentKey, agentLabel: spec.label, direction, number: customer, name: name || null, seconds: call.seconds, outcome: a.outcome, score: a.score, temperature: a.temperature, sentiment: a.sentiment,
+    needsHuman: a.needsHuman, followUp: call.followUp === 'open' ? { kind: call.followUpKind, reason: call.followUpReason } : null, isLead: !!lead, rating: a.rating, summary: a.summary, extracted: a.fields, recordingUrl: call.recordingUrl, optOut: !!a.optOut,
+    attempt: call.attempt ?? 1, campaignId: call.campaignId || null, consoleUrl: consoleUrl(),
+    ...(client.webhookTranscript === true ? { transcript: call.transcript } : {}), // what was said leaves the service only where that was switched on
+  }, idFor('call.completed')]];
+  if (lead) { const { clientId: _, purged, ...rest } = lead; events.push(['lead.updated', { ...rest, consoleUrl: consoleUrl() }, idFor('lead.updated')]); }
+  if (a.optOut) events.push(['call.opt_out', { callId: evt.callId, number: customer }, idFor('call.opt_out')]);
+  const send = await keepClientEvents(client, events);
+
+  // 9) Done. From here a repeat of this webhook is a duplicate.
   await db.patch('calls', id, { processedAt: now.toISOString(), steps });
 
-  // 9) Tell the client's own systems, in the background, and check the plan. Neither can undo a finished call.
-  queueClientEvent(client, 'call.completed', { callId: evt.callId, agent: agentKey, direction, number: customer, seconds: call.seconds, outcome: a.outcome, score: a.score, sentiment: a.sentiment, needsHuman: a.needsHuman, rating: a.rating, summary: a.summary, extracted: a.fields, recordingUrl: call.recordingUrl, optOut: !!a.optOut }, { id: eventId(evt.engine, evt.callId, 'call.completed') });
-  if (a.optOut) queueClientEvent(client, 'call.opt_out', { callId: evt.callId, number: customer }, { id: eventId(evt.engine, evt.callId, 'call.opt_out') });
+  // 10) Send the events, in the background, and check the plan. Neither can undo a finished call.
+  send();
   try { await billing.checkUsageAlerts(client, call.month); } catch (e) { log.error('events', 'usage alert failed', { clientId, error: e.message }); }
   return result;
 }
