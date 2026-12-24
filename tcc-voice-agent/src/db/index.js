@@ -52,6 +52,9 @@ export const db = {
   count: (...a) => cur().count(...a),
   delWhere: (...a) => cur().delWhere(...a),
   counter: (...a) => cur().counter(...a),
+  tally: () => cur().tally(),             // how much is in storage, by collection
+  dump: () => cur().dump(),               // everything, one record at a time (services/backup.js)
+  restore: (...a) => cur().restore(...a), // and back again: all of it or nothing
   ping: () => cur().ping(),
   problems: () => cur().problems(), // plain sentences about what a person has to put right in storage; [] when all is well
   close: async () => { if (current) { await current.close(); current = null; } },

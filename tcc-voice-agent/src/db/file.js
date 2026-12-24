@@ -68,6 +68,11 @@ function contains(a, b) {
 }
 const matches = (doc, f) => !f || (contains(doc, f.has) && f.lacks.every((k) => !doc || typeof doc !== 'object' || !Object.hasOwn(doc, k)));
 
+// What a store holds, counted: { docs: { collection: how many }, counters: how many }. A restore goes into an empty
+// store only, unless it is told to replace what is there.
+export const isEmpty = (t) => !t.counters && !Object.keys(t.docs).length;
+export const notEmpty = (tally) => Object.assign(new Error('storage is not empty'), { code: 'STORE_NOT_EMPTY', tally });
+
 // limit and offset often come straight from a query string. Both stores read them the same way: whole, never
 // negative, and anything that is not a number counts as "not given" (limit 0 = no limit).
 export const pageNum = (x) => { const n = Math.trunc(Number(x)); return Number.isFinite(n) && n > 0 ? Math.min(n, Number.MAX_SAFE_INTEGER) : 0; };
@@ -218,7 +223,7 @@ function readCounters(file) { // null when there is no such file
 const AT_ONCE = new Set(['suppression', 'consent', 'invoices', 'invoice_claims']);
 // The one thing counted so far: invoices. services/billing.js numbers them PREFIX/26-27/0042 from the counter
 // "invoice:26-27" and keeps the number on the invoice record, so the records show which numbers were really used.
-const NUMBERED = {
+export const NUMBERED = {
   coll: 'invoices', field: 'number',
   series(number) { const m = /\/(\d\d-\d\d)\/0*(\d{1,15})$/.exec(number); return m ? [`invoice:${m[1]}`, Number(m[2])] : null; },
 };
@@ -426,21 +431,38 @@ export function createFileDb({ dir, log = appLog, beatMs = 1000, compactMin = 10
     if (now) { watch.lost = false; for (const [k, n] of Object.entries(now)) if (n > (counters[k] || 0)) counters[k] = n; }
     if (!watch.lost && !short().length) { watch = null; log.info('store', 'The file that holds the last invoice numbers is in order again. Invoice numbers are given out as usual.', { file: countersFile }); }
   }
-  try {
-    if (fs.existsSync(path.join(dir, `${NUMBERED.coll}.jsonl`))) {
-      const top = new Map(); let seen = 0;
-      for (const d of load(NUMBERED.coll).map.values()) {
-        const number = typeof d?.[NUMBERED.field] === 'string' ? d[NUMBERED.field].trim() : '';
-        if (!number) continue; // a draft, or a month that is claimed but not numbered yet
-        seen++;
-        const s = NUMBERED.series(number);
-        if (s && s[1] > (top.get(s[0])?.n ?? 0)) top.set(s[0], { n: s[1], number });
+  function compareNumbers() {
+    watch = null;
+    try {
+      if (fs.existsSync(path.join(dir, `${NUMBERED.coll}.jsonl`))) {
+        const top = new Map(); let seen = 0;
+        for (const d of load(NUMBERED.coll).map.values()) {
+          const number = typeof d?.[NUMBERED.field] === 'string' ? d[NUMBERED.field].trim() : '';
+          if (!number) continue; // a draft, or a month that is claimed but not numbered yet
+          seen++;
+          const s = NUMBERED.series(number);
+          if (s && s[1] > (top.get(s[0])?.n ?? 0)) top.set(s[0], { n: s[1], number });
+        }
+        if (seen) watch = { seen, top, lost: noCounters };
       }
-      if (seen) watch = { seen, top, lost: noCounters };
-    }
-  } catch (e) { log.warn('store', 'The invoices in the data folder could not be read to check the invoice counters against them.', { error: e.message }); }
-  if (watch?.lost) log.error('store', missing(watch), { file: countersFile });
-  else if (watch) { const s = short(); if (!s.length) watch = null; else for (const [name, t] of s) log.error('store', behind(name, t), { file: countersFile, counter: name }); }
+    } catch (e) { log.warn('store', 'The invoices in the data folder could not be read to check the invoice counters against them.', { error: e.message }); }
+    if (watch?.lost) log.error('store', missing(watch), { file: countersFile });
+    else if (watch) { const s = short(); if (!s.length) watch = null; else for (const [name, t] of s) log.error('store', behind(name, t), { file: countersFile, counter: name }); }
+  }
+  compareNumbers();
+
+  // ---- Everything at once, for a backup and for putting one back (services/backup.js) ----
+  // Every collection this folder has: those already in use and those whose file has not been opened yet.
+  function everyColl() {
+    const names = new Set(colls.keys());
+    for (const f of fs.readdirSync(dir)) { const m = /^([a-z][a-z0-9_]*)\.jsonl$/.exec(f); if (m) names.add(m[1]); }
+    return [...names].sort();
+  }
+  function tally() {
+    const docs = {};
+    for (const name of everyColl()) { const n = load(name).map.size; touch(lk); if (n) docs[name] = n; }
+    return { docs, counters: Object.keys(counters).length };
+  }
 
   return {
     kind: 'file',
@@ -497,6 +519,57 @@ export function createFileDb({ dir, log = appLog, beatMs = 1000, compactMin = 10
       try { writeAtomic(countersFile, JSON.stringify({ ...counters, [name]: next })); } catch (e) { refused(e); throw e; } // on disk first: a number handed out must never come back
       counters[name] = next;
       return next;
+    },
+    async tally() { use(); return tally(); },
+    // Everything as it is at this moment: { coll, id, doc } for every record, then { counter, value } for every counter.
+    // Only references are copied, so it costs next to no memory, and a record is replaced when it changes, never
+    // changed in place: what is written while a slow reader is still taking the entries does not reach them.
+    async *dump() {
+      use();
+      const all = [], nums = Object.entries(counters);
+      for (const coll of everyColl()) { for (const [id, doc] of load(coll).map) all.push([coll, id, doc]); touch(lk); }
+      for (const [coll, id, doc] of all) yield { coll, id, doc };
+      for (const [counter, value] of nums) yield { counter, value };
+    },
+    // Puts `records` (as dump() gives them) in place of what is here. Everything is written beside the data files
+    // first and takes their place only when the last record has arrived, so a source that fails half-way (a damaged
+    // backup) or a full disk leaves this folder as it was. Only for the command line: nothing else may be writing.
+    //   force  replace what is here; without it anything found here is a reason to refuse
+    //   keep   collections whose present records stay, and win over the same record in `records`
+    // A counter never goes back: a number that was printed on an invoice must not be given out twice.
+    async restore(records, { force = false, keep = [] } = {}) {
+      use();
+      const had = tally();
+      if (!force && !isEmpty(had)) throw notEmpty(had);
+      const parts = new Map(), nums = { ...counters }, out = { docs: {}, counters: 0, kept: {}, replaced: had };
+      const file = (name) => path.join(dir, `${name}.jsonl`), flush = (p) => { fs.writeFileSync(p.fd, p.chunk.join('')); p.chunk = []; p.size = 0; touch(lk); };
+      const add = (name, id, doc) => {
+        let p = parts.get(name);
+        if (!p) { const tmp = `${file(collName(name))}.restore`; parts.set(name, p = { tmp, fd: fs.openSync(tmp, 'w'), chunk: [], size: 0 }); }
+        const line = JSON.stringify({ id, doc }) + '\n';
+        p.chunk.push(line);
+        if ((p.size += line.length) > 1 << 20) flush(p);
+      };
+      try {
+        for await (const r of records) {
+          if (r.counter !== undefined) { nums[r.counter] = Math.max(nums[r.counter] || 0, r.value); out.counters++; continue; }
+          if (keep.includes(r.coll) && load(r.coll).map.has(r.id)) continue;
+          add(r.coll, r.id, r.doc); out.docs[r.coll] = (out.docs[r.coll] || 0) + 1;
+        }
+        for (const name of keep) for (const [id, doc] of load(name).map) { add(name, id, doc); out.kept[name] = (out.kept[name] || 0) + 1; }
+        for (const p of parts.values()) { flush(p); fs.fsyncSync(p.fd); fs.closeSync(p.fd); p.fd = null; }
+        use();
+      } catch (e) {
+        for (const p of parts.values()) { if (p.fd !== null) fs.closeSync(p.fd); fs.rmSync(p.tmp, { force: true }); }
+        throw e;
+      }
+      // The counters go first: should the machine stop between two of these steps, a number may be skipped but none can repeat.
+      writeAtomic(countersFile, JSON.stringify(nums)); counters = Object.assign(Object.create(null), nums); noCounters = false;
+      for (const name of everyColl()) { const c = colls.get(name); if (c) closeFd(c); colls.delete(name); if (!parts.has(name)) fs.rmSync(file(name), { force: true }); }
+      for (const [name, p] of parts) fs.renameSync(p.tmp, file(name));
+      syncDir(dir);
+      compareNumbers();
+      return out;
     },
     async ping() { use(); if (unsaved) probe(); return true; },
     // What a person has to put right before this store can do all of its work, in plain sentences (none: []).

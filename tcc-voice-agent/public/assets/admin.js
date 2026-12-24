@@ -2,6 +2,7 @@
 import { h, client, gate, shell, head, kpis, table, tag, meter, columns, ranked, dialog, confirmDo, toast, fail, flag, copy, field, input, select, transcript, inr, num, dur, when, day, words, monthName,
   placeCallDialog, signedOut, KEY_GONE, istMonth, webLink, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
   phone, PHONE_HELP, followTag, followNotice, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
+import { setupPage, setupLine } from '/assets/setup.js';
 
 const STORE = 'tcc_admin_key';
 // Once signed in, a key the server stops accepting sends every page and every button back to the sign-in gate.
@@ -68,6 +69,7 @@ async function overview() {
   const dry = Object.entries(o.engines).filter(([, s]) => s !== 'live').map(([e]) => words(e));
   return [
     head('Overview', monthName(o.month), monthPick(() => app.go('overview'))),
+    setupLine(api, (id) => app.go(id)),
     // What the server says has to be put right before it can be relied on (no invoice can be issued yet, a
     // do-not-call expiry is switched on, invoice numbering is on hold). Its own sentences, whole.
     ...(Array.isArray(o.notices) ? o.notices : []).map((n) => h('div', { class: 'notice bad' }, h('strong', { text: 'Needs putting right. ' }), n)),
@@ -169,7 +171,7 @@ function editClient(c, done) {
     gstin: input({ value: c.gstin || '', maxlength: 15 }), address: input({ value: c.address || '' }), webhookUrl: input({ value: c.webhookUrl || '', type: 'url', placeholder: 'https://' }),
     dltEntity: input({ value: c.dlt?.entityId || '' }), dltHeader: input({ value: c.dlt?.promoHeader || '' }), minuteCap: input({ value: c.minuteCap ?? '', type: 'number', min: 0 }),
     setupMonth: input({ value: c.setupBilledMonth || '', type: 'month' }), monthly: input({ value: c.monthlyOverride ?? '', type: 'number', min: 0 }), overage: input({ value: c.overageOverride ?? '', type: 'number', min: 0 }),
-    persona: input({ value: p.persona || '' }), language: select(cat.languages, p.language || 'hinglish'), hours: input({ value: p.hours || '' }), city: input({ value: p.city || '' }), esc: input({ value: p.escalationPhone || '', type: 'tel' }),
+    persona: input({ value: p.persona || '' }), language: select(cat.languages, p.language || 'hinglish'), hours: input({ value: p.hours || '' }), city: input({ value: p.city || '' }), place: input({ value: p.address || '' }), esc: input({ value: p.escalationPhone || '', type: 'tel' }),
     services: h('textarea', { value: (p.services || []).join('\n') }), policy: h('textarea', { value: p.policy || '' }),
     faqs: h('textarea', { value: (p.faqs || []).map((x) => `${x.q} | ${x.a}`).join('\n') }),
   };
@@ -193,6 +195,7 @@ function editClient(c, done) {
     h('h2', { class: 'sub', text: 'What the assistant knows' }),
     h('div', { class: 'three' }, field('Assistant name', f.persona), field('Language', f.language), field('City', f.city)),
     h('div', { class: 'two' }, field('Opening hours', f.hours), field('Number for a human callback', f.esc)),
+    field('Address that callers are told', f.place, 'Where people can come. The billing address above is for invoices only.'),
     field('Services, one per line', f.services),
     field('Common questions, one per line', f.faqs, 'Write each as: question | answer'),
     field('Policies the assistant may state', f.policy, 'Refunds, cancellation, fees you are happy to quote. It will not go beyond this.'),
@@ -211,7 +214,7 @@ function editClient(c, done) {
         gstin: f.gstin.value.trim(), stateCode: state.value(), address: f.address.value.trim(), webhookUrl: f.webhookUrl.value.trim(), minuteCap: n(f.minuteCap), monthlyOverride: n(f.monthly), overageOverride: n(f.overage),
         setupBilledMonth: f.setupMonth.value || null, dlt: { entityId: f.dltEntity.value.trim(), promoHeader: f.dltHeader.value.trim() },
         ...(mistake.checked ? { correction: true } : {}),
-        profile: { businessName: f.name.value.trim(), persona: f.persona.value.trim(), language: f.language.value, hours: f.hours.value.trim(), city: f.city.value.trim(), escalationPhone: f.esc.value.trim(), services: lines(f.services.value), policy: f.policy.value.trim(), faqs: q.faqs },
+        profile: { businessName: f.name.value.trim(), persona: f.persona.value.trim(), language: f.language.value, hours: f.hours.value.trim(), city: f.city.value.trim(), address: f.place.value.trim(), escalationPhone: f.esc.value.trim(), services: lines(f.services.value), policy: f.policy.value.trim(), faqs: q.faqs },
       });
       d.close(); done();
       saved(c.id, r, done);
@@ -614,8 +617,9 @@ const DID = {
   'client.create': 'Added a client', 'client.update': 'Changed a client\'s details', 'client.rotate_key': 'Created a new API key', 'client.provision': 'Updated the assistants on the voice engine', 'client.stamp': 'Noted when a client\'s later trial began', 'client.secrets': 'Saved a connection key for a client',
   'invoice.finalize': 'Issued an invoice', 'invoice.paid': 'Marked an invoice as paid', 'invoice.number_unused': 'Took an invoice number that was not used',
   'campaign.create': 'Created a campaign', 'campaign.start': 'Started a campaign', 'campaign.pause': 'Paused a campaign', 'campaign.cancel': 'Cancelled a campaign',
+  'backup.download': 'Fetched a backup', 'backup.save': 'Saved a backup to a file', 'backup.restore': 'Put a backup back into storage', 'alerts.test': 'Sent a test alert to the team',
 };
-const WHO = { admin: 'You (reseller)', 'admin(dev)': 'You (reseller)', scheduler: 'The dialer', call: 'A call', website: 'The website form', cli: 'Command line', system: 'The service', test: 'A test' };
+const WHO = { admin: 'You (reseller)', 'admin(dev)': 'You (reseller)', scheduler: 'The dialer', call: 'A call', website: 'The website form', cli: 'Command line', backup: 'Whoever holds the backup token', system: 'The service', test: 'A test' };
 const who = (actor) => { const a = String(actor || ''); return WHO[a] || (a.startsWith('client:') ? `Client ${a.slice(7)}` : words(a)); };
 // A client's details, as the edit form calls them.
 const FIELD = { tier: 'plan', gstin: 'GSTIN', stateCode: 'state for GST', vertical: 'type of business', engine: 'voice engine', profile: 'what the assistant knows', agentKeys: 'kinds of call', dlt: 'DLT registration',
@@ -645,6 +649,7 @@ function detail(a) {
   if (a.action === 'invoice.number_unused') return [d.client && /^\d{4}-\d{2}$/.test(d.month) ? `Taken for ${d.client}, ${monthName(d.month)}` : '', typeof d.why === 'string' ? d.why : ''].filter(Boolean).join('. ');
   if (a.action === 'privacy.erase') return `${num(d.calls)} calls, ${num(d.leads)} lead records, ${num(d.consent)} consent records`;
   if (a.action === 'privacy.export') return `${num(d.calls)} calls shown`;
+  if (a.action === 'backup.download') return d.complete ? `${num(d.records)} records` : 'Broken off before the end, so that file is not complete';
   if (a.action === 'campaign.create') return d.total != null ? `${num(d.total)} contacts` : '';
   return '';
 }
@@ -659,7 +664,7 @@ async function activity() {
 function start(o) {
   month = o.month; signedIn = true;
   app = shell({ name: 'Reseller console', note: 'AI voice assistant', storage: STORE, nav: [
-    { id: 'overview', label: 'Overview', view: overview }, { id: 'clients', label: 'Clients', view: clients }, { id: 'client', label: 'Client', hidden: true, view: clientView },
+    { id: 'overview', label: 'Overview', view: overview }, { id: 'setup', label: 'Setup', view: setupPage(api, (id) => app.go(id)) }, { id: 'clients', label: 'Clients', view: clients }, { id: 'client', label: 'Client', hidden: true, view: clientView },
     { id: 'calls', label: 'Calls', view: calls }, { id: 'campaigns', label: 'Campaigns', view: campaigns }, { id: 'billing', label: 'Billing', view: billing },
     { id: 'enquiries', label: 'Website enquiries', view: enquiries }, { id: 'activity', label: 'Activity log', view: activity },
   ] });

@@ -10,6 +10,7 @@ import { purgeExpired } from './privacy.js';
 import * as billing from './billing.js';
 import { prevMonth, inr } from '../util/money.js';
 import { notifyTeam } from '../integrations/notify.js';
+import { dailyWarnings } from './setup.js';
 import { log } from '../util/log.js';
 
 const TICK_SECONDS = 30;
@@ -74,6 +75,8 @@ async function pass(now, dial) {
     if (cfg.autoInvoice) await job('invoicing', () => monthEnd(now, out));
     // Invoices whose payment link could not be made when they were issued get another try, once an hour.
     await job('payment links', async () => { out.paymentLinks = await billing.retryPaymentLinks(now); });
+    // Credit running out at the voice engine, or a backup that nobody has fetched for two days: said once a day.
+    await job('daily warnings', async () => { const told = await dailyWarnings(now); if (told.length) out.warned = told; });
   }
   return out;
 }

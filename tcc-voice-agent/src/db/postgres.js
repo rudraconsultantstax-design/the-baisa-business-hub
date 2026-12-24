@@ -4,7 +4,7 @@
 // file.js), so both stores answer the same.
 import fs from 'node:fs';
 import { log } from '../util/log.js';
-import { SORT_RE, asDoc, cleanText, collName, docId, filterOf, pageNum, patchOf } from './file.js';
+import { SORT_RE, asDoc, cleanText, collName, docId, filterOf, isEmpty, notEmpty, pageNum, patchOf } from './file.js';
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;          // schema names
 
@@ -41,6 +41,7 @@ export function pgSsl(url, env = process.env) {
 }
 // PG_POOL_MAX left empty, or not a whole number of 1 or more, means the default: a pool of 0 could never connect.
 export const poolMax = (v) => { const n = Math.trunc(Number(String(v ?? '').trim() || 10)); return Number.isFinite(n) && n >= 1 ? n : 10; };
+const PAGE = 200, BATCH_CHARS = 4 << 20; // records read or written at a time by dump() and restore(): a call with its transcript can be long
 const warned = new Set(); // one reminder per database host, not one per connection pool
 
 export async function createPgDb({ url, schema = 'voice', ssl }) {
@@ -79,6 +80,18 @@ export async function createPgDb({ url, schema = 'voice', ssl }) {
     for (const k of f?.lacks ?? []) { params.push(k); sql += ` and not (data ? $${params.length}::text)`; }
     return sql;
   };
+
+  const tallyOf = async (c) => {
+    const docs = (await c.query(`select coll, count(*)::int n from ${S}.docs group by coll order by coll collate "C"`)).rows;
+    return { docs: Object.fromEntries(docs.map((r) => [r.coll, r.n])), counters: (await c.query(`select count(*)::int n from ${S}.counters`)).rows[0].n };
+  };
+
+  // One connection for a whole transaction. A connection that breaks while nobody is waiting for an answer says so
+  // with an 'error' event, and one that nobody hears stops the program: it is heard here, and the next query fails.
+  // Given back unfinished, it is closed, which makes the database undo or forget what it was doing.
+  const heard = () => {};
+  const take = async () => { const c = await pool.connect(); c.on('error', heard); return c; };
+  const give = (c, done) => { if (done) c.off('error', heard); c.release(!done); };
 
   return {
     kind: 'postgres',
@@ -122,6 +135,56 @@ export async function createPgDb({ url, schema = 'voice', ssl }) {
       const r = await q(`insert into ${S}.counters(name,value) values($1,1)
                          on conflict (name) do update set value = ${S}.counters.value + 1 returning value`, [cleanText(String(name))]);
       return Number(r.rows[0].value);
+    },
+    // The three below mean the same as in file.js, which says what they are for.
+    async tally() { return tallyOf(pool); },
+    async *dump() {
+      const c = await take();
+      let done = false;
+      try {
+        // One snapshot for the whole read: every page shows the same moment, however long the reader takes.
+        await c.query('begin isolation level repeatable read read only');
+        for (let after = ['', ''], full = true; full;) {
+          const { rows } = await c.query(`select coll, id, data from ${S}.docs where (coll, id) > ($1, $2) order by coll, id limit ${PAGE}`, after);
+          for (const r of rows) yield { coll: r.coll, id: r.id, doc: r.data };
+          if ((full = rows.length === PAGE)) after = [rows[PAGE - 1].coll, rows[PAGE - 1].id];
+        }
+        for (const r of (await c.query(`select name, value from ${S}.counters order by name`)).rows) yield { counter: r.name, value: Number(r.value) };
+        await c.query('commit'); done = true;
+      } finally { give(c, done); }
+    },
+    async restore(records, { force = false, keep = [] } = {}) {
+      const c = await take();
+      let done = false;
+      try {
+        await c.query('begin');
+        await c.query(`lock table ${S}.docs, ${S}.counters in exclusive mode`); // a server that is still running waits with its writes
+        const had = await tallyOf(c);
+        if (!force && !isEmpty(had)) throw notEmpty(had);
+        const out = { docs: {}, counters: 0, kept: {}, replaced: had };
+        for (const name of keep) if (had.docs[name]) out.kept[name] = had.docs[name];
+        await c.query(`delete from ${S}.docs where coll <> all($1::text[])`, [keep]);
+        let batch = [], size = 0;
+        const flush = async () => {
+          if (!batch.length) return;
+          const r = await c.query(`insert into ${S}.docs(coll, id, data) select t.c, t.i, t.d::jsonb from unnest($1::text[], $2::text[], $3::text[]) as t(c, i, d)
+                                   on conflict (coll, id) do nothing returning coll`, [0, 1, 2].map((k) => batch.map((b) => b[k])));
+          for (const { coll } of r.rows) out.docs[coll] = (out.docs[coll] || 0) + 1;
+          batch = []; size = 0;
+        };
+        for await (const r of records) {
+          if (r.counter !== undefined) {
+            await c.query(`insert into ${S}.counters(name, value) values($1, $2) on conflict (name) do update set value = greatest(${S}.counters.value, excluded.value)`, [r.counter, r.value]);
+            out.counters++; continue;
+          }
+          const data = JSON.stringify(r.doc);
+          batch.push([collName(r.coll), r.id, data]);
+          if ((size += data.length) > BATCH_CHARS || batch.length === PAGE) await flush();
+        }
+        await flush();
+        await c.query('commit'); done = true;
+        return out;
+      } finally { give(c, done); }
     },
     async ping() { await q('select 1'); return true; },
     async problems() { return []; }, // counters live in the database beside the records, so they cannot fall out of step with them

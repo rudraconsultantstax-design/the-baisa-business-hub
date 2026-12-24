@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cfg, billingConfigProblems, sellerGstinProblem, suppressionWarning, envStr } from './config/env.js';
+import { cfg, billingConfigProblems, sellerGstinProblem, suppressionWarning } from './config/env.js';
 import { initDb, db } from './db/index.js';
 import * as clients from './services/clients.js';
 import * as billing from './services/billing.js';
@@ -15,6 +15,9 @@ import { agentKeysFor, VERTICALS } from './verticals/index.js';
 import { TIERS } from './config/tiers.js';
 import { inr, prevMonth, monthLabel, stateLabel } from './util/money.js';
 import { VERSION } from './version.js';
+import * as backup from './services/backup.js';
+import { audit } from './services/audit.js';
+import { channelsOn, channelLabel, halfSet } from './integrations/notify.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const [cmd, ...rest] = process.argv.slice(2);
@@ -36,6 +39,11 @@ const HELP = `TCC Voice Agent v${VERSION}
   demo-data                       Add sample calls for this month to EVERY active client, your own account and
                                   real clients included: they appear in call lists, statistics and usage, and so
                                   on the next invoice. For showing the product on a trial installation (dry run only)
+  backup:token                    Print the token that whatever fetches GET /backup has to send
+  backup:save <file>              Write everything in storage to one encrypted file on this machine
+  backup:check <file>             Open a backup, read all of it and count what is inside. Changes nothing
+  backup:restore <file> [--force] Put a backup into empty storage. With --force also into storage that is not empty:
+                                  what is there now is saved to a file of its own first, then replaced
 
 Verticals: ${Object.keys(VERTICALS).join(', ')}    Tiers: ${Object.keys(TIERS).join(', ')}`;
 
@@ -64,7 +72,8 @@ async function doctor() {
     ['Invoice numbers fit the GST limit', !numberProblem, numberProblem || `${s.invoicePrefix}/26-27/0001 is ${s.invoicePrefix.length + 11} of 16 characters`, true],
     ['Seller bank or UPI details set', !!(s.bank || s.upi), 'printed on invoices'],
     ['Razorpay connected', !!(cfg.razorpayKeyId && cfg.razorpayKeySecret), 'optional — adds a Pay link to invoices'],
-    ['Team alerts configured', !!(cfg.slackWebhook || (cfg.escalationWhatsapp && envStr('INTERAKT_TPL_TEAM_ALERT'))), 'Slack webhook, or WhatsApp template + number'],
+    ['Team alerts configured', !!channelsOn().length, [channelsOn().map(channelLabel).join(', ') || 'Telegram, a web address of yours, Slack, or WhatsApp template + number', ...halfSet()].join('. ')],
+    ['Backups can be fetched', !backup.backupProblem(), backup.backupProblem() || 'GET /backup, with the token that backup:token prints'],
     ['DND scrub service connected', !!cfg.dndScrubUrl, 'optional layer for sales calls (consent is always required)'],
     ['DLT enforced for sales calls', cfg.requireDltForPromo, 'automatic in production'],
     ['Do-not-call requests are kept for good', !optOutExpiry, optOutExpiry || 'a number stays blocked until your team removes it'],
@@ -167,7 +176,42 @@ async function demoData() {
   return 0;
 }
 
+// ---- backups (services/backup.js) ----
+const usage = (what) => { out(`Usage: ${what}`); return 1; };
+const size = (bytes) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
+const moment = (iso) => `${new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })} (India time)`;
+const contents = (docs) => Object.entries(docs).sort().map(([c, n]) => `    ${String(n).padStart(7)}  ${backup.NAMES[c]?.[1] || c}`).join('\n');
+async function backupSave() {
+  if (!args[0]) return usage('backup:save <file>');
+  const r = await backup.saveBackup(args[0]);
+  await audit('cli', 'backup.save', 'storage', { records: r.records, bytes: r.bytes });
+  out(`Saved ${r.records} records and ${r.counters} counters to ${path.resolve(args[0])} (${size(r.bytes)}, encrypted).\nIt can be opened only with the BACKUP_KEY that is set now. Keep a copy of the file, and of the key, away from this machine.`);
+  return 0;
+}
+async function backupCheck() {
+  if (!args[0]) return usage('backup:check <file>');
+  const r = await backup.checkBackup(args[0]);
+  out(`This backup is complete and can be opened with the BACKUP_KEY that is set now.\n\n  Made on ${moment(r.at)} by version ${r.app}, from ${r.store === 'postgres' ? 'Postgres' : 'file storage'}. It holds ${backup.total(r.docs)} records:\n${contents(r.docs)}`);
+  for (const [name, n] of Object.entries(r.counters)) out(`    ${String(n).padStart(7)}  is the last number used in ${name.startsWith('invoice:') ? `the invoice series ${name.slice(8)}` : `"${name}"`}`);
+  return 0;
+}
+async function backupRestore() {
+  if (!args[0]) return usage('backup:restore <file> [--force]');
+  const r = await backup.restoreBackup(args[0], { force: !!flags.force });
+  await audit('cli', 'backup.restore', 'storage', { madeAt: r.at, records: backup.total(r.docs), replaced: backup.total(r.replaced.docs) });
+  if (r.before) out(`What was in storage before (${backup.total(r.replaced.docs)} records) was first saved to ${r.before}, and then replaced.\n`);
+  out(`Put back the backup made on ${moment(r.at)}: ${backup.total(r.docs)} records and ${r.counters} counters.\n${contents(r.docs)}`);
+  if (backup.total(r.kept)) out(`\nKept as they were, because a person who asked not to be called must not be called again after a restore: ${backup.listed(r.kept)}. An invoice number that was already used is not used again either.`);
+  for (const [name, n] of Object.entries(r.raised)) out(`\nThe counter "${name}" was behind the invoices in this backup and was set to ${n}, so that no invoice number is given out twice.`);
+  out(`\nAnything recorded after that backup was made is not in it: calls, invoices, and requests to erase somebody's data or not to be called. Go through those again by hand.\nIf the server is running, restart it now.`);
+  return 0;
+}
+
 const run = {
+  'backup:token': async () => { const p = backup.backupProblem(); out(p || backup.backupToken()); return p ? 1 : 0; },
+  'backup:save': backupSave,
+  'backup:check': backupCheck,
+  'backup:restore': backupRestore,
   help: async () => { out(HELP); return 0; },
   doctor,
   invoices,
@@ -196,17 +240,21 @@ const run = {
   webhooks: async () => { const c = await clients.getClient(args[0] || 'tcc'); if (!c) { out('Unknown client'); return 1; } for (const k of agentKeysFor(c)) out(`${k.padEnd(18)} ${bolna.webhookUrl(c.id, k)}`); out(`\nElevenLabs (workspace-level, all clients): ${cfg.publicBaseUrl}/webhooks/elevenlabs`); return 0; },
 };
 
+// The token and the check need no storage, so they work while the server holds its data folder. Saving and
+// restoring take storage as they find it: a first start's own account, created on the way in, would make empty
+// storage look used.
+const NO_STORAGE = ['backup:token', 'backup:check'], AS_IT_IS = ['backup:save', 'backup:restore'];
 let code = 1;
 try {
-  await initDb();
-  await clients.seed();
+  if (!NO_STORAGE.includes(cmd)) await initDb();
+  if (![...NO_STORAGE, ...AS_IT_IS].includes(cmd)) await clients.seed();
   code = await (run[cmd] || run.help)();
 } catch (e) {
   // With file storage only one program can have the data open. When the service is running this tool is
   // told so in plain words (STORE_LOCKED); so is a data folder that cannot be written to, a DATABASE_URL that is
   // not a database address, and a counters file that is missing, behind the invoices or cannot be read.
   // Those sentences are shown as they are, without a stack trace, and nothing is changed.
-  console.error(['STORE_LOCKED', 'STORE_UNUSABLE', 'STORE_LOCK_LOST', 'DATABASE_URL_BAD', 'COUNTERS_UNREADABLE', 'COUNTERS_MISSING', 'COUNTERS_BEHIND'].includes(e?.code) ? e.message : `Error: ${e?.message || e}`);
+  console.error(['STORE_LOCKED', 'STORE_UNUSABLE', 'STORE_LOCK_LOST', 'DATABASE_URL_BAD', 'COUNTERS_UNREADABLE', 'COUNTERS_MISSING', 'COUNTERS_BEHIND', 'BACKUP'].includes(e?.code) ? e.message : `Error: ${e?.message || e}`);
 }
 await db.close().catch(() => {});
 process.exit(code);
