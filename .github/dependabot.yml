@@ -1,0 +1,14 @@
+# Once a week GitHub looks for newer versions of what the voice agent uses and opens a pull request, which the tests
+# then check. Security updates come as soon as they are known.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /tcc-voice-agent
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    groups:
+      small-updates: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 2

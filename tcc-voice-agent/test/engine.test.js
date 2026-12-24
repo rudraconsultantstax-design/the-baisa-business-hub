@@ -28,7 +28,7 @@ const LISTED = {
   tools: ['llm_agent', 'synthesizer', 'transcriber', 'input', 'output', 'api_tools', 's2s', 'multilingual_config'],
   llm: ['provider', 'model', 'max_tokens', 'temperature'], synth: ['provider', 'provider_config', 'stream', 'buffer_size', 'audio_format'], voice: ['voice', 'voice_id', 'model', 'language', 'speed'],
   transcriber: ['provider', 'model', 'language', 'stream', 'endpointing', 'keywords', 'context'],
-  task: ['call_terminate', 'check_if_user_online', 'trigger_user_online_message_after', 'hangup_after_silence', 'number_of_words_for_interruption', 'noise_cancellation_level', 'voicemail'],
+  task: ['call_terminate', 'check_if_user_online', 'trigger_user_online_message_after', 'hangup_after_silence', 'number_of_words_for_interruption', 'noise_cancellation_level', 'voicemail', 'incremental_delay', 'hangup_after_LLMCall', 'call_cancellation_prompt', 'check_user_online_message'],
 };
 const only = (o, list, what) => assert.deepEqual(Object.keys(o).filter((k) => !list.includes(k)), [], `${what}: nothing Bolna does not list`);
 
@@ -41,6 +41,8 @@ test('the request that creates an assistant has the current models, and only fie
     assert.deepEqual([c.transcriber.model, c.transcriber.language, c.synthesizer.provider_config.model, c.synthesizer.provider_config.language], ['saaras:v4', 'hi', 'bulbul:v3', 'hi']);
     assert.equal(t.task_config.call_terminate, s.terminate);
     assert.equal(t.task_config.voicemail, s.category !== 'inbound', `${k}: a caller is never taken for an answering machine`);
+    assert.equal(t.task_config.hangup_after_LLMCall, true); assert.match(t.task_config.call_cancellation_prompt, /"नमस्ते" at the start is a greeting, not a goodbye/); // or the first word would end the call
+    assert.deepEqual(Object.keys(t.task_config.check_user_online_message), ['hi', 'en']); assert.match(t.task_config.check_user_online_message.hi, /क्या आप line पर हैं/);
     assert.ok(t.task_config.trigger_user_online_message_after < t.task_config.hangup_after_silence, 'it asks before it hangs up');
     assert.deepEqual([c.input, c.output], [{ provider: 'plivo', format: 'wav' }, { provider: 'plivo', format: 'wav' }]);
   });
@@ -221,7 +223,7 @@ test('ElevenLabs gets the same Hindi, and the date and time', () => {
 
 // ---------------------------------------------------------------- the account and its phone numbers
 async function standIn() {
-  const st = { agents: new Map(), numbers: [], seen: [], me: { wallet: 12.5, concurrency: { max: 10, current: 0 } }, fail: {} };
+  const st = { agents: new Map(), numbers: [], seen: [], me: { wallet: 1250, concurrency: { max: 10, current: 0 } }, fail: {} };
   const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', async () => {
     const { pathname: p } = new URL(req.url, 'http://x'), data = b ? JSON.parse(b) : null, send = (code, j) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); };
     st.seen.push({ method: req.method, path: p, body: data });

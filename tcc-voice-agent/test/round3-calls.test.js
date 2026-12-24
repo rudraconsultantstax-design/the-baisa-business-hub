@@ -242,7 +242,7 @@ test('a possible "stop" on a real call: nothing blocked, a follow-up and an aler
   assert.ok(check[0].includes(rows[0].to) && /They asked not to be called at certain times\. The number was not blocked, and the campaign will not ring them again by itself\. Listen to the call; if they want no more calls, add the number to the do-not-call list\./.test(check[0]), check[0]);
   assert.match(check[1], /They may have asked not to be called again\. The number was not blocked/);
   assert.ok(!alerts.some((m) => /callback needed/.test(m)), 'nobody is told to ring back someone who may have said stop');
-  assert.equal(alerts.filter((m) => /^Opt-out captured/.test(m)).length, 1);
+  assert.equal(alerts.filter((m) => /asked .* not to call again/.test(m)).length, 1);
   await say(0, 'Sunday ko call mat karna');
   assert.equal(alertsFor(c).length, alerts.length, 'a repeated report alerts nobody twice');
 

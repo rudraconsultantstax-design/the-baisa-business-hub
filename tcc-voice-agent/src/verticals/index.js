@@ -111,14 +111,14 @@ export function sampleLine(verticalKey) {
 // category: inbound | service (existing customers, transactional) | promotional (needs consent + DLT + DND scrub)
 export const ARCHETYPES = {
   receptionist: {
-    category: 'inbound', label: 'Inbound receptionist', createsLead: true, template: 'welcome', terminate: 180, vars: [],
+    category: 'inbound', label: 'Inbound receptionist', createsLead: true, template: 'welcome', terminate: 300, vars: [],
     ask: { hi: 'बताइए, मैं आपकी क्या मदद कर [सकता|सकती] हूँ?', roman: 'Bataiye, main aapki kya madad kar [sakta|sakti] hoon?', english: 'How can I help you today?' },
     role: (c) => `You answer inbound calls for ${c.brand} 24x7.`,
     goal: ['greet and understand the need', 'capture name, need and preferred callback time', 'answer simple questions ONLY from the business facts', 'promise a WhatsApp message and a callback from the team'],
     capture: ['name', 'intent', 'callback_time', 'lead_temperature (hot/warm/cold)', 'needs_human (true/false)'],
   },
   lead_qualify: {
-    category: 'promotional', label: 'Outbound lead qualification', createsLead: true, template: 'welcome', terminate: 150, vars: ['customer_name', 'interest'],
+    category: 'promotional', label: 'Outbound lead qualification', createsLead: true, template: 'welcome', terminate: 240, vars: ['customer_name', 'interest'],
     ask: { hi: 'आपने {interest} के बारे में enquiry की थी। क्या अभी एक minute बात कर सकते हैं?', roman: 'Aapne {interest} ke baare mein enquiry ki thi. Kya abhi ek minute baat kar sakte hain?', english: 'You enquired about {interest} — do you have a minute to talk?' },
     role: (c) => `You call {customer_name} who enquired about {interest} at ${c.brand}.`,
     goal: (c) => ['confirm the need, urgency and (lightly) budget', 'capture the best callback time', `offer a free ${c.apptNoun}`, 'grade the lead hot / warm / cold'],

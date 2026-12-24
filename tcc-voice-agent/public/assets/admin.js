@@ -1,6 +1,6 @@
 // Reseller console: every client, every call, campaigns and month-end billing.
 import { h, client, gate, shell, head, kpis, table, tag, callTag, meter, columns, ranked, dialog, confirmDo, toast, fail, flag, copy, field, input, select, transcript, inr, num, dur, when, day, words, monthName,
-  placeCallDialog, signedOut, KEY_GONE, istMonth, webLink, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
+  placeCallDialog, signedOut, KEY_GONE, istMonth, webLink, listen, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
   phone, PHONE_HELP, followTag, followNotice, wantsRingBack, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
 import { moreFacts, leftOutNotice, sampleNotice } from '/assets/facts.js';
 import { setupPage, setupLine } from '/assets/setup.js';
@@ -443,7 +443,7 @@ async function openCall(c, after) {
   try {
     const { call } = await api('GET', `/api/v1/calls/${c.engine}/${encodeURIComponent(c.callId)}`, undefined, as(c.clientId));
     const handled = h('button', { class: 'btn small', type: 'button', text: `Mark as ${wantsRingBack(call) ? 'called back' : 'handled'}`, onclick: () => markHandled(call, (body) => api('POST', `/api/v1/calls/${c.engine}/${encodeURIComponent(c.callId)}/followup`, body, as(c.clientId)), () => { d.close(); after?.(); }) });
-    const rec = webLink(call.recordingUrl, 'Listen to the recording');
+    const rec = listen(call, (m, path) => api(m, path, undefined, as(c.clientId)));
     // A call that never connected has no caller on record, only the number that was dialled. That number can still be blocked.
     const number = call.customer || call.to;
     const never = phone(number) && !call.doNotCall ? h('button', { class: 'btn small danger', type: 'button', text: 'Never call this number again', onclick: () => blockFor({ id: c.clientId, name: c.clientName || 'this client' }, number, () => { d.close(); after?.(); }) }) : null;
@@ -681,7 +681,7 @@ async function enquiries() {
 // as it came, with its dots and underscores turned into spaces.
 const DID = {
   'list.download': 'Saved a list to a file',
-  'call.place': 'Placed a call', 'followup.done': 'Marked a follow-up as handled', 'lead.create': 'Received a website enquiry',
+  'call.place': 'Placed a call', 'call.listen': 'Listened to a recording', 'followup.done': 'Marked a follow-up as handled', 'lead.create': 'Received a website enquiry',
   'suppression.add': 'Added a number to the do-not-call list', 'suppression.remove': 'Took a number off the do-not-call list',
   'consent.add': 'Recorded a person\'s consent', 'privacy.export': 'Looked up what is held about a number', 'privacy.erase': 'Erased what was held about a number',
   'client.create': 'Added a client', 'client.update': 'Changed a client\'s details', 'client.rotate_key': 'Created a new API key', 'client.rotate_event_secret': 'Created a new signing secret for events', 'event.resend': 'Sent an event again', 'client.provision': 'Updated the assistants on the voice engine', 'client.phone_connect': 'Connected a phone number', 'client.phone_disconnect': 'Disconnected a phone number', 'client.stamp': 'Noted when a client\'s later trial began', 'client.secrets': 'Saved a connection key for a client',

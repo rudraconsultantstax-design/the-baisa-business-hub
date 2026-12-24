@@ -20,6 +20,7 @@ import { sendTemplate } from '../integrations/interakt.js';
 import { notifyTeam } from '../integrations/notify.js';
 import { dataRequestAlert, optOutAlert, checkAlert, followUpAlert, isMessage } from './alerts.js';
 import { keepClientEvents, eventIdOf } from './outbox.js';
+import { recordingAddress } from './recordings.js';
 import { inc } from '../util/metrics.js';
 import { normalizePhone } from '../util/ids.js';
 import { log } from '../util/log.js';
@@ -208,7 +209,7 @@ async function processOne(evt, id, now) {
       await db.put('leads', leadId, lead);
       result.lead = leadId;
       if (client.crm?.type === 'zoho' && !steps.crm) {
-        try { const z = await zoho.upsertLead({ name: name || customer, phone: customer, intent: agentKey, source: `AI Voice (${agentKey})`, score: a.score, summary: a.summary, transcript: evt.transcript, recordingUrl: evt.recordingUrl }); result.crmLead = z.id; await mark('crm'); }
+        try { const z = await zoho.upsertLead({ name: name || customer, phone: customer, intent: agentKey, source: `AI Voice (${agentKey})`, score: a.score, summary: a.summary, transcript: evt.transcript, recordingUrl: null }); result.crmLead = z.id; await mark('crm'); }
         catch (e) { log.error('events', 'zoho failed', { error: e.message }); result.leadError = e.message; }
       }
     }
@@ -240,7 +241,7 @@ async function processOne(evt, id, now) {
   //    in between finds it again, and the repeat of this webhook writes nothing twice (each event has a fixed id).
   const idFor = (type) => eventIdOf(evt.engine, evt.callId, type);
   const events = [['call.completed', {
-    ...callFacts({ spec, a, callId: evt.callId, direction, number: customer, name, seconds: call.seconds, recordingUrl: call.recordingUrl, attempt: call.attempt ?? 1, campaignId: call.campaignId || null,
+    ...callFacts({ spec, a, callId: evt.callId, direction, number: customer, name, seconds: call.seconds, recordingUrl: recordingAddress(call), attempt: call.attempt ?? 1, campaignId: call.campaignId || null,
       followUp: call.followUp === 'open' ? { kind: call.followUpKind, reason: call.followUpReason } : null, isLead: !!lead }),
     ...(client.webhookTranscript === true ? { transcript: call.transcript } : {}), // what was said leaves the service only where that was switched on
   }, idFor('call.completed')]];

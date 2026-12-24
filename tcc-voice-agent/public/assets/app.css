@@ -234,6 +234,7 @@ label.check small{display:block;font-weight:400;font-size:14px;color:var(--ink-2
   .ranked .row{grid-template-columns:110px 1fr 40px}
   .kv{grid-template-columns:1fr}.kv dt{margin-top:6px}
 }
+.sound audio{width:100%;max-width:480px;display:block}
 @media (max-width:520px){
   .callbar{grid-template-columns:auto minmax(0,1fr) auto}.callbar .btn{grid-column:1/-1}
   .callkeys .langs{margin-left:0;width:100%}.callkeys .langs select{flex:1;min-width:0}

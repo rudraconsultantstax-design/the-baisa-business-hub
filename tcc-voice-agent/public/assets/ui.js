@@ -78,15 +78,31 @@ const refusal = (status, json) => (json?.error && json.error !== 'rate limit exc
 export function client(getKey, { onUnauthorized } = {}) {
   return async function call(method, path, body, headers = {}) {
     let res;
-    try { res = await fetch(path, { method, headers: { 'x-api-key': getKey() || '', ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }); }
+    try { res = await fetch(path, { method: method === 'SOUND' ? 'GET' : method, headers: { 'x-api-key': getKey() || '', ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }); }
     catch { throw new ApiError(0, 'No connection to the server. Check your internet and try again.'); }
     const sent = Date.parse(res.headers.get('date') || ''); if (sent) skew = sent - Date.now();
+    if (method === 'SOUND' && res.ok) { try { return await res.blob(); } catch { throw new ApiError(0, 'The recording did not arrive whole. Try again in a moment.'); } }
     let json = null; try { json = await res.json(); } catch { /* not json */ }
     if (res.status === 401 && onUnauthorized?.()) return new Promise(() => {});
     if (!res.ok) throw new ApiError(res.status, refusal(res.status, json), json);
     if (json === null) throw new ApiError(res.status, 'The server sent an answer that could not be read. Try again in a moment.');
     return json;
   };
+}
+// A recording is handed out only for the key, so it cannot be a plain link: it is fetched ('SOUND' above) and played
+// here. `api` already acts for the right account.
+export function listen(call, api) {
+  if (!call?.recordingUrl) return null;
+  const say = 'Listen to the recording', box = h('div', { class: 'sound' });
+  const b = h('button', { class: 'btn small quiet', type: 'button', text: say, onclick: async () => {
+    b.disabled = true; b.textContent = 'Fetching the recording';
+    try {
+      const player = h('audio', { controls: true, 'aria-label': 'Recording of the call', src: URL.createObjectURL(await api('SOUND', `/api/v1/calls/${encodeURIComponent(call.engine)}/${encodeURIComponent(call.callId)}/recording`)) });
+      box.replaceChildren(player); player.play().catch(() => {}); // a browser may want one more press on the player itself
+    } catch (e) { fail(e); b.disabled = false; b.textContent = say; }
+  } });
+  box.append(b);
+  return box;
 }
 // One way out when a key stops working (replaced, switched off, account closed): forget it and go back
 // to the sign-in gate, which says why. The same on every page and for every button.

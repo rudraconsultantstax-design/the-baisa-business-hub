@@ -14,6 +14,7 @@ import { clientStats } from '../services/stats.js';
 import * as practice from '../services/practice.js';
 import { AiError } from '../services/ai.js';
 import { audit } from '../services/audit.js';
+import { hasRecording, sendRecording, withRecording } from '../services/recordings.js';
 import { page, withDoNotCall, downloadOf } from '../services/lists.js';
 import { inc } from '../util/metrics.js';
 import { normalizePhone, isValidE164 } from '../util/ids.js';
@@ -32,7 +33,7 @@ export function whole(value, name, { def, min = 0, max } = {}) {
 export const lim = (q, d = 50, max = 500) => whole(q, 'limit', { def: d, min: 1, max });
 const brief = ({ transcript, extracted, ...c }) => c;
 // What an engine charged for a call is the reseller's cost. A client is never shown it; the reseller acting for the client is.
-const callView = (req, c) => { if (req.isAdmin || !c) return c; const { costEstimate, ...rest } = c; return rest; };
+const callView = (req, call) => { const c = withRecording(call); if (req.isAdmin || !c) return c; const { costEstimate, ...rest } = c; return rest; };
 
 // A phone number from a request body, in full international form, or null when it is not one. Do-not-call, consent
 // and privacy requests act on exactly one person's number, so "abc" or half a number is refused, never guessed at.
@@ -148,6 +149,13 @@ tenantApi.get('/calls/:engine/:callId', wrap(async (req, res) => {
   if (!c || c.clientId !== req.client.id) return res.status(404).json({ ok: false, error: 'call not found' });
   res.json({ ok: true, call: callView(req, (await withDoNotCall([c]))[0]) });
 }));
+// The sound itself. Who listened to which call is written down, because it is somebody's voice.
+tenantApi.get('/calls/:engine/:callId/recording', wrap(async (req, res) => {
+  const c = await db.get('calls', callDocId(req.params.engine, req.params.callId));
+  if (!c || c.clientId !== req.client.id) return res.status(404).json({ ok: false, error: 'call not found' });
+  if (hasRecording(c)) await audit(req.actor, 'call.listen', `${req.client.id}:${c.engine}:${c.callId}`, {});
+  return sendRecording(c, res);
+}));
 tenantApi.post('/calls', wrap(async (req, res) => {
   const { agent, to_number, to, variables, vars, consent_ref } = req.body || {};
   const r = await placeCall({ client: req.client, agentKey: agent, to: to_number || to, vars: variables || vars, consentRef: consent_ref, source: 'api' });
@@ -251,7 +259,7 @@ tenantApi.post('/privacy/export', wrap(async (req, res) => {
   const number = phoneFrom(req.body?.number);
   if (!number) return needPhone(res);
   const data = await privacy.exportSubject(req.client.id, number);
-  if (!req.isAdmin) data.calls = data.calls.map((c) => callView(req, c));
+  data.calls = data.calls.map((c) => callView(req, c));
   await audit(req.actor, 'privacy.export', subject(req.client.id, number), { calls: data.calls.length });
   res.json({ ok: true, data });
 }));

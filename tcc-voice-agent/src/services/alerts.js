@@ -5,7 +5,7 @@ export const WHO_CALLED = 'a caller';
 export const dataRequestAlert = ({ client, customer, agentKey, kind }) =>
   `${client.name}: ${customer || WHO_CALLED} asked on a call ${kind === 'erase' ? 'for their personal data to be deleted' : 'what personal data is held about them'}. Nothing was deleted or sent automatically: a person has to answer this request. The call is on the follow-up list. [${agentKey}]`;
 
-export const optOutAlert = ({ client, customer }) => `Opt-out captured for ${client.name}: ${customer || 'unknown number'}`;
+export const optOutAlert = ({ client, customer }) => `${customer || 'A caller without a number'} asked ${client.name} not to call again.`;
 
 export const callbackAlert = ({ client, customer, agentKey, reason }) =>
   `${client.name}: callback needed for ${customer || 'caller'} — ${String(reason).toLowerCase()} [${agentKey}]`;

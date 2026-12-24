@@ -1,5 +1,5 @@
 // The people behind the lists: ring them, note that they were rung back, and see everything said with them.
-import { h, phone, tag, callTag, named, table, dialog, confirmDo, field, toast, fail, when, dur, words, num, transcript, webLink, wantsRingBack, followKind, followNotice, head, select } from './ui.js';
+import { h, phone, tag, callTag, named, table, dialog, confirmDo, field, toast, fail, when, dur, words, num, transcript, listen, wantsRingBack, followKind, followNotice, head, select } from './ui.js';
 import { longList } from './lists.js';
 import { csvDate, csvPhone } from './csv.js';
 
@@ -72,7 +72,7 @@ async function openLead(l, on, after) {
     // The last contact is the last conversation, or the ring back somebody noted after it.
     const rung = calls.filter((c) => c.followUp === 'done' && c.followUpAt && wantsRingBack(c)).map((c) => c.followUpAt).sort().at(-1), talked = last ? last.endedAt || last.at : l.at;
     const redo = () => { d.close(); after?.(); openLead(l, on, after); };
-    const rec = webLink(last?.recordingUrl, 'Listen to the recording');
+    const rec = listen(last, on.api);
     const d = dialog(l.name || l.number, [
       followNotice(last), followedUp(last, on.sides),
       h('dl', { class: 'kv' }, h('dt', { text: 'Number' }), h('dd', {}, numberLine(last || calls[0] || l)),

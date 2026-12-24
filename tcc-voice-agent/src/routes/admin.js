@@ -19,6 +19,7 @@ import { whole, lim, phoneFrom, subject, NEED_PHONE, sendToAssistants } from './
 import * as compliance from '../services/compliance.js';
 import * as numbers from '../services/numbers.js';
 import { voiceChoices, fixedVoice } from '../engines/voices.js';
+import { withRecording } from '../services/recordings.js';
 import { page, withDoNotCall, downloadOf } from '../services/lists.js';
 
 export const adminApi = Router();
@@ -134,7 +135,7 @@ adminApi.put('/clients/:id/secrets', wrap(async (req, res) => {
 adminApi.get('/calls', wrap(async (req, res) => {
   const where = {}; for (const k of ['clientId', 'status', 'outcome', 'direction', 'followUp']) if (req.query[k]) where[k] = String(req.query[k]);
   const { rows, total } = await page('calls', { where, q: req.query.q, limit: lim(req.query.limit, 100), offset: whole(req.query.offset, 'offset', { def: 0 }) });
-  res.json({ ok: true, calls: rows.map(({ transcript, extracted, ...c }) => c), total });
+  res.json({ ok: true, calls: rows.map(({ transcript, extracted, ...c }) => withRecording(c)), total });
 }));
 // A list across every client was saved to a file (a client's own lists are noted by /api/v1/downloads).
 adminApi.post('/downloads', wrap(async (req, res) => { await audit(req.actor, 'list.download', 'every client', downloadOf(req.body)); res.json({ ok: true }); }));

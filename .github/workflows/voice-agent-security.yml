@@ -1,0 +1,42 @@
+# Free security checks for the voice agent: GitHub's own code scanner (CodeQL) and the known holes in the packages it
+# uses. They run on every change and once a week, because new holes are found in old code as well.
+name: Voice Agent Security
+on:
+  push:
+    branches: [main]
+    paths: ['tcc-voice-agent/**', '.github/workflows/voice-agent-security.yml']
+  pull_request:
+    paths: ['tcc-voice-agent/**', '.github/workflows/voice-agent-security.yml']
+  schedule:
+    - cron: '23 3 * * 1'
+permissions:
+  contents: read
+jobs:
+  code:
+    name: security scan of the code
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          config: |
+            paths: ['tcc-voice-agent/src', 'tcc-voice-agent/public']
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: voice-agent
+  packages:
+    name: known holes in the packages
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tcc-voice-agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm audit --omit=dev --audit-level=high

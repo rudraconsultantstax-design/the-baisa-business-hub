@@ -1,6 +1,7 @@
 // Bolna engine (India-native: Sarvam Hindi/Hinglish voices, Plivo/Exotel +91 numbers).
 //   POST /v2/agent  create      PUT /v2/agent/:id  update      POST /call  outbound      GET /executions/:id
 //   GET /dispositions/?agent_id=   POST /dispositions/bulk   PUT /dispositions/:id   what is read off each finished call
+//   GET /recordings/call/:id  what was said, as sound (needs the key as well, since 30 November 2026)
 //   GET /user/me  the account      GET /phone-numbers/all   POST /inbound/setup   POST /inbound/unlink  its numbers
 // Auth: Authorization: Bearer <BOLNA_API_KEY>
 import { cfg, isDryRun } from '../config/env.js';
@@ -51,7 +52,18 @@ const transferTool = ({ phone, hours }) => ({
 export const LINES = ['plivo', 'vobiz', 'exotel', 'twilio'];
 export const lineOf = (provider) => (LINES.includes(provider) ? provider : cfg.telephony);
 
-// Only fields that Bolna lists for creating an assistant are sent (its page "Create agent", v2).
+// When Bolna's own AI may hang up. Without this the line stays open after the goodbye until 15 seconds of silence have
+// passed, all of them paid for, and somebody who asked for no more calls would be asked whether they are still there.
+const OVER = `The conversation is over only when one of these has happened:
+1. The assistant has said goodbye at the end of the talk (for example "धन्यवाद, आपका दिन शुभ हो", "thank you, goodbye") and the other person has answered, said nothing, or said only "ok", "ठीक है", "धन्यवाद" or "bye".
+2. The person asked not to be called again and the assistant has confirmed that it will not happen.
+3. The person said it is a wrong number, or that they cannot talk now, and the assistant has said goodbye.
+"नमस्ते" at the start is a greeting, not a goodbye. It is not over while the person is still asking or answering something, while the assistant waits for an answer, or when the person only said "ok" or "हाँ" in the middle of the conversation. When in doubt, it is not over.`;
+// Said by Bolna itself after a silence. Left alone it says this in English, also on a Hindi call.
+const STILL_THERE = { hi: 'जी, क्या आप line पर हैं?', en: 'Are you still there?' };
+
+// Only fields that Bolna lists for creating an assistant are sent (its page "Create agent", v2), and one that its
+// answers show but the page does not: check_user_online_message.
 export function buildBody(spec, { clientId }) {
   const lang = SARVAM_LANG[spec.language] || 'hi';
   const line = { provider: lineOf(spec.telephony), format: 'wav' };
@@ -80,7 +92,9 @@ export function buildBody(spec, { clientId }) {
           call_terminate: spec.terminate || 120,
           // Somebody looking for a paper goes quiet: after 8 seconds the assistant asks whether they are still there,
           // and only after 15 does it hang up.
-          check_if_user_online: true, trigger_user_online_message_after: 8, hangup_after_silence: 15,
+          check_if_user_online: true, trigger_user_online_message_after: 8, hangup_after_silence: 15, check_user_online_message: STILL_THERE,
+          hangup_after_LLMCall: true, call_cancellation_prompt: OVER,
+          incremental_delay: 400, // Bolna's own advice is 400 to 500 ms; left out, the real service puts in 900 and every reply comes late
           number_of_words_for_interruption: 2, // a "haan" or a cough does not stop the assistant in mid-sentence
           noise_cancellation_level: 85, // shops and streets are loud
           voicemail: spec.category !== 'inbound', // a machine that picks up our call is not talked to; a caller is never taken for one
@@ -151,6 +165,14 @@ export async function placeCall({ agentId, to, from, vars }) {
   return { callId: r.execution_id || r.run_id || r.id || null, status: r.status || 'queued' };
 }
 
+// ---- what was said, as sound ----
+// Only from Bolna itself and by the call's own id: the key never goes to an address that came with a call.
+export async function recording(call) {
+  if (isDry() || !call.recordingUrl) return null;
+  const leg = /\/recordings\/transfer\//.test(call.recordingUrl) ? 'transfer' : 'call';
+  return fetch(`${cfg.bolnaBase}/recordings/${leg}/${encodeURIComponent(call.callId)}`, { headers: { Authorization: `Bearer ${cfg.bolnaKey}` }, signal: AbortSignal.timeout(60000) });
+}
+
 // ---- the account and its phone numbers ----
 // What went wrong, for the person at the console. Never the raw answer: it can repeat what was sent.
 export function bolnaProblem(e) {
@@ -160,15 +182,17 @@ export function bolnaProblem(e) {
   return 'Bolna could not be reached just now. Try again in a minute.';
 }
 const DRY = () => (cfg.bolnaKey ? 'This is a dry run (DRY_RUN is on), so Bolna was not asked.' : 'No Bolna key is set yet (BOLNA_API_KEY), so there is no account to look at.');
+const dollars = (cents) => { const n = asNumber(cents); return n === null ? null : Math.round(n) / 100; };
 const asNumber = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
 // -> { ok, balanceUsd, maxCalls, error }: is the key good, what is left in the wallet (US dollars) and how many calls
-// can run at the same time (a trial account: 2). It never throws.
+// can run at the same time (a trial account: 2). It never throws. Bolna counts money in US cents: a wallet of 251.305
+// is shown as $2.51 on its own dashboard, whatever its description of this request says.
 export async function account() {
   if (isDry()) return { ok: false, dryRun: true, balanceUsd: null, maxCalls: null, error: DRY() };
   try {
     const me = await api('GET', '/user/me', undefined, SCREEN);
-    return { ok: true, balanceUsd: asNumber(me?.wallet), maxCalls: asNumber(me?.concurrency?.max), error: null };
+    return { ok: true, balanceUsd: dollars(me?.wallet), maxCalls: asNumber(me?.concurrency?.max), error: null };
   } catch (e) { return { ok: false, balanceUsd: null, maxCalls: null, error: bolnaProblem(e) }; }
 }
 

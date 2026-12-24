@@ -127,3 +127,9 @@ export function parseWebhook({ body, rawBody, headers }) {
   }
   return { ...base, kind: 'ignored', status: type || 'unknown' };
 }
+
+// What was said, as sound.
+export async function recording(call) {
+  if (isDry()) return null;
+  return fetch(`${cfg.elevenBase}/v1/convai/conversations/${encodeURIComponent(call.callId)}/audio`, { headers: { 'xi-api-key': cfg.elevenKey }, signal: AbortSignal.timeout(60000) });
+}

@@ -1,6 +1,6 @@
 // Client portal: what a business sees about its own assistant. Tenant-scoped by its API key.
 import { h, client, gate, shell, head, kpis, table, tag, callTag, meter, columns, ranked, dialog, confirmDo, toast, fail, flag, field, input, select, transcript, inr, num, dur, when, day, words, monthName, hour,
-  placeCallDialog, signedOut, KEY_GONE, phone, PHONE_HELP, webLink, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
+  placeCallDialog, signedOut, KEY_GONE, phone, PHONE_HELP, webLink, listen, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
   copy, followTag, followNotice, wantsRingBack, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
 import { moreFacts, leftOutNotice, sampleNotice } from '/assets/facts.js';
 import { practiceScreen } from '/assets/practice.js';
@@ -69,7 +69,7 @@ async function openCall(c, after) {
     // Only someone who is waiting for a ring is "called back"; a call to listen to, or a data request, is "handled".
     const called = h('button', { class: 'btn small', type: 'button', text: `Mark as ${wantsRingBack(call) ? 'called back' : 'handled'}`, onclick: () => markHandled(call, (body) => api('POST', `/api/v1/calls/${c.engine}/${encodeURIComponent(c.callId)}/followup`, body), () => { d.close(); after?.(); }) });
     // A call that never connected has no caller on record, only the number that was dialled. That number can still be blocked.
-    const number = call.customer || call.to, rec = webLink(call.recordingUrl, 'Listen to the recording');
+    const number = call.customer || call.to, rec = listen(call, api);
     const d = dialog(`${aLabel(call.agentKey)}, ${when(call.endedAt || call.at)}`, [
       followNotice(call, call.followUpKind === 'data_request' ? 'To see or erase what is held about this number, open "Do not call" and use "A customer\'s data request".' : ''), followedUp(call, SIDES),
       call.status === 'unknown' ? h('div', { class: 'notice' }, h('strong', { text: 'Not confirmed. ' }), UNCONFIRMED) : null,
@@ -250,7 +250,7 @@ function heldDialog(number, x) {
       ['Length', c.seconds ? `${dur(c.seconds)} (minutes : seconds)` : '', ['seconds', 'minutes']], ['Name given', c.name, ['name']], ['Summary', c.summary, ['summary']],
       ['Details noted on the call', c.extracted, ['extracted']], ['Rating given', c.rating ? `${c.rating} of 5` : '', ['rating']],
       ['Follow-up', c.followUp ? [c.followUpReason, FOLLOWED[c.followUp] || words(c.followUp), c.followUpAt ? `on ${stamp(c.followUpAt)}` : ''].filter(Boolean).join(', ') : '', ['followUp', 'followUpReason', 'followUpAt', 'followUpKind']],
-      ['Note written at the follow-up', c.followUpNote, ['followUpNote']], ['Recording', webLink(c.recordingUrl, 'Listen to the recording'), ['recordingUrl']],
+      ['Note written at the follow-up', c.followUpNote, ['followUpNote']], ['Recording', listen(c, api), ['recordingUrl']],
       ['Erased after the retention period', c.purged ? `The transcript, summary, details and the link to the recording were erased${c.purgedAt ? ` on ${stamp(c.purgedAt)}` : ''}.` : '', ['purgedAt']],
       ['', '', ['at', 'endedAt', 'agentKey', 'direction', 'transcript']]]),
     String(c.transcript || '').trim() ? h('details', {}, h('summary', { text: 'What was said (transcript)' }), transcript(c.transcript)) : null,
