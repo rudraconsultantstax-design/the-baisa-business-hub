@@ -55,3 +55,12 @@ test('text that is too long is refused with the reason, and what is saved is sai
   }
   await assert.rejects(updateClient(client.id, { profile: { services: ['s'.repeat(81)] } }), /The service "s+\.\.\." is 81 characters long/);
 });
+
+test('the city is not said twice when the address already names it', async () => {
+  const { client } = await createClient({ name: 'Place Firm', vertical: 'ca_tax', tier: 'growth' });
+  const said = async (profile) => { await updateClient(client.id, { profile }); return (await script(client.id)).match(/Location: .*/)?.[0]; };
+  assert.equal(await said({ address: 'G-02, Vaishali Nagar, jaipur 302021', city: 'Jaipur' }), 'Location: G-02, Vaishali Nagar, jaipur 302021');
+  assert.equal(await said({ address: 'G-02, Vaishali Nagar' }), 'Location: G-02, Vaishali Nagar, Jaipur');
+  assert.equal(await said({ address: '' }), 'Location: Jaipur');
+  assert.equal(await said({ city: '' }), undefined);
+});

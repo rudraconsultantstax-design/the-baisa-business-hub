@@ -25,7 +25,8 @@ export function businessFacts(p) {
   const lines = [
     services.length && `Services: ${services.slice(0, LIMITS.services).map((s) => clean(s, 80)).join('; ')}`,
     p.hours && `Hours: ${clean(p.hours, 160)}`,
-    (p.address || p.city) && `Location: ${clean([p.address, p.city].filter(Boolean).join(', '), 330)}`,
+    // An address usually names its city already.
+    (p.address || p.city) && `Location: ${clean([p.address, String(p.address || '').toLowerCase().includes(String(p.city || '').trim().toLowerCase()) ? '' : p.city].filter(Boolean).join(', ') || p.city, 330)}`,
     languages.length && `Languages the team speaks: ${languages.map((l) => clean(l, 30)).join(', ')}. You yourself speak Hindi and English; for another language offer a call back from the team.`,
     p.website && `Website: ${clean(p.website, 160)}`,
     // The address itself is not given to the AI, so it cannot read it out letter by letter.
