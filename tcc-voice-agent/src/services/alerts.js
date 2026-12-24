@@ -44,13 +44,15 @@ export function alertsFor({ client, customer, agentKey, a, inCampaign = false, n
 }
 
 // A client's own system does not take the events sent to it. Only the host is named: the rest of the address can be a secret.
-export const undeliveredAlert = ({ client, host, why, tries }) =>
-  `${client.name}: its own system at ${host} did not take an event about a call (${why}). It was tried ${tries === 1 ? 'once' : `${tries} times`} and is not sent again by itself. Check that system, send a test event from the client's page, then choose "Send again" next to the events listed there. (Said at most once a day for each client.)`;
+const EVENT = { 'enquiry.created': 'a website enquiry', 'lead.updated': 'a new or changed lead', 'daily.summary': 'the evening summary' };
+export const undeliveredAlert = ({ client, host, type, why, tries }) =>
+  `${client.name}: its own system at ${host} did not take ${EVENT[type] || 'an event about a call'} (${why}). It was tried ${tries === 1 ? 'once' : `${tries} times`} and is not sent again by itself. Check that system, send a test event from the client's page, then choose "Send again" next to the events listed there. (Said at most once a day for each client.)`;
 
 // The evening summary, as one line of text: a WhatsApp template takes no line breaks. `s` comes from services/digest.js.
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const figures = (s) => [`${count(s.answered, 'call', 'calls')} answered`, `${s.notConnected} not connected`, count(s.hotLeads, 'hot lead', 'hot leads'), `${count(s.doNotCall, 'person', 'people')} asked not to be called again`, `${count(s.minutes, 'minute', 'minutes')} on calls`].join(', ');
 export function dailySummary({ client, s }) {
-  const today = [`${count(s.answered, 'call', 'calls')} answered`, `${s.notConnected} not connected`, count(s.hotLeads, 'hot lead', 'hot leads'), `${count(s.doNotCall, 'person', 'people')} asked not to be called again`, `${count(s.minutes, 'minute', 'minutes')} on calls`];
+  const late = s.afterLastSummary ? ` After yesterday's summary there were also: ${figures(s.afterLastSummary)}.` : '';
   const waiting = s.openCallbacks ? `${count(s.openCallbacks, 'person is', 'people are')} still waiting for a call back or an answer, longest first: ${s.oldest.map((o) => `${o.number || 'number not known'} since ${o.since} (${o.reason})`).join('; ')}${s.openCallbacks > s.oldest.length ? `; and ${s.openCallbacks - s.oldest.length} more` : ''}.` : 'Nobody is waiting for a call back.';
-  return `${client.name}, today: ${today.join(', ')}. ${waiting}`;
+  return `${client.name}, today: ${figures(s)}.${late} ${waiting}`;
 }

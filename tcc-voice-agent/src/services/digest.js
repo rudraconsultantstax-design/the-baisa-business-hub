@@ -14,20 +14,38 @@ const FROM_HOUR = 19, SHOWN = 5;
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 const dayName = (iso) => new Date(iso).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
 
-// Counted inside the store; only the few calls that are named are read. A dial nobody could confirm counts as not connected,
-// as it does in the statistics.
-export async function dayFigures(clientId, now = new Date()) {
-  const { day } = ist(now), done = { clientId, day, status: 'completed' }, open = { clientId, followUp: 'open' };
-  const [answered, failed, unknown, doNotCall, hot, usage, openCallbacks, waiting] = await Promise.all([
+// Counted inside the store. A dial nobody could confirm counts as not connected, as it does in the statistics.
+async function dayCounts(clientId, day) {
+  const done = { clientId, day, status: 'completed' };
+  const [answered, failed, unknown, doNotCall, hot, usage] = await Promise.all([
     db.count('calls', done), db.count('calls', { ...done, status: 'failed' }), db.count('calls', { ...done, status: 'unknown' }), db.count('calls', { ...done, outcome: 'opt_out' }),
     Promise.all(HOT_SCORES.map((score) => db.count('calls', { ...done, score }))), db.list('usage', { where: { clientId, day } }),
-    db.count('calls', open), db.list('calls', { where: open, sort: 'endedAt', dir: 'asc', limit: SHOWN }),
   ]);
-  return {
-    day, answered, notConnected: failed + unknown, hotLeads: sum(hot), doNotCall, minutes: Math.round(sum(usage.map((r) => r.seconds || 0)) / 60), openCallbacks,
+  return { answered, notConnected: failed + unknown, hotLeads: sum(hot), doNotCall, seconds: sum(usage.map((r) => r.seconds || 0)) };
+}
+const inMinutes = ({ seconds, ...counts }) => ({ ...counts, minutes: Math.round(seconds / 60) });
+const jobId = (clientId, day) => `daily-summary:${clientId}:${day}`;
+// People ring after seven too. Those calls were in no summary yet, so yesterday is counted again and what came on top of
+// the figures that were sent then is told today. -> null when there was nothing more
+async function afterLastSummary(clientId, now) {
+  const { day } = ist(new Date(now.getTime() - 86400000)), told = (await db.get('jobs', jobId(clientId, day)))?.told;
+  if (!told) return null;
+  const all = await dayCounts(clientId, day), more = Object.fromEntries(Object.keys(all).map((k) => [k, Math.max(0, all[k] - told[k])]));
+  return more.answered || more.notConnected ? inMinutes(more) : null;
+}
+
+// Only the few calls that are named are read.
+async function dayFigures(clientId, now) {
+  const { day } = ist(now), open = { clientId, followUp: 'open' };
+  const [counts, late, openCallbacks, waiting] = await Promise.all([
+    dayCounts(clientId, day), afterLastSummary(clientId, now), db.count('calls', open), db.list('calls', { where: open, sort: 'endedAt', dir: 'asc', limit: SHOWN }),
+  ]);
+  const s = {
+    day, ...inMinutes(counts), afterLastSummary: late, openCallbacks,
     // The summary travels further than an alert does, so it shows enough of a number to recognise it, not all of it.
     oldest: waiting.map((c) => ({ number: maskPhone(c.customer || c.to || ''), since: dayName(c.endedAt || c.at), reason: c.followUpReason || 'Callback needed' })),
   };
+  return { counts, s };
 }
 
 let doneOn = null; // the day this copy has finished with: saves looking again on every pass until midnight
@@ -38,10 +56,10 @@ export async function dailySummaries(now = new Date()) {
   for (const c of await listClients()) {
     if (c.dailySummary === false || c.status === 'churned' || !(c.internal || c.webhookUrl)) continue;
     try {
-      const s = await dayFigures(c.id, now);
+      const { counts, s } = await dayFigures(c.id, now);
       // One record per client and day, so it goes out once, also with two copies of the service or after a restart.
-      if (!(await db.insert('jobs', `daily-summary:${c.id}:${day}`, { clientId: c.id, at: now.toISOString() }))) continue;
-      if (!s.answered && !s.notConnected && !s.openCallbacks) continue; // nothing happened and nobody waits: no message
+      if (!(await db.insert('jobs', jobId(c.id, day), { clientId: c.id, at: now.toISOString(), told: counts }))) continue;
+      if (!s.answered && !s.notConnected && !s.afterLastSummary && !s.openCallbacks) continue; // nothing happened and nobody waits: no message
       const text = dailySummary({ client: c, s });
       if (c.internal) await notifyTeam(text, { clientId: c.id });
       else queueClientEvent(c, 'daily.summary', { ...s, text }, { id: eventIdOf('daily.summary', c.id, day) });

@@ -246,6 +246,20 @@ test('deliveries: the list shows no content, sending again works while there is 
   assert.equal((await env.get('/api/admin/clients/nobody-here/deliveries', ADMIN)).status, 404);
 });
 
+test('sending again by hand does not use up the tries that come by themselves, and the team is still told', async () => {
+  const c = await account(), got = receiver(c.url, () => 404), t0 = Date.now();
+  await emitClientEvent(await getClient(c.id), 'enquiry.created', { number: '+919829077006' }, { id: 'evt_hand' });
+  // Somebody repairs the receiver and presses the button again and again.
+  for (let i = 0; i < 8; i++) assert.equal((await env.post(`/api/admin/clients/${c.id}/deliveries/evt_hand/resend`, {}, ADMIN)).json.delivered, false);
+  let [row] = await outbox(c.id);
+  assert.deepEqual([row.status, row.tries, got.length], ['waiting', 9, 9]);
+  let now = t0 + MIN; // the first try was a moment later than this, and the last press is not repeated within the minute
+  for (const wait of [...WAITS.slice(1), 0]) { now += MIN; await pass(new Date(now)); now += wait * MIN; }
+  [row] = await outbox(c.id);
+  assert.deepEqual([row.status, row.tries, got.length], ['given_up', 14, 14], 'all five later tries were made');
+  assert.match(told(c.name)[0].message, /did not take a website enquiry \(answered 404\)\. It was tried 14 times/, 'and it says what was not taken');
+});
+
 test('the list holds the latest 50', async () => {
   const c = await account(); receiver(c.url);
   const client = await getClient(c.id);
@@ -267,9 +281,10 @@ test('a test event says exactly what the receiver answered, and never repeats wh
   }
   receiver(c.url, () => { throw Object.assign(new Error('fetch failed secret-path'), { cause: { code: 'ECONNREFUSED' } }); });
   const down = await send();
-  assert.deepEqual([down.json.delivered, down.json.status, down.json.note], [false, null, 'The message did not arrive: could not be reached.']);
+  assert.deepEqual([down.json.delivered, down.json.status, down.json.note], [false, null, 'The message did not arrive: the address could not be reached.']);
   receiver(c.url, () => { throw Object.assign(new Error('timeout'), { name: 'TimeoutError' }); });
-  assert.match((await send()).json.note, /no answer within 5 seconds/);
+  // It may have arrived all the same, so nobody is told that it did not.
+  assert.match((await send()).json.note, /^The receiver gave no answer within 5 seconds\. It may have got the message all the same\..*respond immediately/);
   assert.equal((await outbox(c.id)).length, 0, 'a test is not kept');
   await updateClient(c.id, { webhookUrl: '' });
   const none = await send();
@@ -348,6 +363,27 @@ test('a website enquiry goes to the own account\'s system as enquiry.created', a
 });
 
 // ---- "theek hai" is not a confirmation ------------------------------------------------------------------------
+
+test('what people really say when they want something is an enquiry, in Hinglish, Hindi and English', () => {
+  const said = (line, agentKey) => analyzeCall({ transcript: `user: ${line}`, agentKey, seconds: 40 }).outcome;
+  const WANTS = {
+    receptionist: ['appointment mil sakta hai aaj', 'fees batao', 'fees bata dijiye', 'mere ko loan chaiye tha', 'loan chahie', 'document list bhej do', 'whatsapp pe rate bhej dijiye', 'please send me the price list', "I'd like to know the fees",
+      'I am calling about my GST return', 'mera return file karwa do', 'company registration ke liye call kiya tha', 'doctor sahab se milna hai', 'report ready hui ki nahi',
+      'मैं अपॉइंटमेंट लेना चाहता हूं', 'मैं जीएसटी के बारे में जानना चाहती हूं', 'आपकी फीस बताइए', 'अपॉइंटमेंट मिल सकती है', 'मुझे कंपनी रजिस्ट्रेशन करवानी है', 'रेट भेज दीजिए', 'जीएसटी का नोटिस आया है', 'आपका ऑफिस कहाँ है', 'मुझे इनकम टैक्स रिटर्न फाइल करना था'],
+    lead_qualify: ['haan 2 BHK dekh raha hoon', 'budget 40 lakh hai'], reactivation: ['haan abhi bhi interest hai', 'yes please restart it', 'haan phir se shuru kar do'], cart_recovery: ['send me the link again', 'cod available hai kya'],
+  };
+  for (const [agent, lines] of Object.entries(WANTS)) for (const line of lines) assert.equal(said(line, agent), 'enquiry', `${agent}: ${line}`);
+  // Picking up the phone, good manners and thanks are not a wish, with or without a question mark.
+  const NOTHING = {
+    receptionist: ['Hello? Haan ji, theek hai.', 'हैलो? जी ठीक है', 'kya?', 'thanks for the information, bye', 'jaankari ke liye dhanyavaad', 'galti se lag gaya', 'जी धन्यवाद'],
+    lead_qualify: ['Hello? Kaun?', 'Hello? Kaun baat kar raha hai? Achha, theek hai.', 'haan ji, bataiye', 'aap kahan se bol rahe ho?'], feedback: ['haan ji, boliye?', 'staff ne acche se samjhaya, details bhi di', 'bahut madad mili', '5, sab kuch time pe mila tha'],
+  };
+  for (const [agent, lines] of Object.entries(NOTHING)) for (const line of lines) assert.equal(said(line, agent), 'completed', `${agent}: ${line}`);
+  for (const intent of ['No', 'false', 'Nothing specific', 'general']) assert.equal(analyzeCall({ transcript: 'user: ok', agentKey: 'receptionist', seconds: 40, extracted: { intent } }).outcome, 'completed', intent);
+  assert.equal(analyzeCall({ transcript: 'user: ok', agentKey: 'receptionist', seconds: 40, extracted: { intent: 'जीएसटी रजिस्ट्रेशन' } }).outcome, 'enquiry', 'an answer in Hindi letters is an answer');
+  const t = Date.now(); for (const w of ['nahi ', 'haan ji ', 'नहीं ', 'x', '? ']) said(w.repeat(100000 / w.length), 'receptionist');
+  assert.ok(Date.now() - t < 3000, 'a very long call is read in one go, not over and over');
+});
 
 test('an ordinary yes confirms something only on calls that ask for one', () => {
   const said = (transcript, agentKey, extracted) => analyzeCall({ transcript, agentKey, extracted, seconds: 40 }).outcome;
@@ -435,6 +471,20 @@ test('the evening summary goes out once at seven, to the team for the own accoun
   const next = new Date('2026-08-13T15:00:00Z'); got.length = 0;
   await runOnce(next); await flushClientEvents();
   assert.deepEqual(got.filter((g) => g.type === 'daily.summary').map((g) => [g.url, g.data.answered, g.data.openCallbacks]), [[c.url, 0, 2]]);
+});
+
+test('calls after the evening summary are told the next evening, and nothing is told twice', async () => {
+  const c = await account(), got = receiver(c.url), at = (day, time) => new Date(`2026-09-${day}T${time}:00+05:30`);
+  const summary = async (day) => { got.length = 0; await dailySummaries(at(day, '19:01')); await flushClientEvents(); return got.find((g) => g.type === 'daily.summary')?.data; };
+  const ring = (id, day, time) => call(c.id, id, 'user: fees batao', { now: at(day, time), agent: 'feedback', from: '+919829077031' });
+  await ring('late-1', '08', '11:00');
+  const first = await summary('08');
+  assert.deepEqual([first.answered, first.afterLastSummary], [1, null]); assert.ok(!first.text.includes('yesterday'));
+  await ring('late-2', '08', '20:30'); await ring('late-3', '08', '21:10');
+  const second = await summary('09');
+  assert.deepEqual([second.day, second.answered, second.afterLastSummary], ['2026-09-09', 0, { answered: 2, notConnected: 0, hotLeads: 0, doNotCall: 0, minutes: 2 }]);
+  assert.match(second.text, /today: 0 calls answered, .* on calls\. After yesterday's summary there were also: 2 calls answered, 0 not connected, .*2 minutes on calls\. Nobody is waiting/);
+  assert.equal(await summary('10'), undefined, 'they were told once, and a quiet day sends nothing');
 });
 
 test('a client chooses in the portal whether it wants the summary', async () => {

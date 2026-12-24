@@ -22,6 +22,9 @@ export const WAITS = [1, 5, 30, 120, 720]; // minutes from one try to the next; 
 const MAX_TRIES = WAITS.length + 1;
 const TIMEOUT_MS = 5000;
 const later = (now, minutes) => new Date(now.getTime() + minutes * MINUTE).toISOString();
+// A try somebody starts by hand is counted, but it does not use up one of the tries that come by themselves: whoever
+// repairs the receiver presses the button several times, and the event must still arrive afterwards.
+const usedTries = (row) => row.tries - (row.byHand || 0);
 const keyOf = (clientId, eventId) => `${clientId}:${eventId}`;
 // The same facts always give the same id, so an event that is reported twice is one event.
 export const eventIdOf = (...parts) => 'evt_' + sha256(parts.join(':')).slice(0, 16);
@@ -41,7 +44,7 @@ async function post(client, body, { quick = 0 } = {}) {
       const res = await fetch(client.webhookUrl, { method: 'POST', headers, body, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
       r = { ok: res.ok, code: res.status, why: `answered ${res.status}` };
       res.body?.cancel?.().catch(() => {});
-    } catch (e) { r = { ok: false, code: null, why: e?.name === 'TimeoutError' ? `no answer within ${TIMEOUT_MS / 1000} seconds` : 'could not be reached' }; }
+    } catch (e) { r = { ok: false, code: null, why: e?.name === 'TimeoutError' ? `no answer within ${TIMEOUT_MS / 1000} seconds` : 'the address could not be reached' }; }
     // A receiver that is only busy for a moment gets its quick second and third chance, as part of the same try.
     if (r.ok || i >= quick || (r.code && r.code !== 429 && r.code < 500)) return r;
     await new Promise((done) => setTimeout(done, 400 * 2 ** i));
@@ -57,6 +60,7 @@ export function meaning({ ok, code, why }) {
   if (code === 429) return 'The receiver answered 429: it is getting more messages than it accepts at the moment.';
   if (code >= 500) return `The receiver answered ${code}: something went wrong inside it. Look at its own log.`;
   if (code) return `The receiver answered ${code} and did not take the message.`;
+  if (/^no answer/.test(why)) return `The receiver gave ${why}. It may have got the message all the same. It has to answer first and do its work afterwards: in n8n, set the Webhook node to respond immediately.`;
   return `The message did not arrive: ${why}.`;
 }
 
@@ -75,7 +79,7 @@ async function keep(client, type, data, id) {
 // try number n. The winner first writes down that this try is taken and when the next one is due, and only then
 // sends: a server that stops in the middle leaves an event that is tried again, never one that is forgotten.
 const CLAIM_IS_OLD = 10 * MINUTE;
-async function claim(row, n, now) {
+async function claim(row, n, now, byHand) {
   const id = `${row.id}:${n}`;
   if (!(await db.insert('outbox_tries', id, { clientId: row.clientId, eventId: row.eventId, at: now.toISOString() }))) {
     // Taken long ago, and the event still does not know of it: that server stopped in between. The next try is free.
@@ -85,19 +89,20 @@ async function claim(row, n, now) {
   }
   const cur = await db.get('outbox', row.id);
   if (!cur?.body || cur.tries !== n - 1) { await db.del('outbox_tries', id); return false; } // sent, or erased, since it was read
-  await db.patch('outbox', row.id, { tries: n, ...(cur.status === 'waiting' ? { nextAt: later(now, WAITS[n - 1] ?? 10) } : {}) });
+  const next = byHand ? [cur.nextAt, later(now, 1)].sort().at(-1) : later(now, WAITS[usedTries(cur)] ?? 10); // the button only keeps a pass from sending at the same moment
+  await db.patch('outbox', row.id, { tries: n, ...(byHand ? { byHand: (cur.byHand || 0) + 1 } : {}), ...(cur.status === 'waiting' ? { nextAt: next } : {}) });
   return true;
 }
-async function settle(row, client, n, r, { now, byHand }) {
+async function settle(row, client, n, r, { now, byHand, used = usedTries(row) + (byHand ? 0 : 1) }) {
   const seen = { lastAt: now.toISOString(), code: r.code, result: r.why };
-  const end = r.ok ? 'delivered' : r.code === 410 || n >= MAX_TRIES || !client?.webhookUrl ? 'given_up' : null;
+  const end = r.ok ? 'delivered' : r.code === 410 || used >= MAX_TRIES || !client?.webhookUrl ? 'given_up' : null;
   if (!end) return db.patch('outbox', row.id, seen); // the time of its next try was set when this one was taken
   await db.patch('outbox', row.id, { ...seen, status: end, nextAt: null, ...(r.ok ? { body: undefined, number: undefined } : {}) });
   await db.delWhere('outbox_tries', { clientId: row.clientId, eventId: row.eventId });
   // Nobody is told about an address that was taken away on purpose, or about a try somebody is watching.
   if (r.ok || byHand || !client?.webhookUrl) return;
   if (await db.insert('jobs', `events-undelivered:${client.id}:${ist(now).day}`, { clientId: client.id, at: now.toISOString() })) {
-    await notifyTeam(undeliveredAlert({ client, host: new URL(client.webhookUrl).host, why: r.why, tries: n }), { clientId: client.id });
+    await notifyTeam(undeliveredAlert({ client, host: new URL(client.webhookUrl).host, type: row.type, why: r.why, tries: n }), { clientId: client.id });
   }
 }
 // Never throws: a delivery that goes wrong must not disturb whoever started it.
@@ -105,7 +110,7 @@ async function attempt(row, client, { now = new Date(), quick = 0, byHand = fals
   const n = row.tries + 1;
   let onRecord = !row.unsaved;
   if (onRecord) {
-    try { if (!(await claim(row, n, now))) return { ok: false, code: null, why: 'it is being sent at this moment', busy: true }; }
+    try { if (!(await claim(row, n, now, byHand))) return { ok: false, code: null, why: 'it is being sent at this moment', busy: true }; }
     catch (e) {
       log.error('events', 'storage failed while an event was being sent', { clientId: row.clientId, type: row.type, error: e.message });
       if (n > 1) return { ok: false, code: null, why: 'storage is not available' }; // still on record: a later pass sends it
@@ -177,7 +182,7 @@ export async function sendDueEvents(now = new Date()) {
     if (row.nextAt > now.toISOString() || inFlight.size >= MAX_IN_FLIGHT) break;
     const client = await getClient(row.clientId);
     // All tries are used up, but the server stopped before it could write down how the last one ended.
-    track(row.tries >= MAX_TRIES ? settle(row, client, row.tries, { ok: false, code: row.code ?? null, why: row.result || 'no answer on record' }, { now }) : attempt(row, client, { now }));
+    track(usedTries(row) >= MAX_TRIES ? settle(row, client, row.tries, { ok: false, code: row.code ?? null, why: row.result || 'no answer on record' }, { now, used: MAX_TRIES }) : attempt(row, client, { now }));
     started++;
   }
   return started;

@@ -318,7 +318,7 @@ async function connect() {
       { label: 'Use this name', cell: (a) => h('code', { text: a.key }) }, { label: 'What it does', cell: (a) => a.label }, { label: 'Blanks to send in "variables"', cell: blanksOf }, { label: 'Needs consent', cell: (a) => (a.category === 'promotional' ? 'Yes' : 'No') },
     ], me.agents.filter((a) => a.category !== 'inbound'))),
     h('div', { class: 'panel' }, h('h2', { class: 'sub', style: 'margin-top:0', text: 'Receive results' }),
-      h('p', { text: me.client.webhookUrl ? `After every call we send a signed message to ${me.client.webhookUrl}.` : 'Ask us to add your https address and we will send a signed message after every call.' }),
+      h('p', { style: 'overflow-wrap:anywhere', text: me.client.webhookUrl ? `After every call we send a signed message to ${me.client.webhookUrl}.` : 'Ask us to add your https address and we will send a signed message after every call.' }),
       h('p', { class: 'muted', style: 'margin-top:8px', text: 'Each message carries the header X-TCC-Signature: sha256=HMAC(your signing secret, body). Check it before trusting the message.' })),
     h('h2', { class: 'sub', text: 'Alerts and summary' }),
     noticeForm(me.client, { reader: 'you', save: async (body) => { me.client = (await api('PATCH', '/api/v1/me/alerts', body)).client; } }),

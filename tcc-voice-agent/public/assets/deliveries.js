@@ -5,7 +5,7 @@ import { h, table, tag, field, select, input, dialog, confirmDo, toast, fail, co
 
 const KIND = { 'call.completed': 'A finished call', 'call.failed': 'A call that did not connect', 'call.opt_out': 'Somebody asked not to be called', 'lead.updated': 'A new or changed lead', 'enquiry.created': 'A website enquiry', 'daily.summary': 'The evening summary' };
 export const eventName = (type) => KIND[type] || words(String(type || '').replace(/\./g, ' '));
-const STATE = { delivered: () => tag('done', 'Arrived'), waiting: () => tag('warn', 'Will be tried again'), given_up: () => tag('failed', 'Given up') };
+const STATE = { delivered: () => tag('done', 'Arrived'), waiting: (d) => (d.result ? tag('warn', 'Will be tried again') : tag('info', 'Waiting to be sent')), given_up: () => tag('failed', 'Given up') };
 const button = (text, onclick, quiet = true) => h('button', { class: `btn small${quiet ? ' quiet' : ''}`, type: 'button', text, onclick });
 
 // The new secret is shown once the question has closed: it cannot be looked up later.
@@ -31,7 +31,7 @@ export function deliveriesPanel(c, { api, reload }) {
     try {
       const { deliveries } = await api('GET', `/api/admin/clients/${c.id}/deliveries`);
       list.replaceChildren(table([
-        { label: 'Event', cell: (d) => h('strong', { text: eventName(d.type) }) }, { label: 'From', cell: (d) => when(d.at) }, { label: 'State', cell: (d) => (STATE[d.status] || (() => tag('', words(d.status))))() },
+        { label: 'Event', cell: (d) => h('strong', { text: eventName(d.type) }) }, { label: 'From', cell: (d) => when(d.at) }, { label: 'State', cell: (d) => (STATE[d.status] || (() => tag('', words(d.status))))(d) },
         { label: 'Tries', r: true, cell: (d) => num(d.tries) }, { label: 'Last answer', cell: (d) => (d.result ? `${words(d.result)}, ${when(d.lastAt)}` : 'Not sent yet') }, { label: 'Next try', cell: (d) => when(d.nextAt) },
         { label: '', cell: (d) => (d.canResend && c.webhookUrl ? press('Send again', `/api/admin/clients/${c.id}/deliveries/${encodeURIComponent(d.eventId)}/resend`, draw) : null) },
       ], deliveries, { empty: 'No events yet. They are listed here from the next call on.' }));
@@ -53,14 +53,14 @@ export function deliveriesPanel(c, { api, reload }) {
 // Which calls the team hears about at once, and the evening summary. `reader` says who is looking and whose summary it
 // is: 'team' (the reseller's own account), 'client' (the reseller, at a client's page) or 'you' (the client, in the
 // portal). `transcript` adds the one switch that only the reseller has.
-const SUMMARY = {
-  team: 'It goes to the team, the same way as the alerts.', client: 'It goes to the client\'s own system, so it needs an address there.',
-  you: 'It goes to your own system, so it needs an address there. Ask us to add one.',
+const SUMMARY = { // where it goes, and what is missing for that
+  team: ['It goes to the team, the same way as the alerts.', ''], client: ['It goes to the client\'s own system.', ' No address is set for that yet, so nothing is sent.'],
+  you: ['It goes to your own system.', ' We have no address for that yet, so nothing is sent. Ask us to add one.'],
 };
 export function noticeForm(c, { save, reader = 'client', transcript = false }) {
   const check = (on, text, hint) => { const box = input({ type: 'checkbox', checked: on }); return { box, row: h('div', { class: 'field' }, h('label', { class: 'check' }, box, h('span', { text })), h('span', { class: 'hint', text: hint })) }; };
   const on = select([['urgent', 'Only calls that need somebody'], ['every_message', 'Every message taken on an incoming call']], c.alertOn || 'urgent');
-  const daily = check(c.dailySummary !== false, 'Send a summary every evening at 7 pm', `${SUMMARY[reader]} A day without calls, and with nobody waiting, sends nothing.`);
+  const daily = check(c.dailySummary !== false, 'Send a summary every evening at 7 pm', `${SUMMARY[reader][0]}${c.webhookUrl ? '' : SUMMARY[reader][1]} A day without calls, and with nobody waiting, sends nothing.`);
   const spoken = transcript ? check(c.webhookTranscript === true, 'Include what was said (the transcript) in the events', 'Personal data then leaves this service with every call. Switch it on only if the receiving system needs it.') : null;
   const go = h('button', { class: 'btn small', type: 'submit', text: 'Save' });
   const form = h('form', { class: 'form panel' },
