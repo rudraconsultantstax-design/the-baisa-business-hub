@@ -1,5 +1,49 @@
 # Changelog
 
+## v2.1.0 — Practise first, then go live
+
+Everything that is needed to try the product on your own firm before you sell it: practice calls in the browser, a Setup page that says what is missing, and a [test plan](docs/FIRST-TEST.md).
+
+### New
+
+- **Practice calls in the browser.** Talk or type to any assistant from the console or the portal, with a free AI key (`AI_KEY`). It uses the real script and the client's real facts, and shows the result a real call would have: outcome, lead, message to the team, do-not-call entry. No phone number, no voice engine; it works in dry run, and nothing is stored, counted or billed. The voice and the AI model are not the ones used on the phone.
+- **Setup page.** 13 steps for your own account, from the web address to the first real call, each worked out from the real state, with what to do next. It shows the credit left at Bolna.
+- **More facts for the assistant**: prices with a note for each, documents to bring for each service, a booking link, website, city, the languages the team speaks. Facts that are still the samples of the trade are marked, and so is what does not fit.
+- **Handing over to a person.** The assistant can connect a caller who asks for a person, during the hours you set (Bolna, Indian numbers).
+- **A voice for each client** on Bolna: a man's, a woman's or one by name. The assistant speaks of itself to match.
+- **Phone numbers are connected in the console** (Bolna): choose a rented number on the client's page. Incoming calls reach the client's receptionist, and the client's calls go out from it. Vobiz was added as a phone company.
+- **Alerts by Telegram or to any web address**, beside Slack and WhatsApp, and all of them at once if you like. **Send a test alert** tries each one. For each client you choose whether the team hears only of calls that need somebody, or of every message taken on an incoming call.
+- **Encrypted backups.** `GET /backup` hands out one encrypted file for another machine to fetch every night; `backup:token`, `backup:save`, `backup:check` and `backup:restore` on the command line. A restore works between file storage and Postgres in both directions.
+- **Events to a client's software arrive more reliably.** They are kept until they are taken, tried again for about 15 hours, listed on the client's page, and can be sent again by hand. New kinds: `call.failed`, `lead.updated`, `enquiry.created` (your own account), `daily.summary` and `test`.
+- **An evening summary** at 7 pm: your own account's to the team, a client's to its own software.
+- **Daily warnings** to your team when less than 2 dollars of credit is left at Bolna, or when no backup was fetched for two days.
+- **Leads page in the console, and lists you can work with.** Calls, leads, follow-ups and blocked numbers can be searched and come 50 at a time. Calls and leads can be filtered. Calls, leads and follow-ups can be saved as a file for Excel (up to 5,000 rows).
+- **Screens for the phone.** Tables become cards, a number has buttons for ringing and for WhatsApp, and a note can be written when a call was followed up. A number on the do-not-call list has no such buttons.
+- **Overview** starts with today, sets the month beside the same days of the month before, and lists the last alerts.
+
+### Changed
+
+- **Hindi script is understood** as well as Hinglish when the service looks for a request not to be called, a request about personal data, a question or a wish. Figures are in the README under "Known limits".
+- **An enquiry allows sales calls for 7 days**, not without an end. This covers the form on the website and consent records whose source says "enquiry". After that, sales calls need clear consent or a new enquiry.
+- **A new result, "Enquiry"**, for a caller who asked about something. "Theek hai" to a receptionist no longer counts as "Confirmed".
+- **Names of results on the screen**: "Wants a person", "Asked for a later call", "Nobody spoke", "Wants no more calls". The values in the API are the same as before.
+- **Newer models at Bolna**: `gpt-5.4-mini`, `saaras:v4` for listening, `bulbul:v3` for speaking.
+- **On the call**: the line closes by itself after the goodbye, the question after a silence is sent in Hindi for Hindi calls, replies are set to come sooner, a "haan" does not stop the assistant, and the receptionist has up to 5 minutes and a lead call up to 4.
+- **Recordings are played on the page.** The service fetches them from the voice engine for whoever is signed in and notes in the activity log who listened. The link in the API and in events now leads to this service and needs the API key. Zoho no longer gets a link.
+
+### Upgrading from 2.0
+
+Nothing in storage has to be changed by hand. After the new version runs:
+
+1. Look at your settings. Remove `BOLNA_LLM_MODEL=gpt-4.1-mini`: Bolna switches that model off on 31 December 2026. If `BOLNA_VOICE_ID` is set, every client gets that one voice and the choice for each client does nothing: remove it if you want the choice. The voice of version 2.0 (`anushka`) belongs to an older model; if it is still named there, clients get a woman's voice of the new model.
+2. Update the assistants once: `node src/cli.js provision all`, or **Update assistants** on each client's page. Until then they keep the earlier scripts, models and voice. Clients that wait for it are marked **Assistants need updating**.
+3. A number that you connected in Bolna's dashboard goes on working. Connect it once in the console as well, so that it is shown there and outgoing calls use it.
+4. Move fees from **Policies** to **Prices** in each client's details, and replace what is marked as a sample.
+5. Set `BACKUP_KEY`, keep a copy of it away from the server, and have `GET /backup` fetched every night. Set `AI_KEY` for practice calls.
+6. Website enquiries older than 7 days stop allowing sales calls at once. Record clear consent where you have it.
+7. Software that receives events must ignore kinds it does not know. If it adds up results, the new one is `enquiry`. If it opens recordings, it now has to send the API key.
+8. If the console looks odd right after the update, reload the page: a browser may keep the earlier files for up to an hour.
+
 ## v2.0.0 — A product you can resell
 
 Version 1 was a single-firm middleware in front of Bolna. Version 2 is a multi-client platform with a website, a reseller console, a client portal and an API. The version 1 endpoints still answer; see "Upgrading from v1" for what an existing automation has to send.
