@@ -26,7 +26,7 @@ import { hmac, sha256, normalizePhone, newId } from '../util/ids.js';
 import { log } from '../util/log.js';
 import { envStr } from '../config/env.js';
 
-const isMessage = (direction, outcome) => direction === 'inbound' && !['no_response', 'wrong_number', 'not_interested', 'opt_out'].includes(outcome);
+export const isMessage = (direction, outcome) => direction === 'inbound' && !['no_response', 'wrong_number', 'not_interested', 'opt_out'].includes(outcome);
 
 // Signed push to the client's own endpoint:  X-TCC-Signature: sha256=<hmac(eventSecret, body)>
 // `id` is the same every time the same event is sent again, so the receiver can drop a repeat.
@@ -66,7 +66,7 @@ export async function flushClientEvents(timeoutMs = 20000) {
 const eventId = (engine, callId, type) => 'evt_' + sha256(`${engine}:${callId}:${type}`).slice(0, 16);
 
 const ENV_TEMPLATES = { welcome: 'INTERAKT_TPL_WELCOME', payment: 'INTERAKT_TPL_PAYMENT', gst: 'INTERAKT_TPL_GST' };
-async function whatsappFor(client, templateKey) {
+export async function whatsappFor(client, templateKey) {
   if (!templateKey) return null;
   const name = client.whatsapp?.templates?.[templateKey] || (client.internal && ENV_TEMPLATES[templateKey] ? envStr(ENV_TEMPLATES[templateKey]).trim() : null);
   if (!name) return null;

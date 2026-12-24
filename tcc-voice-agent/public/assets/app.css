@@ -140,6 +140,49 @@ dialog footer{display:flex;justify-content:flex-end;gap:var(--s3);padding:var(--
 .gate h1{font-size:26px}
 .gate .err{color:var(--crit);font-weight:600;min-height:1.4em}
 
+/* the practice call (practice.js): set-up, the conversation as bubbles, the result */
+.practice{max-width:980px}
+.practice .hint{font-size:14px;color:var(--ink-2)}
+.practice .gap{margin-top:var(--s3)}
+h2.sub.first{margin-top:0}
+.practice .notice > p + *{margin-top:var(--s2)}
+.call > [role=alert]:empty{margin-top:calc(-1*var(--s4))}
+.call .notice{margin-bottom:0}
+.practice .form > .form:empty{display:none}
+ol.plain{margin:var(--s3) 0 0;padding-left:1.4em;display:grid;gap:6px}
+.opening{border-left:3px solid var(--cobalt);background:var(--cobalt-t);padding:var(--s3) var(--s4);overflow-wrap:anywhere}
+.call{display:grid;gap:var(--s4);max-width:760px}
+.callbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:var(--s3);align-items:center}
+.callbar .who .muted{display:block;font-size:14px}
+.callbar .btn{white-space:nowrap}
+.state{font-weight:700;font-size:18px;line-height:1.25}
+.clock{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.light{width:14px;height:14px;border-radius:50%;background:var(--ink-2)}
+[data-phase=speaking] .light{background:var(--cobalt)}[data-phase=thinking] .light{background:var(--warn)}[data-phase=stuck] .light{background:var(--crit)}
+[data-phase=listening] .light{background:var(--turq)}
+@media (prefers-reduced-motion:no-preference){[data-phase=listening] .light{animation:hear 1.6s ease-out infinite}}
+@keyframes hear{from{box-shadow:0 0 0 0 rgba(18,151,143,.5)}to{box-shadow:0 0 0 12px rgba(18,151,143,0)}}
+.bubbles{display:flex;flex-direction:column;gap:var(--s2);height:clamp(220px,46vh,460px);overflow-y:auto;background:var(--glaze);border:1.5px solid var(--line);border-radius:6px;padding:var(--s4)}
+.bubbles:focus-visible{outline:3px solid var(--marigold);outline-offset:2px}
+.bubble{max-width:82%;padding:9px 14px;border-radius:14px;overflow-wrap:anywhere;line-height:1.45}
+.bubble.them{align-self:flex-start;background:var(--paper);border:1.5px solid var(--line);border-bottom-left-radius:4px}
+.bubble.you{align-self:flex-end;background:var(--cobalt);color:#fff;border-bottom-right-radius:4px}
+.bubble.live{background:var(--cobalt-t);color:var(--ink);font-style:italic}
+.callkeys{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center}
+.callkeys .langs{display:flex;align-items:center;gap:var(--s2);font-size:15px;margin-left:auto}
+.callkeys select,.say input{border:1.5px solid #B9C2D8;border-radius:4px;background:var(--paper)}
+.callkeys select{min-height:36px;padding:4px 8px;font-size:15px}
+.say{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s3)}
+.say input{min-height:46px;padding:10px 12px;width:100%}
+.verdict{display:flex;flex-wrap:wrap;gap:var(--s4) var(--s7);margin:0}
+.verdict dt{font-size:14px;color:var(--ink-2)}.verdict dd{margin:3px 0 0;font-size:18px;font-weight:700}
+.effects,.noted{list-style:none;margin:0;padding:0;display:grid;gap:var(--s3)}
+.effects li{display:grid;gap:2px;border-left:3px solid var(--turq);padding-left:var(--s3);overflow-wrap:anywhere}
+.effects .off{border-color:var(--line);color:var(--ink-2)}
+.noted dt{font-size:14px;color:var(--ink-2)}.noted dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.noted .off dd{font-weight:400;color:var(--ink-2)}
+label.check small{display:block;font-weight:400;font-size:14px;color:var(--ink-2);margin-top:2px}
+
 @media (max-width:860px){
   .shell{grid-template-columns:minmax(0,1fr)}
   .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:var(--s3) var(--s4);gap:var(--s3);border-right:0;border-bottom:1.5px solid var(--line)}
@@ -157,6 +200,9 @@ dialog footer{display:flex;justify-content:flex-end;gap:var(--s3);padding:var(--
   .kv{grid-template-columns:1fr}.kv dt{margin-top:6px}
 }
 @media (max-width:520px){
+  .callbar{grid-template-columns:auto minmax(0,1fr) auto}.callbar .btn{grid-column:1/-1}
+  .callkeys .langs{margin-left:0;width:100%}.callkeys .langs select{flex:1;min-width:0}
+  .call{padding:var(--s4)}.bubble{max-width:90%}.bubbles{height:clamp(200px,38vh,380px);padding:var(--s3)}
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .kpi:nth-child(3n){border-right:1px solid var(--line)}
   .kpi:nth-child(2n){border-right:0}

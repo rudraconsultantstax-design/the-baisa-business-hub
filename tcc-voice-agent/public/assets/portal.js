@@ -3,6 +3,7 @@ import { h, client, gate, shell, head, kpis, table, tag, meter, columns, ranked,
   placeCallDialog, signedOut, KEY_GONE, phone, PHONE_HELP, webLink, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
   copy, followTag, followNotice, wantsRingBack, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
 import { moreFacts, leftOutNotice } from '/assets/facts.js';
+import { practiceScreen } from '/assets/practice.js';
 
 const STORE = 'tcc_client_key';
 // Once signed in, a key the service stops accepting (replaced, account closed) sends every page and every button back to the sign-in gate.
@@ -329,7 +330,7 @@ function start(data) {
   me = data; signedIn = true;
   app = shell({ name: me.client.name, note: 'AI voice assistant', storage: STORE, nav: [
     { id: 'overview', label: 'Overview', view: overview }, { id: 'calls', label: 'Calls', view: calls }, { id: 'leads', label: 'Leads', view: leads }, { id: 'campaigns', label: 'Campaigns', view: campaigns },
-    { id: 'facts', label: 'What it knows', view: facts }, { id: 'dnc', label: 'Do not call', view: doNotCall }, { id: 'invoices', label: 'Invoices', view: invoices }, { id: 'connect', label: 'Connect your software', view: connect },
+    { id: 'facts', label: 'What it knows', view: facts }, { id: 'practice', label: 'Practice call', view: () => practiceScreen({ call: api }) }, { id: 'dnc', label: 'Do not call', view: doNotCall }, { id: 'invoices', label: 'Invoices', view: invoices }, { id: 'connect', label: 'Connect your software', view: connect },
   ] });
 }
 const check = async (key) => { sessionStorage.setItem(STORE, key); try { return await api('GET', '/api/v1/me'); } catch (e) { sessionStorage.removeItem(STORE); throw e; } };

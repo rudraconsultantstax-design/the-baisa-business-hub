@@ -11,6 +11,8 @@ import * as compliance from '../services/compliance.js';
 import * as billing from '../services/billing.js';
 import * as privacy from '../services/privacy.js';
 import { clientStats } from '../services/stats.js';
+import * as practice from '../services/practice.js';
+import { AiError } from '../services/ai.js';
 import { audit } from '../services/audit.js';
 import { inc } from '../util/metrics.js';
 import { normalizePhone, isValidE164 } from '../util/ids.js';
@@ -102,6 +104,25 @@ tenantApi.get('/agents', wrap(async (req, res) => {
 tenantApi.get('/agents/:key/preview', wrap(async (req, res) => {
   if (!agentKeysFor(req.client).includes(req.params.key)) return res.status(404).json({ ok: false, error: 'agent not enabled' });
   res.json({ ok: true, spec: buildAgentSpec(req.client, req.params.key) });
+}));
+
+// ---- practice calls in the browser: the real script and the real judgement, nothing recorded (services/practice.js) ----
+const practise = (work) => wrap(async (req, res) => {
+  try { res.json({ ok: true, ...(await work({ client: req.client, isAdmin: !!req.isAdmin }, req)) }); }
+  catch (e) {
+    if (!(e instanceof AiError)) throw e;
+    // The AI service behind it is our side of the matter: a 503, never its own 401, which a screen would read as
+    // "signed out". What to change in the settings is told to the reseller only.
+    res.status(503).json({ ok: false, code: e.code, error: req.isAdmin ? e.message : e.forClient });
+  }
+});
+tenantApi.get('/practice', wrap(async (req, res) => res.json({ ok: true, ...practice.practiceInfo(req.client, { isAdmin: !!req.isAdmin }) })));
+tenantApi.post('/practice/reply', practise(({ client, isAdmin }, { body }) => practice.reply({ client, isAdmin, agent: body?.agent, vars: body?.vars, history: body?.history })));
+tenantApi.post('/practice/finish', practise(({ client, isAdmin }, { body }) => {
+  const { agent, vars, history, seconds, number, send, noted } = body || {};
+  const to = number === undefined || number === null || number === '' ? null : phoneFrom(number);
+  if (number && !to) throw new ValidationError(NEED_PHONE);
+  return practice.finish({ client, isAdmin, agent, vars, history, seconds, number: to, send: send === true, noted });
 }));
 
 // ---- calls ----
