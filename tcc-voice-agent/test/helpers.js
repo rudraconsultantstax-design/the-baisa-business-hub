@@ -38,7 +38,13 @@ export async function dropSchema(name) {
   await pgQuery(`drop schema if exists ${name} cascade`);
 }
 
+// Many tests look at "today". One that starts a second before midnight in India would see the day change under it, so
+// it waits until the new day has begun.
+const DAY = 86400000, INDIA = 5.5 * 3600000, CLOSE = 8000;
+const clearOfMidnight = async () => { const left = DAY - ((Date.now() + INDIA) % DAY); if (left < CLOSE) await new Promise((r) => setTimeout(r, left + 50)); };
+
 export async function boot({ seedData = true } = {}) {
+  await clearOfMidnight();
   const storage = PG_URL ? { kind: 'postgres', schema: testSchema() } : { kind: 'file', dir: tmpDir() };
   if (PG_URL) await initDb({ kind: 'postgres', url: PG_URL, schema: storage.schema });
   else await initDb({ kind: 'file', dir: storage.dir });

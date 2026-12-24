@@ -50,9 +50,10 @@ async function dayFigures(clientId, now) {
 }
 
 let doneOn = null; // the day this copy has finished with: saves looking again on every pass until midnight
+let waitUntil = 0; // after a summary that reached nobody: tried again an hour later, not on every pass
 export async function dailySummaries(now = new Date()) {
   const { hour, day } = ist(now);
-  if (hour < FROM_HOUR || doneOn === day) return 0;
+  if (hour < FROM_HOUR || doneOn === day || (now.getTime() < waitUntil && now.getTime() > waitUntil - 3600000)) return 0;
   let sent = 0, failed = 0;
   for (const c of await listClients()) {
     if (c.dailySummary === false || c.status === 'churned' || !(c.internal || c.webhookUrl)) continue;
@@ -64,7 +65,7 @@ export async function dailySummaries(now = new Date()) {
       const text = dailySummary({ client: c, s });
       if (c.internal) {
         const r = await notifyTeam(text, { clientId: c.id });
-        if (r.failed.length && !r.delivered.length) { await db.del('jobs', jobId(c.id, day)); failed++; continue; } // nobody got it: a later pass tries again
+        if (r.failed.length && !r.delivered.length) { await db.del('jobs', jobId(c.id, day)); waitUntil = now.getTime() + 3600000; failed++; continue; } // nobody got it
       }
       else queueClientEvent(c, 'daily.summary', { ...s, text }, { id: eventIdOf('daily.summary', c.id, day) });
       sent++;

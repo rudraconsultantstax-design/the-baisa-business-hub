@@ -580,7 +580,8 @@ test('the evening summary of the own account comes later when nobody could be to
   globalThis.fetch = async (u, opts) => { if (!String(u).includes('alerts.example')) return realFetch(u, opts); if (status === 200) got.push(JSON.parse(opts.body).text); return new Response('', { status }); };
   process.env.TEAM_ALERT_URL = 'https://alerts.example/x'; process.env.DRY_RUN = 'false';
   await dailySummaries(at('13', '31')); status = 200;
-  await dailySummaries(at('14', '01')); await dailySummaries(at('14', '02'));
+  await dailySummaries(at('13', '45')); assert.equal(got.length, 0, 'not on every pass');
+  await dailySummaries(at('14', '32')); await dailySummaries(at('14', '33'));
   assert.equal(got.length, 1); assert.match(got[0], /today: 1 call answered, 1 not connected/);
 });
 
