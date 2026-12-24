@@ -16,6 +16,7 @@ import { log } from '../util/log.js';
 import { isDeepStrictEqual } from 'node:util';
 import { whole, lim, phoneFrom, subject, NEED_PHONE, sendToAssistants } from './tenant.js';
 import * as compliance from '../services/compliance.js';
+import { page, withDoNotCall, downloadOf } from '../services/lists.js';
 
 export const adminApi = Router();
 const month = (q) => (billing.isMonth(q) ? q : billing.monthKey());
@@ -100,10 +101,12 @@ adminApi.put('/clients/:id/secrets', wrap(async (req, res) => {
 }));
 
 adminApi.get('/calls', wrap(async (req, res) => {
-  const where = {}; for (const k of ['clientId', 'status', 'outcome']) if (req.query[k]) where[k] = String(req.query[k]);
-  const rows = await db.list('calls', { where, limit: lim(req.query.limit, 100), offset: whole(req.query.offset, 'offset', { def: 0 }) });
-  res.json({ ok: true, calls: rows.map(({ transcript, extracted, ...c }) => c) });
+  const where = {}; for (const k of ['clientId', 'status', 'outcome', 'direction', 'followUp']) if (req.query[k]) where[k] = String(req.query[k]);
+  const { rows, total } = await page('calls', { where, q: req.query.q, limit: lim(req.query.limit, 100), offset: whole(req.query.offset, 'offset', { def: 0 }) });
+  res.json({ ok: true, calls: rows.map(({ transcript, extracted, ...c }) => c), total });
 }));
+// A list across every client was saved to a file (a client's own lists are noted by /api/v1/downloads).
+adminApi.post('/downloads', wrap(async (req, res) => { await audit(req.actor, 'list.download', 'every client', downloadOf(req.body)); res.json({ ok: true }); }));
 adminApi.get('/campaigns', wrap(async (_req, res) => res.json({ ok: true, campaigns: await campaigns.listCampaigns() })));
 
 // Runs `work` but answers after `ms` at the latest; the work carries on in the background.
@@ -177,7 +180,8 @@ adminApi.post('/suppression/remove', wrap(async (req, res) => {
   });
 }));
 
-adminApi.get('/site-leads', wrap(async (_req, res) => res.json({ ok: true, leads: await db.list('site_leads', { limit: 200 }) })));
+// Enquiries from the website belong to the own account, so its do-not-call list counts for them.
+adminApi.get('/site-leads', wrap(async (_req, res) => res.json({ ok: true, leads: await withDoNotCall(await db.list('site_leads', { limit: 200 }), (await clients.listClients()).find((c) => c.internal)?.id) })));
 // ?action=call.place narrows the log to one kind of entry (placing calls writes many rows).
 adminApi.get('/audit', wrap(async (req, res) => {
   const where = req.query.action ? { action: String(req.query.action) } : undefined;

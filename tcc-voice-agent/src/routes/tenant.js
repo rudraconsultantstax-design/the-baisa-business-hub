@@ -12,6 +12,7 @@ import * as billing from '../services/billing.js';
 import * as privacy from '../services/privacy.js';
 import { clientStats } from '../services/stats.js';
 import { audit } from '../services/audit.js';
+import { page, withDoNotCall, downloadOf } from '../services/lists.js';
 import { inc } from '../util/metrics.js';
 import { normalizePhone, isValidE164 } from '../util/ids.js';
 
@@ -105,14 +106,16 @@ tenantApi.get('/agents/:key/preview', wrap(async (req, res) => {
 // ---- calls ----
 tenantApi.get('/calls', wrap(async (req, res) => {
   const where = { clientId: req.client.id };
-  for (const k of ['status', 'agentKey', 'outcome', 'direction', 'campaignId']) if (req.query[k]) where[k] = String(req.query[k]);
-  const rows = await db.list('calls', { where, limit: lim(req.query.limit), offset: whole(req.query.offset, 'offset', { def: 0 }) });
-  res.json({ ok: true, calls: rows.map((c) => callView(req, brief(c))) });
+  for (const k of ['status', 'agentKey', 'outcome', 'direction', 'campaignId', 'followUp']) if (req.query[k]) where[k] = String(req.query[k]);
+  // Every call with one person. Something that is not a number is refused: it would ask for the calls without one.
+  if (req.query.number !== undefined && !(where.customer = phoneFrom(req.query.number))) return needPhone(res);
+  const { rows, total } = await page('calls', { where, q: req.query.q, limit: lim(req.query.limit), offset: whole(req.query.offset, 'offset', { def: 0 }) });
+  res.json({ ok: true, calls: rows.map((c) => callView(req, brief(c))), total });
 }));
 tenantApi.get('/calls/:engine/:callId', wrap(async (req, res) => {
   const c = await db.get('calls', callDocId(req.params.engine, req.params.callId));
   if (!c || c.clientId !== req.client.id) return res.status(404).json({ ok: false, error: 'call not found' });
-  res.json({ ok: true, call: callView(req, c) });
+  res.json({ ok: true, call: callView(req, (await withDoNotCall([c]))[0]) });
 }));
 tenantApi.post('/calls', wrap(async (req, res) => {
   const { agent, to_number, to, variables, vars, consent_ref } = req.body || {};
@@ -126,8 +129,8 @@ tenantApi.post('/calls', wrap(async (req, res) => {
 // `total` is everyone waiting, even when `limit` cuts the list short, so a screen never under-counts the queue.
 tenantApi.get('/followups', wrap(async (req, res) => {
   const where = { clientId: req.client.id, followUp: 'open' };
-  const rows = await db.list('calls', { where, limit: lim(req.query.limit, 100) });
-  res.json({ ok: true, followups: rows.map((c) => callView(req, brief(c))), total: await db.count('calls', where) });
+  const { rows, total } = await page('calls', { where, q: req.query.q, limit: lim(req.query.limit, 100), offset: whole(req.query.offset, 'offset', { def: 0 }) });
+  res.json({ ok: true, followups: rows.map((c) => callView(req, brief(c))), total });
 }));
 const FOLLOWUP_CLAIM_MS = 15000;
 tenantApi.post('/calls/:engine/:callId/followup', wrap(async (req, res) => {
@@ -162,14 +165,20 @@ tenantApi.post('/campaigns', wrap(async (req, res) => {
   const c = await campaigns.createCampaign({ clientId: req.client.id, name: b.name, agentKey: b.agent, contacts: b.contacts, csv: b.csv, startAt: b.start_at, ratePerMin: b.rate_per_min, maxAttempts: b.max_attempts, retryMinutes: b.retry_minutes, defaultVars: b.variables, consentRef: b.consent_ref, start: !!b.start }, req.actor);
   res.status(201).json({ ok: true, campaign: c });
 }));
-tenantApi.get('/campaigns/:id', wrap(async (req, res) => { const c = await own(req, res); if (c) res.json({ ok: true, campaign: c, contacts: await campaigns.listContacts(c.id, { limit: lim(req.query.limit, 200, 5000) }) }); }));
+tenantApi.get('/campaigns/:id', wrap(async (req, res) => { const c = await own(req, res); if (c) res.json({ ok: true, campaign: c, contacts: await withDoNotCall(await campaigns.listContacts(c.id, { limit: lim(req.query.limit, 200, 5000) }), c.clientId) }); }));
 tenantApi.post('/campaigns/:id/:action', wrap(async (req, res) => {
   if (!['start', 'pause', 'cancel'].includes(req.params.action)) return res.status(400).json({ ok: false, error: 'action must be start, pause or cancel' });
   if (await own(req, res)) res.json({ ok: true, campaign: await campaigns.setCampaignStatus(req.params.id, req.params.action, req.actor) });
 }));
 
 // ---- leads, billing ----
-tenantApi.get('/leads', wrap(async (req, res) => res.json({ ok: true, leads: await db.list('leads', { where: { clientId: req.client.id }, limit: lim(req.query.limit, 100) }) })));
+tenantApi.get('/leads', wrap(async (req, res) => {
+  const where = { clientId: req.client.id, ...(req.query.temperature ? { temperature: String(req.query.temperature) } : {}) };
+  const { rows, total } = await page('leads', { where, q: req.query.q, limit: lim(req.query.limit, 100), offset: whole(req.query.offset, 'offset', { def: 0 }) });
+  res.json({ ok: true, leads: rows, total });
+}));
+// The screens make a file of a list by themselves, from the answers above. This only notes that one was made.
+tenantApi.post('/downloads', wrap(async (req, res) => { await audit(req.actor, 'list.download', req.client.id, downloadOf(req.body)); res.json({ ok: true }); }));
 tenantApi.get('/usage', wrap(async (req, res) => res.json({ ok: true, usage: await billing.aggregate(req.client.id, billing.isMonth(req.query.month) ? req.query.month : undefined) })));
 tenantApi.get('/invoices', wrap(async (req, res) => {
   const link = await billing.linkSigner();
