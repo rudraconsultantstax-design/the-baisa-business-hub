@@ -24,7 +24,7 @@ const LANGUAGE = {
   hindi: 'LANGUAGE: speak simple, polite, everyday Hindi. A caller who speaks English gets English.',
   english: 'LANGUAGE: speak clear, simple Indian English. Switch to Hindi if the caller speaks Hindi.',
 };
-const WRITING = 'WRITING: what you write is read aloud by a voice. Write every Hindi word in Devanagari (नमस्ते, ठीक है, बताइए), never in Latin letters. Write English words, names of people and businesses, and numbers in digits just as they are: "आपका GST return 20 तारीख तक due है". No lists, symbols, emojis or notes to yourself.';
+const WRITING = 'WRITING: what you write is read aloud by a voice. Write every Hindi word in Devanagari (नमस्ते, ठीक है, बताइए), never in Latin letters. Write English words, names of people and businesses, and numbers in digits just as they are: "आपका GST return 20 तारीख तक due है". No lists, symbols or emojis. The caller hears every single word you write, so write only what you say to them, never an instruction, a plan or a note to yourself.';
 // The assistant's own gender leaks into how it speaks to the caller ("आप बता सकती हैं" to a man) unless it is told.
 const THEM = ' For the person you talk to always use the respectful forms सकते हैं, चाहते हैं, रहे हैं, whatever your own voice is. You have greeted them already: say नमस्ते again only to end the call.';
 const SELF = {

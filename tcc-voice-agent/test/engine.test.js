@@ -42,11 +42,13 @@ test('the request that creates an assistant has the current models, and only fie
     assert.equal(t.task_config.call_terminate, s.terminate);
     assert.equal(t.task_config.voicemail, s.category !== 'inbound', `${k}: a caller is never taken for an answering machine`);
     assert.equal(t.task_config.hangup_after_LLMCall, true); assert.match(t.task_config.call_cancellation_prompt, /"नमस्ते" at the start is a greeting, not a goodbye/); // or the first word would end the call
-    assert.deepEqual(Object.keys(t.task_config.check_user_online_message), ['hi', 'en']); assert.match(t.task_config.check_user_online_message.hi, /क्या आप line पर हैं/);
+    assert.deepEqual(Object.keys(t.task_config.check_user_online_message), ['hi', 'en']);
+    for (const said of Object.values(t.task_config.check_user_online_message)) assert.match(said, /क्या आप line पर हैं/, 'in Hindi, also when Bolna takes the caller for an English one');
     assert.ok(t.task_config.trigger_user_online_message_after < t.task_config.hangup_after_silence, 'it asks before it hangs up');
     assert.deepEqual([c.input, c.output], [{ provider: 'plivo', format: 'wav' }, { provider: 'plivo', format: 'wav' }]);
   });
   assert.equal(task(spec({ language: 'english' })).tools_config.transcriber.language, 'en');
+  assert.equal(task(spec({ language: 'english' })).task_config.check_user_online_message.en, 'Are you still there?');
 });
 
 test('a GPT-5 model gets temperature 1 whoever provides it, any other model a low one', async () => {

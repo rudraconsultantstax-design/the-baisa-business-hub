@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.1.1 — What the first real call taught us
+
+- **The assistant no longer reads one of its own rules aloud.** On a real call it said "Before ending the call, briefly recap and say goodbye" to the caller. How a call ends is now described instead of ordered, and the script says that the caller hears every word.
+- **"Are you still there?" is asked in Hindi** by an assistant that speaks Hindi, also when the voice service takes the caller for an English one: a phone's own "please stay on the line" was enough for that.
+
+After the update, press **Set up assistants** for each client on Bolna once, so that the assistants get the new script.
+
 ## v2.1.0 — Practise first, then go live
 
 Everything that is needed to try the product on your own firm before you sell it: practice calls in the browser, a Setup page that says what is missing, and a [test plan](docs/FIRST-TEST.md).

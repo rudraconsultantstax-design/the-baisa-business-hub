@@ -59,8 +59,9 @@ const OVER = `The conversation is over only when one of these has happened:
 2. The person asked not to be called again and the assistant has confirmed that it will not happen.
 3. The person said it is a wrong number, or that they cannot talk now, and the assistant has said goodbye.
 "नमस्ते" at the start is a greeting, not a goodbye. It is not over while the person is still asking or answering something, while the assistant waits for an answer, or when the person only said "ok" or "हाँ" in the middle of the conversation. When in doubt, it is not over.`;
-// Said by Bolna itself after a silence. Left alone it says this in English, also on a Hindi call.
-const STILL_THERE = { hi: 'जी, क्या आप line पर हैं?', en: 'Are you still there?' };
+// Said by Bolna itself after a silence, in the language it thinks it has heard. A phone's own "please stay on the line"
+// or a "thanks" is enough for it to think of English, so a Hindi assistant asks in Hindi either way.
+const stillThere = (lang) => ({ hi: 'जी, क्या आप line पर हैं?', en: lang === 'en' ? 'Are you still there?' : 'Hello, क्या आप line पर हैं?' });
 
 // Only fields that Bolna lists for creating an assistant are sent (its page "Create agent", v2), and one that its
 // answers show but the page does not: check_user_online_message.
@@ -92,7 +93,7 @@ export function buildBody(spec, { clientId }) {
           call_terminate: spec.terminate || 120,
           // Somebody looking for a paper goes quiet: after 8 seconds the assistant asks whether they are still there,
           // and only after 15 does it hang up.
-          check_if_user_online: true, trigger_user_online_message_after: 8, hangup_after_silence: 15, check_user_online_message: STILL_THERE,
+          check_if_user_online: true, trigger_user_online_message_after: 8, hangup_after_silence: 15, check_user_online_message: stillThere(lang),
           hangup_after_LLMCall: true, call_cancellation_prompt: OVER,
           incremental_delay: 400, // Bolna's own advice is 400 to 500 ms; left out, the real service puts in 900 and every reply comes late
           number_of_words_for_interruption: 2, // a "haan" or a cough does not stop the assistant in mid-sentence
