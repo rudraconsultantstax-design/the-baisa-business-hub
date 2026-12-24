@@ -158,7 +158,7 @@ test('a demo call asked for outside calling hours names the hours that are reall
     resetRateLimits();
     const r = await env.post('/api/public/lead', { name: 'Asha', phone: '9820770002', consent: true, callMe: true });
     assert.equal(r.status, 201, r.text); assert.equal(r.json.calling, false);
-    assert.equal(r.json.message, `We call between ${start === 13 ? '1 pm and 6 pm' : '1 am and 6 am'}, India time. We will ring you then.`);
+    assert.equal(r.json.message, `We call between ${start === 13 ? '1 pm and 6 pm' : '1 am and 6 am'}, India time. Our team will call you then.`);
   });
   resetRateLimits();
 });

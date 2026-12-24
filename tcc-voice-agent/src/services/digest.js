@@ -17,11 +17,12 @@ const dayName = (iso) => new Date(iso).toLocaleDateString('en-IN', { timeZone: '
 // Counted inside the store. A dial nobody could confirm counts as not connected, as it does in the statistics.
 async function dayCounts(clientId, day) {
   const done = { clientId, day, status: 'completed' };
-  const [answered, failed, unknown, doNotCall, hot, usage] = await Promise.all([
-    db.count('calls', done), db.count('calls', { ...done, status: 'failed' }), db.count('calls', { ...done, status: 'unknown' }), db.count('calls', { ...done, outcome: 'opt_out' }),
+  const [completed, voicemail, failed, unknown, doNotCall, hot, usage] = await Promise.all([
+    db.count('calls', done), db.count('calls', { ...done, direction: 'outbound', outcome: 'no_response' }), db.count('calls', { ...done, status: 'failed' }), db.count('calls', { ...done, status: 'unknown' }), db.count('calls', { ...done, outcome: 'opt_out' }),
     Promise.all(HOT_SCORES.map((score) => db.count('calls', { ...done, score }))), db.list('usage', { where: { clientId, day } }),
   ]);
-  return { answered, notConnected: failed + unknown, hotLeads: sum(hot), doNotCall, seconds: sum(usage.map((r) => r.seconds || 0)) };
+  // A call of ours that only reached a voicemail, or nobody who spoke, was not answered.
+  return { answered: completed - voicemail, notConnected: failed + unknown + voicemail, hotLeads: sum(hot), doNotCall, seconds: sum(usage.map((r) => r.seconds || 0)) };
 }
 const inMinutes = ({ seconds, ...counts }) => ({ ...counts, minutes: Math.round(seconds / 60) });
 const jobId = (clientId, day) => `daily-summary:${clientId}:${day}`;
@@ -61,7 +62,10 @@ export async function dailySummaries(now = new Date()) {
       if (!(await db.insert('jobs', jobId(c.id, day), { clientId: c.id, at: now.toISOString(), told: counts }))) continue;
       if (!s.answered && !s.notConnected && !s.afterLastSummary && !s.openCallbacks) continue; // nothing happened and nobody waits: no message
       const text = dailySummary({ client: c, s });
-      if (c.internal) await notifyTeam(text, { clientId: c.id });
+      if (c.internal) {
+        const r = await notifyTeam(text, { clientId: c.id });
+        if (r.failed.length && !r.delivered.length) { await db.del('jobs', jobId(c.id, day)); failed++; continue; } // nobody got it: a later pass tries again
+      }
       else queueClientEvent(c, 'daily.summary', { ...s, text }, { id: eventIdOf('daily.summary', c.id, day) });
       sent++;
     } catch (e) { failed++; log.error('digest', 'the daily summary failed', { clientId: c.id, error: e.message }); }

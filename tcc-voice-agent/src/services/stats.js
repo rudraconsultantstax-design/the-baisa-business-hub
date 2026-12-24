@@ -10,7 +10,7 @@ import { listClients, savedGstinProblem } from './clients.js';
 import { OUTCOMES } from './outcomes.js';
 import { engineStatus } from '../engines/index.js';
 import { sent as alerts } from '../integrations/notify.js';
-import { suppressionWarning } from '../config/env.js';
+import { suppressionWarning, oldModelWarning } from '../config/env.js';
 
 export const HOT_SCORES = [80, 85]; // the two scores of 70 or more that call analysis gives (services/analysis.js)
 const minutesOf = (rows) => +(rows.reduce((s, r) => s + (r.seconds || 0), 0) / 60).toFixed(2);
@@ -137,7 +137,7 @@ export async function overview(month = billing.monthKey()) {
     // a file is put right (the store's own sentences), why no invoice can be issued yet, every month whose
     // invoices are still waiting for the month-end run (whichever month is being looked at), and a do-not-call
     // expiry that is switched on, and an engine whose AI does not answer about being called again. Plain sentences, ready to show; empty when all is well.
-    notices: [...(await billing.billingNotices()), suppressionWarning(), await engineSilentNotice()].filter(Boolean),
+    notices: [...(await billing.billingNotices()), suppressionWarning(), oldModelWarning(), await engineSilentNotice()].filter(Boolean),
     totals: {
       clients: clients.filter((c) => !c.internal && c.status !== 'churned').length, active: clients.filter((c) => c.status === 'active' && !c.internal).length, trial: clients.filter((c) => c.status === 'trial').length,
       mrr: p.mrr, arr: p.arr, billed: p.billed, issuedTotal: p.issuedTotal, draftTotal: p.draftTotal, outstanding: p.outstanding, monthlyProfit: p.monthlyProfit,
@@ -145,7 +145,7 @@ export async function overview(month = billing.monthKey()) {
       // calls and minutes are the billable ones, exactly as on the invoices. The whole call log (your own
       // account and unanswered calls included) is callsLogged and minutesLogged.
       calls: p.calls, minutes: p.minutes, callsLogged: log.calls, minutesLogged: log.minutes,
-      callsToday: usage.filter((u) => u.day === today && invoiceOf.has(u.clientId)).length,
+      callsToday: usage.filter((u) => u.day === today).length,
     },
     clients: perClient, recentAlerts: alerts.slice(-10).reverse(),
     followUps: (await db.list('calls', { where: { followUp: 'open' }, limit: 25 })).map(({ transcript, extracted, ...c }) => ({ ...c, clientName: clients.find((x) => x.id === c.clientId)?.name || c.clientId })),

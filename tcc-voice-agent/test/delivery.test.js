@@ -505,3 +505,93 @@ test('a caller who asks to be rung at a time raises an alert, because nobody rin
   }
   assert.equal(makesLead({ createsLead: true }, say('wrong number hai bhai', 'receptionist')), false); assert.equal(makesLead({ createsLead: true }, say('mujhe GST number chahiye', 'receptionist')), true);
 });
+
+// ---- what a whole working day brought to light -----------------------------------------------------------------
+
+test('"call me tomorrow" is never forgotten: whoever will not be rung again by the dialer goes to a person', async () => {
+  const c = await account(), said = 'user: abhi busy hoon, kal subah 11 baje call karna';
+  const one = async (id, number, over = {}) => { await call(c.id, id, said, { agent: 'payment_reminder', from: number, data: { callback_time: 'tomorrow 11 am' }, ...over }); return db.get('calls', `bolna:${id}`); };
+  const single = await one('cb-1', '+919829077031');
+  assert.deepEqual([single.outcome, single.followUp, single.followUpKind, single.followUpReason], ['callback', 'open', 'callback', 'Asked for a call back (tomorrow 11 am)']);
+  assert.equal(told('+919829077031').length, 1);
+  await flushClientEvents();
+  const [row] = (await outbox(c.id)).filter((r) => r.type === 'call.completed');
+  if (row?.data) assert.deepEqual(row.data.followUp, { kind: 'callback', reason: 'Asked for a call back (tomorrow 11 am)' });
+
+  // In a campaign the dialer rings again while it has a try left; after the last try a person has to.
+  await db.put('campaigns', 'cb-camp', { clientId: c.id, name: 'Fees', agentKey: 'payment_reminder', status: 'running', maxAttempts: 2, retryMinutes: 60 });
+  for (const [n, attempts] of [[1, 1], [2, 2]]) {
+    const id = `cb-camp-${n}`, to = `+91982907704${n}`;
+    await db.put('campaign_contacts', `cc-${n}`, { clientId: c.id, campaignId: 'cb-camp', to, status: 'calling', attempts, callId: id });
+    await db.put('calls', `bolna:${id}`, { clientId: c.id, agentKey: 'payment_reminder', engine: 'bolna', callId: id, to, direction: 'outbound', status: 'queued', contactId: `cc-${n}`, campaignId: 'cb-camp', attempt: attempts, day: '2026-08-12', month: '2026-08', at: new Date().toISOString() });
+    await one(id, to);
+  }
+  assert.equal((await db.get('campaign_contacts', 'cc-1')).status, 'retry'); assert.equal((await db.get('calls', 'bolna:cb-camp-1')).followUp, null); assert.equal(told('+919829077041').length, 0);
+  assert.equal((await db.get('campaign_contacts', 'cc-2')).status, 'done'); assert.equal((await db.get('calls', 'bolna:cb-camp-2')).followUp, 'open'); assert.equal(told('+919829077042').length, 1);
+});
+
+test('a second call that is cut off, or a wrong number, does not touch the lead of the first call', async () => {
+  const c = await account(), from = '+919829077051', lead = () => db.get('leads', `${c.id}:${from}`);
+  await call(c.id, 'keep-1', 'user: urgent hai, aaj hi appointment chahiye', { from }); const first = await lead();
+  assert.equal(first.temperature, 'hot');
+  await call(c.id, 'keep-2', '', { from, conversation_duration: 3 }); await call(c.id, 'keep-3', 'user: sorry wrong number', { from });
+  assert.deepEqual(await lead(), first);
+  await call(c.id, 'keep-4', 'user: sorry wrong number', { from: '+919829077052' });
+  assert.equal(await db.get('leads', `${c.id}:+919829077052`), null);
+  await flushClientEvents();
+  assert.equal((await outbox(c.id)).filter((r) => r.type === 'lead.updated').length <= 1, true);
+});
+
+test('no credit left at the voice service: the campaign waits, and nobody counts as tried', async () => {
+  const c = await account();
+  await db.put('campaigns', 'nc', { clientId: c.id, name: 'GST August', agentKey: 'payment_reminder', status: 'running', maxAttempts: 2, retryMinutes: 60 });
+  for (const n of [1, 2]) {
+    await db.put('campaign_contacts', `nc-${n}`, { clientId: c.id, campaignId: 'nc', to: `+91982907706${n}`, status: 'calling', attempts: 1, callId: `nc-call-${n}` });
+    await db.put('dial_claims', `nc-${n}:1`, { contactId: `nc-${n}`, attempt: 1, at: new Date().toISOString() });
+    await db.put('calls', `bolna:nc-call-${n}`, { clientId: c.id, agentKey: 'payment_reminder', engine: 'bolna', callId: `nc-call-${n}`, to: `+91982907706${n}`, direction: 'outbound', status: 'queued', contactId: `nc-${n}`, campaignId: 'nc', attempt: 1, day: '2026-08-12', month: '2026-08', at: new Date().toISOString() });
+    await processCallEvent(event(c.id, 'payment_reminder', { id: `nc-call-${n}`, status: 'balance-low', telephony_data: { call_type: 'outbound', to_number: `+91982907706${n}` } }));
+    const contact = await db.get('campaign_contacts', `nc-${n}`);
+    assert.deepEqual([contact.status, contact.attempts, await db.get('dial_claims', `nc-${n}:1`)], ['queued', 0, null]);
+  }
+  const camp = await db.get('campaigns', 'nc');
+  assert.equal(camp.status, 'paused'); assert.match(camp.pauseReason, /no credit left/);
+  assert.equal(told('Campaign "GST August"').length, 1, 'told once');
+});
+
+test('an alert address that never answers holds the voice service up for a few seconds only, and the events are safe before', async (t) => {
+  const c = await account({ alertOn: 'every_message' }), got = receiver(c.url), before = { ...process.env };
+  t.after(() => { for (const k of ['DRY_RUN', 'TEAM_ALERT_URL']) if (before[k] === undefined) delete process.env[k]; else process.env[k] = before[k]; });
+  const inner = globalThis.fetch; let let_go; const hang = new Promise((r) => { let_go = r; });
+  globalThis.fetch = (u, opts) => (String(u).includes('alerts.example') ? hang.then(() => new Response('', { status: 200 })) : inner(u, opts));
+  process.env.TEAM_ALERT_URL = 'https://alerts.example/x'; process.env.DRY_RUN = 'false';
+  const t0 = Date.now(); const done = call(c.id, 'slow-1', 'user: manager se baat karni hai', { from: '+919829077071' });
+  await new Promise((r) => setTimeout(r, 600)); assert.equal((await outbox(c.id)).some((r) => r.type === 'call.completed') || got.some((g) => g.type === 'call.completed'), true, 'on record while the alert still hangs');
+  await done; const ms = Date.now() - t0; assert.ok(ms < 4500, `${ms} ms`);
+  let_go(); await new Promise((r) => setTimeout(r, 100));
+  const { steps, processedAt } = await db.get('calls', 'bolna:slow-1'); assert.ok(processedAt && steps.alert, 'the alert is noted once it has arrived');
+});
+
+test('the evening summary of the own account comes later when nobody could be told at seven; a voicemail is no answered call', async (t) => {
+  const before = { ...process.env }, day = '2026-09-02', at = (h, m) => new Date(`${day}T${h}:${m}:00Z`);
+  t.after(() => { for (const k of ['DRY_RUN', 'TEAM_ALERT_URL']) if (before[k] === undefined) delete process.env[k]; else process.env[k] = before[k]; });
+  await call('tcc', 'down-1', 'user: mujhe GST number chahiye', { now: at('06', '00') });
+  await call('tcc', 'down-2', '', { agent: 'payment_reminder', from: '+919829077081', now: at('06', '10'), data: {} });
+  let status = 400; const got = [];
+  globalThis.fetch = async (u, opts) => { if (!String(u).includes('alerts.example')) return realFetch(u, opts); if (status === 200) got.push(JSON.parse(opts.body).text); return new Response('', { status }); };
+  process.env.TEAM_ALERT_URL = 'https://alerts.example/x'; process.env.DRY_RUN = 'false';
+  await dailySummaries(at('13', '31')); status = 200;
+  await dailySummaries(at('14', '01')); await dailySummaries(at('14', '02'));
+  assert.equal(got.length, 1); assert.match(got[0], /today: 1 call answered, 1 not connected/);
+});
+
+test('the enquiry alert says whether the visitor wants to be called and is not being rung', async () => {
+  const form = { name: 'Night Visitor', phone: '9829077091', consent: true };
+  await env.post('/api/public/lead', form); assert.doesNotMatch(told('+919829077091')[0].message, /asked to be called/);
+  await env.post('/api/public/lead', { ...form, phone: '9829077092', callMe: true }); assert.match(told('+919829077092')[0].message, /asked to be called and the assistant is not ringing them: please call them/);
+});
+
+test('with a number for handing calls over, the alert says the caller may have been connected already', () => {
+  const a = analyzeCall({ transcript: 'user: mujhe CA se baat karni hai', agentKey: 'receptionist', seconds: 40 }), base = { name: 'Sharma & Co', engine: 'bolna' };
+  const say = (client) => alertsFor({ client, customer: '+919829077095', agentKey: 'receptionist', a }).join(' ');
+  assert.doesNotMatch(say({ ...base, profile: {} }), /connected them already/); assert.match(say({ ...base, profile: { transferPhone: '+911412345678' } }), /may have connected them already/);
+});

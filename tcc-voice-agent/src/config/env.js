@@ -152,6 +152,11 @@ export function suppressionWarning(days = cfg.suppressionDays) {
   return days > 0 ? `Do-not-call requests end after ${days} days because OPTOUT_SUPPRESSION_DAYS is set to ${days}: after that, a person who asked not to be called can be called again. To keep every request for good, remove OPTOUT_SUPPRESSION_DAYS (or leave it empty) and restart.` : null;
 }
 
+// The first versions of .env.example set this model by name, so a copied .env still asks for it.
+export function oldModelWarning(model = cfg.llmModel) {
+  return model === 'gpt-4.1-mini' ? 'BOLNA_LLM_MODEL is set to gpt-4.1-mini, which Bolna switches off on 31 December 2026: assistants that use it stop answering then. Remove that line, restart, and choose "Update assistants" for every client.' : null;
+}
+
 // Settings that would stop an invoice or put a wrong figure on one. Shown by `npm run tcc -- doctor` and at
 // start-up, always as a warning: none of them stops the service from starting.
 export function billingConfigProblems() {

@@ -1,4 +1,4 @@
-import { cfg, envNum, envStr, suppressionWarning } from './config/env.js';
+import { cfg, envNum, envStr, suppressionWarning, oldModelWarning } from './config/env.js';
 import { initDb, db, onStoreLost, storeLostLine } from './db/index.js';
 import { seed, findOutdatedAssistants } from './services/clients.js';
 import { createApp } from './app.js';
@@ -49,8 +49,9 @@ const server = app.listen(cfg.port, cfg.host, async (err) => {
   console.log(`   Site /   ·  Console /admin   ·  Client portal /portal   ·  Health /health\n`);
   // A warning, never a reason not to start: an .env copied from an older example still sets an expiry for do-not-call requests.
   if (suppressionWarning()) console.warn(`⚠️  ${suppressionWarning()}\n`);
+  if (oldModelWarning()) console.warn(`⚠️  ${oldModelWarning()}\n`);
   // After an update of this software: which accounts have assistants on the engine from the version before?
-  findOutdatedAssistants().then((old) => { if (old.length) console.warn(`⚠️  ${old.length} client(s) have assistants from an earlier version on the voice engine. Update them in the console, or run: node src/cli.js provision all\n`); }).catch(() => { /* storage trouble is reported by whatever needs it next */ });
+  findOutdatedAssistants().then((old) => { if (old.length) console.warn(`⚠️  ${old.length} client(s) have assistants from an earlier version on the voice engine. Open each of them in the console and choose "Update assistants".\n`); }).catch(() => { /* storage trouble is reported by whatever needs it next */ });
 });
 
 // Shutting down: stop taking requests, let the call being placed finish and be recorded, let the events for

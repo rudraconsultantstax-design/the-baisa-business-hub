@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cfg, billingConfigProblems, sellerGstinProblem, suppressionWarning } from './config/env.js';
+import { cfg, billingConfigProblems, sellerGstinProblem, suppressionWarning, oldModelWarning } from './config/env.js';
 import { initDb, db } from './db/index.js';
 import * as clients from './services/clients.js';
 import * as billing from './services/billing.js';
@@ -22,6 +22,8 @@ import { channelsOn, channelLabel, halfSet } from './integrations/notify.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const [cmd, ...rest] = process.argv.slice(2);
 const flags = Object.fromEntries(rest.filter((a) => a.startsWith('--')).map((a) => { const [k, ...v] = a.slice(2).split('='); return [k, v.length ? v.join('=') : true]; }));
+// --name "Asha Clinic" is written as often as --name="Asha Clinic".
+rest.forEach((a, i) => { if (flags[a.slice(2)] === true && a.startsWith('--') && !['force', 'finalize'].includes(a.slice(2)) && rest[i + 1] && !rest[i + 1].startsWith('--')) flags[a.slice(2)] = rest[i + 1]; });
 const args = rest.filter((a) => !a.startsWith('--'));
 // For the person at the keyboard, not for a log: a new key is shown here once.
 const out = (...a) => process.stdout.write(`${a.map(String).join(' ')}\n`);
@@ -55,7 +57,7 @@ async function doctor() {
   let storeProblems = []; try { storeProblems = (await db.problems()).map((p) => p.message); } catch { /* storage is not reachable: said above */ }
   const s = cfg.seller;
   const numberProblem = billing.invoiceNumberProblem();
-  const gstinProblem = sellerGstinProblem(), optOutExpiry = suppressionWarning();
+  const gstinProblem = sellerGstinProblem(), optOutExpiry = suppressionWarning(), oldModel = oldModelWarning();
   const sellerProblems = billingConfigProblems().filter((p) => p !== numberProblem && p !== gstinProblem);
   // [what, ok, note, must be right before going live]
   let outdated = []; try { outdated = await clients.findOutdatedAssistants({ mark: false }); } catch { /* storage is not reachable: said above */ }
@@ -67,6 +69,7 @@ async function doctor() {
     ['PUBLIC_BASE_URL is https', /^https:\/\//.test(cfg.publicBaseUrl), cfg.publicBaseUrl, true],
     ['A voice engine is connected', Object.values(e).includes('live'), `bolna=${e.bolna}, elevenlabs=${e.elevenlabs}${cfg.dryRun ? ' (DRY_RUN=true)' : ''}`, true],
     ['Assistants on the engine are up to date', !outdated.length, outdated.length ? `behind this version: ${outdated.slice(0, 5).map((c) => c.id).join(', ')}${outdated.length > 5 ? ` and ${outdated.length - 5} more` : ''}. Run "node src/cli.js provision all"` : 'they hold the current scripts and questions'],
+    ['The AI model goes on working', !oldModel, oldModel || cfg.llmModel],
     ['ElevenLabs webhook secret set', e.elevenlabs !== 'live' || !!cfg.elevenWebhookSecret, 'only needed when ElevenLabs is used'],
     ['Seller GSTIN set and valid', !gstinProblem, gstinProblem || 'printed on every tax invoice; no invoice is issued without it'],
     ['Seller state agrees with the GSTIN', !sellerProblems.length, sellerProblems[0] || `invoices are issued from ${stateLabel(s.stateCode, s.state)}`],

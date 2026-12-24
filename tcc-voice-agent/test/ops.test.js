@@ -515,3 +515,10 @@ test('with a rented number the credit warning comes while the month\'s rent can 
     const e = await engine(); assert.equal(e.state, 'todo'); assert.match(e.detail, /only \$5\.20 of credit is left.*takes the number away/);
   }));
 });
+
+test('a setting that asks for the AI model Bolna switches off is said on the overview', async (t) => {
+  const env = await boot(); t.after(env.close);
+  const notices = async () => (await env.get('/api/admin/overview', ADMIN)).json.notices.join(' ');
+  assert.doesNotMatch(await notices(), /gpt-4\.1-mini/);
+  await withEnv({ BOLNA_LLM_MODEL: 'gpt-4.1-mini' }, async () => assert.match(await notices(), /switches off on 31 December 2026.*Update assistants/));
+});

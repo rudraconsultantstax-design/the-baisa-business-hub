@@ -199,6 +199,7 @@ async function effectsOf({ client, isAdmin, spec, a, customer, name, alerts, mes
     if (!teamReached()) add('Message to the team', false, `As things are, nobody would get it: no way to reach the team is set up yet. ${isAdmin ? 'Add Slack, WhatsApp, Telegram or an address of your own in the server settings.' : 'Please ask us to set one up.'}`);
   } else add('Message to the team', false, 'None. The team is told straight away about hot leads, unhappy callers, people who ask for a person or a certain time, and people who want no more calls.');
   if (a.escalate || message) add('Follow-up list', true, `The call stays on the follow-up list until somebody marks it as handled. Reason: ${a.escalateReason || 'Message taken'}.`);
+  if (a.outcome === 'callback' && !a.callbackReason) add('Another call', true, 'In a campaign the assistant rings again the next day, if it has a try left. After a single call, or after the last try, the team is told instead, and the call stays on the follow-up list.');
   if (!a.optOut) {
     if (makesLead(spec, a)) add('Lead', true, `${name || 'The person'} is saved under Leads: ${a.temperature}, score ${a.score} of 100.${client.crm?.type === 'zoho' ? ' The lead is also written to Zoho CRM, when that is connected.' : ''}`);
     if (spec.template) {
@@ -207,7 +208,7 @@ async function effectsOf({ client, isAdmin, spec, a, customer, name, alerts, mes
     }
   }
   add('The business\'s own software', !!client.webhookUrl, client.webhookUrl
-    ? `The result goes to ${hostOf(client.webhookUrl)} as "call.completed"${a.optOut ? ', followed by "call.opt_out"' : ''}.` : 'No address is set up, so nothing is sent.');
+    ? `The result goes to ${hostOf(client.webhookUrl)} as "call.completed"${a.optOut ? ', followed by "call.opt_out"' : makesLead(spec, a) ? ', followed by "lead.updated"' : ''}.` : 'No address is set up, so nothing is sent.');
   return out;
 }
 

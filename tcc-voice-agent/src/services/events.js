@@ -33,7 +33,8 @@ const consoleUrl = () => `${cfg.publicBaseUrl}/admin`;
 // What "call.completed" says about a call. A practice call (services/practice.js) is described by the same lines, so
 // the receiving software can be tried out with exactly what a real call will send it.
 // Somebody who dialled a wrong number wants nothing from this business.
-export const makesLead = (spec, a) => !!spec.createsLead && !a.optOut && a.outcome !== 'wrong_number';
+// And a call that was cut off says nothing new: it must not wipe what the person wanted an hour ago.
+export const makesLead = (spec, a) => !!spec.createsLead && !a.optOut && !['wrong_number', 'no_response'].includes(a.outcome);
 export const callFacts = ({ spec, a, callId, direction, number, name, seconds, followUp, isLead, recordingUrl = null, attempt = 1, campaignId = null }) => ({
   callId, agent: spec.key, agentLabel: spec.label, direction, number, name: name || null, seconds, outcome: a.outcome, score: a.score, temperature: a.temperature, sentiment: a.sentiment,
   needsHuman: a.needsHuman, followUp, isLead, rating: a.rating, summary: a.summary, extracted: a.fields, recordingUrl, optOut: !!a.optOut, attempt, campaignId, consoleUrl: consoleUrl(),
@@ -70,6 +71,7 @@ const isFinished = (c) => c?.status === 'completed' && (!!c.processedAt || !c.st
 
 // Engines sometimes deliver one webhook twice at the same moment, or a failure status and "completed" together.
 // Reports about one call are handled one after the other, so the second sees what the first left behind.
+const ALERT_WAIT_MS = 3000; // for the alerts of one call; slower ones go on in the background
 const busy = new Map();
 export async function processCallEvent(evt, { now = new Date() } = {}) {
   if (!evt || evt.kind === 'ignored') return { ok: true, ignored: evt?.status || 'unknown' };
@@ -128,7 +130,7 @@ async function processOne(evt, id, now) {
     };
     await db.put('calls', id, doc);
     if (placed?.hold) await compliance.releaseMinutes({ id: placed.hold }); // the call is over and used no minutes: the ones held for it are free
-    if (doc.contactId) await onCallResult({ contactId: doc.contactId, callId: evt.callId, attempt: doc.attempt, kind: 'failed', reason: doc.failureReason, now });
+    if (doc.contactId) await onCallResult({ contactId: doc.contactId, callId: evt.callId, attempt: doc.attempt, kind: 'failed', reason: doc.failureReason, noCredit: evt.status === 'balance-low', now });
     // The same call can still turn out to have connected (see above): then call.completed follows, and that one counts.
     (await keepClientEvents(client, [['call.failed', { callId: evt.callId, agent: agentKey, agentLabel: spec.label, direction, number: doc.customer || null, reason: doc.failureReason, attempt: doc.attempt ?? 1, campaignId: doc.campaignId || null, consoleUrl: consoleUrl() }, eventIdOf(evt.engine, evt.callId, 'call.failed')]]))();
     return { ok: true, failed: true, reason: doc.failureReason };
@@ -164,6 +166,7 @@ async function processOne(evt, id, now) {
     day: placed?.day || ist.day, month: placed?.status === 'completed' ? placed.month : ist.month, endedAt: resumed ? placed.endedAt : now.toISOString(), steps,
   };
   await db.put('calls', id, call);
+  const alerts = []; // what the team is told: sent together once the events are on record, and waited for only briefly
   const mark = async (step) => { steps[step] = now.toISOString(); await db.patch('calls', id, { steps }); };
   const result = { ok: true, executionId: evt.callId, agentKey, clientId, billed: true, customerCaptured: !!customer, outcome: a.outcome, score: a.score };
   if (resumed) result.resumed = true;
@@ -183,15 +186,20 @@ async function processOne(evt, id, now) {
 
   // 4) The campaign contact gets its result before anything that talks to another service, so a slow CRM or a
   //    failed WhatsApp message can never leave a finished contact waiting to be rung again.
-  if (call.contactId) await onCallResult({ contactId: call.contactId, callId: evt.callId, attempt: call.attempt, kind: 'completed', outcome: a.outcome, now });
+  const contact = call.contactId ? await onCallResult({ contactId: call.contactId, callId: evt.callId, attempt: call.attempt, kind: 'completed', outcome: a.outcome, now }) : null;
+  // "Call me tomorrow", and the dialer will not: a single call, the last try of a campaign, a caller. Then a person has to.
+  if (a.outcome === 'callback' && !a.callbackReason && contact?.status !== 'retry') {
+    const time = String(a.fields.callback_time || '').slice(0, 60);
+    a.callbackReason = `Asked for a call back${time ? ` (${time})` : ''}`; a.escalate = true;
+    a.escalateReason = [a.escalateReason, a.callbackReason].filter(Boolean).join('; ');
+    Object.assign(call, { followUp: call.followUp === 'done' ? 'done' : 'open', followUpReason: a.escalateReason, followUpKind: 'callback' });
+    await db.patch('calls', id, { followUp: call.followUp, followUpReason: call.followUpReason, followUpKind: call.followUpKind });
+  }
 
   // A request to see or delete personal data is for a person to answer, whoever made it (also someone who opted
   // out in the same breath). The software deletes and sends nothing on the strength of a transcript.
   if (a.dataRequest) {
-    if (!steps.dataAlert) {
-      await notifyTeam(dataRequestAlert({ client, customer, agentKey, kind: a.dataRequest }), { clientId, callId: evt.callId, name });
-      await mark('dataAlert');
-    }
+    if (!steps.dataAlert) alerts.push(['dataAlert', dataRequestAlert({ client, customer, agentKey, kind: a.dataRequest }), { clientId, callId: evt.callId, name }]);
     result.dataRequest = a.dataRequest;
   }
   // An account that should not be taking calls any more is still answered while its number points at the assistant.
@@ -200,7 +208,7 @@ async function processOne(evt, id, now) {
   let lead = null; // as it stands in the ledger after this call
   if (a.optOut) {
     // No lead, no WhatsApp, no further attempts.
-    if (!steps.alert) { await notifyTeam(optOutAlert({ client, customer }), { clientId, callId: evt.callId, name }); await mark('alert'); }
+    if (!steps.alert) alerts.push(['alert', optOutAlert({ client, customer }), { clientId, callId: evt.callId, name }]);
     Object.assign(result, { optOut: true, suppressed: !!customer });
   } else {
     // 5) Lead capture: our own ledger (always) + the client's CRM. A repeat for the same call does not count twice.
@@ -227,13 +235,10 @@ async function processOne(evt, id, now) {
 
     // 7) Escalate hot leads / unhappy customers / requests for a human, and every message if the client wants that.
     const ring = followUpAlert({ client, customer, agentKey, a, name, message });
-    if (ring && !steps.alert) { await notifyTeam(ring, { clientId, callId: evt.callId, name, summary: a.summary }); await mark('alert'); }
+    if (ring && !steps.alert) alerts.push(['alert', ring, { clientId, callId: evt.callId, name, summary: a.summary }]);
     // Not a clear "stop": the number is NOT blocked, and nobody is asked to ring back. Someone listens and decides.
     if (a.optOutUnsure) {
-      if (!steps.checkAlert) {
-        await notifyTeam(checkAlert({ client, customer, agentKey, kind: a.optOutUnsure, inCampaign: !!call.contactId }), { clientId, callId: evt.callId, name, summary: a.summary });
-        await mark('checkAlert');
-      }
+      if (!steps.checkAlert) alerts.push(['checkAlert', checkAlert({ client, customer, agentKey, kind: a.optOutUnsure, inCampaign: !!call.contactId }), { clientId, callId: evt.callId, name, summary: a.summary }]);
       result.optOutCheck = a.optOutUnsure;
     }
     if (a.escalate) result.escalated = true;
@@ -250,6 +255,8 @@ async function processOne(evt, id, now) {
   if (lead) { const { clientId: _, purged, ...rest } = lead; events.push(['lead.updated', { ...rest, consoleUrl: consoleUrl() }, idFor('lead.updated')]); }
   if (a.optOut) events.push(['call.opt_out', { callId: evt.callId, number: customer }, idFor('call.opt_out')]);
   const send = await keepClientEvents(client, events);
+  const told = Promise.all(alerts.map(async ([step, text, meta]) => { await notifyTeam(text, meta); await mark(step); })).catch((e) => log.error('events', 'an alert could not be noted', { error: e.message }));
+  await Promise.race([told, new Promise((r) => setTimeout(r, ALERT_WAIT_MS).unref())]);
 
   // 9) Done. From here a repeat of this webhook is a duplicate.
   await db.patch('calls', id, { processedAt: now.toISOString(), steps });

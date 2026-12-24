@@ -24,9 +24,11 @@ export function messageAlert({ client, customer, agentKey, a, name = '' }) {
 // The one alert about ringing somebody back. As a rule only a caller who needs a person raises one. A client that wants
 // to hear of every message (alertOn 'every_message') gets the message itself, also for those callers: never two alerts
 // about one call. A call that has to be checked, or that asks about personal data, has an alert of its own.
+// With a number for handing calls over, the caller may have been put through already: the engine does not say so.
+const maybeConnected = (client, a) => (client.profile?.transferPhone && client.engine === 'bolna' && /^Asked for a person/.test(a.callbackReason || '') ? ' The assistant may have connected them already: check before you ring.' : '');
 export function followUpAlert({ client, customer, agentKey, a, name, message }) {
-  if (message && client.alertOn === 'every_message' && (a.callbackReason || !(a.optOutUnsure || a.dataRequest))) return messageAlert({ client, customer, agentKey, a, name });
-  return a.callbackReason ? callbackAlert({ client, customer, agentKey, reason: a.callbackReason }) : null;
+  if (message && client.alertOn === 'every_message' && (a.callbackReason || !(a.optOutUnsure || a.dataRequest))) return messageAlert({ client, customer, agentKey, a, name }) + maybeConnected(client, a);
+  return a.callbackReason ? callbackAlert({ client, customer, agentKey, reason: a.callbackReason }) + maybeConnected(client, a) : null;
 }
 
 // Every alert one call leads to, in the order they are sent. `a` is what analyzeCall() found. Without a direction the

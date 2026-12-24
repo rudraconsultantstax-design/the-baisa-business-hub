@@ -470,7 +470,7 @@ async function provisionNow(clientId, { only, force = false, actor = 'admin' } =
   if (halfDone && !client.assistantsNeedUpdate) await db.patch('clients', clientId, { assistantsNeedUpdate: true, assistantsNeedUpdateSince: new Date().toISOString() });
   // An account flagged because its assistants were behind its record is cleared by the first full update that
   // reaches the engine for every assistant.
-  if (client.assistantsNeedUpdate && !only && !held && !out.some((r) => r.action === 'error')) await db.patch('clients', clientId, { assistantsNeedUpdate: null, assistantsNeedUpdateSince: null, assistantsNeedUpdateWhy: null });
+  if ((await db.get('clients', clientId))?.assistantsNeedUpdate && !only && !held && !out.some((r) => r.action === 'error')) await db.patch('clients', clientId, { assistantsNeedUpdate: null, assistantsNeedUpdateSince: null, assistantsNeedUpdateWhy: null });
   return out;
 }
 
@@ -492,7 +492,7 @@ export async function findOutdatedAssistants({ mark = true } = {}) {
   }
   const fresh = mark ? behind.filter((c) => !c.assistantsNeedUpdate) : [];
   for (const c of fresh) await db.patch('clients', c.id, { assistantsNeedUpdate: true, assistantsNeedUpdateSince: new Date().toISOString(), assistantsNeedUpdateWhy: 'version' });
-  if (fresh.length) await notifyTeam(`The assistants of ${fresh.slice(0, 5).map((c) => c.name).join(', ')}${fresh.length > 5 ? ` and ${fresh.length - 5} more` : ''} on the voice engine are from an earlier version of this service. They go on working for now, but without what is new, such as Hindi that is written the way the voices read it best, and the AI model an older one uses may be switched off at the engine one day. Open each client in the console soon and choose "Update assistants", or run "node src/cli.js provision all" once.`);
+  if (fresh.length) await notifyTeam(`The assistants of ${fresh.slice(0, 5).map((c) => c.name).join(', ')}${fresh.length > 5 ? ` and ${fresh.length - 5} more` : ''} on the voice engine are from an earlier version of this service. They go on working for now, but without what is new, such as Hindi that is written the way the voices read it best, and the AI model an older one uses may be switched off at the engine one day. Open each client in the console soon and choose "Update assistants".`);
   return behind;
 }
 

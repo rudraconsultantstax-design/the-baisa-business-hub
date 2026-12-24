@@ -86,34 +86,39 @@ publicApi.post('/api/public/lead', rateLimit({ bucket: 'lead', perMin: 5 }), rat
   const business = plainText(b.business, 120);
   await db.put('site_leads', id, { name, phone, business, vertical, plan: plainText(b.plan, 20), message: plainText(b.message, 500), day, at: new Date().toISOString() });
   await compliance.logConsent({ clientId: 'tcc', number: phone, purpose: 'lead_qualify', source: 'website', ref: id, ip: req.ip, text: CONSENT_TEXT });
-  await notifyTeam(`New website enquiry: ${name} (${phone})${business ? ' — ' + business.slice(0, 60) : ''}${vertical ? ' [' + vertical + ']' : ''}`, { leadId: id });
   // The enquiry belongs to our own account, so its own system hears of it too, if it has an address.
   (await keepClientEvents(await getClient('tcc'), [['enquiry.created', { enquiryId: id, name, number: phone, business, vertical, plan: plainText(b.plan, 20), message: plainText(b.message, 500), wantsCall: b.callMe === true, consoleUrl: `${cfg.publicBaseUrl}/admin` }]]))();
 
   // Optional "our AI calls you in 30 seconds" demo. Off by default: it lets a visitor trigger a call to
   // any number, so it is capped per day and still passes the full compliance gate.
   let calling = false, reason = null;
-  if (demoCallsOn() && b.callMe === true) {
-    const tcc = await getClient('tcc');
-    const LIMIT = 'demo limit reached — our team will call you';
-    if (!tcc) reason = 'not configured';
-    else if (!/^\+91[6-9]\d{9}$/.test(phone)) reason = 'our team will call you shortly'; // demo calls go to Indian mobiles only
-    // Calls already on record count too: demo calls made before places were kept, and a number we rang today for another reason.
-    else if ((await db.count('calls', { clientId: 'tcc', source: 'website', day })) >= DEMO_PER_DAY() || (await db.count('calls', { clientId: 'tcc', to: phone, day })) >= 1) reason = LIMIT;
-    else {
-      const slots = await reserveDemoCall(phone, day);
-      if (!slots) reason = LIMIT;
+  try {
+    if (demoCallsOn() && b.callMe === true) {
+      const tcc = await getClient('tcc');
+      const LIMIT = 'demo limit reached — our team will call you';
+      if (!tcc) reason = 'not configured';
+      else if (!/^\+91[6-9]\d{9}$/.test(phone)) reason = 'our team will call you shortly'; // demo calls go to Indian mobiles only
+      // Calls already on record count too: demo calls made before places were kept, and a number we rang today for another reason.
+      else if ((await db.count('calls', { clientId: 'tcc', source: 'website', day })) >= DEMO_PER_DAY() || (await db.count('calls', { clientId: 'tcc', to: phone, day })) >= 1) reason = LIMIT;
       else {
-        let r;
-        try { r = await placeCall({ client: tcc, agentKey: 'lead_qualify', to: phone, vars: demoVars(buildAgentSpec(tcc, 'lead_qualify'), { name }), consentRef: id, source: 'website' }); }
-        catch (e) { await releaseDemoCall(slots); throw e; }
-        // A call that certainly did not start gives its places back; one that may have rung keeps them.
-        if (!r.ok && !['DIAL_UNCONFIRMED', 'CALL_FAILED'].includes(r.code)) await releaseDemoCall(slots);
-        // Outside calling hours the visitor is told the hours that are really set, not the usual ones.
-        const w = compliance.windowFor(tcc);
-        calling = !!r.ok; reason = r.ok ? null : (r.code === 'OUTSIDE_WINDOW' ? `We call between ${hourName(w.start)} and ${hourName(w.end)}, India time. We will ring you then.` : 'our team will call you shortly');
+        const slots = await reserveDemoCall(phone, day);
+        if (!slots) reason = LIMIT;
+        else {
+          let r;
+          try { r = await placeCall({ client: tcc, agentKey: 'lead_qualify', to: phone, vars: demoVars(buildAgentSpec(tcc, 'lead_qualify'), { name }), consentRef: id, source: 'website' }); }
+          catch (e) { await releaseDemoCall(slots); throw e; }
+          // A call that certainly did not start gives its places back; one that may have rung keeps them.
+          if (!r.ok && !['DIAL_UNCONFIRMED', 'CALL_FAILED'].includes(r.code)) await releaseDemoCall(slots);
+          // Outside calling hours the visitor is told the hours that are really set, not the usual ones.
+          const w = compliance.windowFor(tcc);
+          calling = !!r.ok; reason = r.ok ? null : (r.code === 'OUTSIDE_WINDOW' ? `We call between ${hourName(w.start)} and ${hourName(w.end)}, India time. Our team will call you then.` : 'our team will call you shortly');
+        }
       }
     }
+  } finally {
+    // Last, because it says what became of the wish to be called, but also when that call went wrong. It is not waited for,
+    // so the visitor has the answer at once.
+    notifyTeam(`New website enquiry: ${name} (${phone})${business ? ' — ' + business.slice(0, 60) : ''}${vertical ? ' [' + vertical + ']' : ''}${b.callMe !== true ? '' : calling ? '. The assistant is ringing them now.' : '. They asked to be called and the assistant is not ringing them: please call them.'}`, { leadId: id });
   }
   // Nobody is signed in on the website, so the "who" of this row is the form itself.
   await audit('website', 'lead.create', id, { vertical, demoCall: calling });

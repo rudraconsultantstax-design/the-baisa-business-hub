@@ -140,9 +140,10 @@ function scheduleRetry(camp, contact, reason, now) {
   return { status: 'retry', lastCode: reason, nextAt: new Date(now.getTime() + (camp?.retryMinutes || 120) * 60000).toISOString() };
 }
 
+const NO_CREDIT = 'The voice service has no credit left, so calls do not go through.';
 // Called by the webhook processor when a campaign call ends or fails to connect. A report applies only to
 // the call it is about: `callId` (and `attempt`, for the moment before the engine has answered with an id).
-export async function onCallResult({ contactId, callId = null, attempt = null, kind, outcome = null, reason = null, now = new Date() }) {
+export async function onCallResult({ contactId, callId = null, attempt = null, kind, outcome = null, reason = null, noCredit = false, now = new Date() }) {
   const contact = await db.get('campaign_contacts', contactId);
   if (!contact) return null;
   const camp = await db.get('campaigns', contact.campaignId);
@@ -172,6 +173,13 @@ export async function onCallResult({ contactId, callId = null, attempt = null, k
     } else patch = settled(outcome);
   } else {
     if (contact.status !== 'calling') return null; // a failure status never reopens or rewrites a result
+    if (noCredit && !contact.earlier) {
+      // The voice account has no credit left: nobody was rung, and nobody will be until a person adds some.
+      await db.del('dial_claims', claimId(contactId, contact.attempts));
+      if (camp?.status === 'running') await db.patch('campaigns', camp.id || contact.campaignId, { status: 'paused', pausedAt: now.toISOString(), pauseReason: NO_CREDIT, pauseCode: 'NO_CREDIT' });
+      if (camp && await db.insert('jobs', `campaign-no-credit:${contact.campaignId}:${nextIstDay(now).toISOString().slice(0, 10)}`, { at: now.toISOString() })) notifyTeam(`Campaign "${camp.name}" for ${(await db.get('clients', contact.clientId))?.name || contact.clientId} has been paused. ${NO_CREDIT} Nobody was marked as tried. Add credit, then start the campaign again.`, { clientId: contact.clientId, campaignId: contact.campaignId });
+      return db.patch('campaign_contacts', contactId, { status: camp?.status === 'cancelled' ? 'cancelled' : 'queued', attempts: Math.max(0, (contact.attempts || 1) - 1), lastCode: 'NO_CREDIT', nextAt: null, ...at });
+    }
     patch = contact.earlier ? settled(contact.earlier.outcome) : scheduleRetry(camp, contact, reason || 'failed', now);
   }
   if (patch.status === 'retry' && camp?.status === 'cancelled') patch = { status: 'cancelled', lastCode: patch.lastCode, nextAt: null };
