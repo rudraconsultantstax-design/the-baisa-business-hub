@@ -20,11 +20,12 @@ const keyOf = (k) => k.toLowerCase().trim().replace(/\s+/g, '_');
 
 // A question with fixed answers is answered with one of them. A model asked for one word may still write
 // "true - she asked not to be called" or "**Yes**": the first word counts.
-const YES = /^(?:true|yes|y|haan|ha|ji|1)$/i, NO = /^(?:false|no|n|nahi|nahin|0)$/i;
+// About a call in Hindi it may answer in Hindi, in either script; "ji nahi" is a no, the "ji" is only polite.
+const YES = /^(?:true|yes|y|haan|ha|ji|1|हाँ|हां|हा|जी)$/i, NO = /^(?:false|no|n|nahi|nahin|0|नहीं|नहिं|नही|ना)$/i, POLITE = /^[\s"'*]*(?:ji|जी)[\s,]+(?=(?:haan|nahin?|हाँ|हां|नहीं|नही)(?![\p{L}\p{M}]))/iu;
 export function pick(options, v) {
   if (typeof v === 'boolean') v = String(v);
   if (/^\W*\w+\W+(?:if|when|or|in case)\b/i.test(String(v))) return null; // "true if the person asked", "true or false": the instruction repeated, not an answer
-  const first = /[\p{L}\p{N}]+/u.exec(String(v))?.[0] ?? '';
+  const first = /[\p{L}\p{M}\p{N}]+/u.exec(String(v).normalize('NFC').replace(POLITE, ''))?.[0] ?? '';
   const hit = options.find((o) => o.toLowerCase() === first.toLowerCase());
   if (hit) return hit;
   if (options.includes('true')) { if (YES.test(first)) return 'true'; if (NO.test(first)) return 'false'; }

@@ -3,13 +3,14 @@
 // a transparent rule set (tuned for Hindi / Hinglish / English) fills the gaps.
 import { optOutSignal, detectDataRequest, turns } from './compliance.js';
 import { flattenExtracted } from '../util/extracted.js';
+import { romanise } from '../util/roman.js';
 
 export { flattenExtracted };
-const truthy = (v) => v === true || /^(true|yes|haan|1)$/i.test(String(v ?? '').trim());
+const truthy = (v) => v === true || /^(true|yes|haan|1)$/i.test(romanise(v).trim());
 // A date or time field counts only when it holds one: "no" and "false" are not a promised date, and "No change",
 // "same time" or "Not requested" in the new-time field mean the booking stands — nobody has to move anything.
-const NOT_A_TIME = /^(no|false|0|no change|unchanged|same(?: time| slot| as before)?|as (?:scheduled|planned|booked)|not (?:requested|required|needed|asked|discussed|changed)|no (?:request|preference|new time|reschedul\w*|change requested))\.?$/i;
-const given = (v) => { const t = String(v ?? '').trim(); return t !== '' && !NOT_A_TIME.test(t) ? t : null; };
+const NOT_A_TIME = /^(no|false|(?:koi |kuchh? )?nahin?(?: (?:bataya|diya|kaha|maanga|manga|hai|tha|chahiye|pata)(?: .{0,20})?)?|0|no change|unchanged|same(?: time| slot| as before)?|as (?:scheduled|planned|booked)|not (?:requested|required|needed|asked|discussed|changed)|no (?:request|preference|new time|reschedul\w*|change requested))\.?$/i;
+const given = (v) => { const t = String(v ?? '').trim(); return t !== '' && !NOT_A_TIME.test(romanise(t)) ? t : null; };
 
 // What the person said, in lower case. The speakers are told apart the way the opt-out rules do it, so a transcript
 // labelled "Agent: / Customer:", "bot: / human:" or "AI: / Caller:" is read like "assistant: / user:"; with no
@@ -23,18 +24,25 @@ export function userText(transcript) {
 // me" itself is left out: "abhi call mat karo, shaam ko karna" still asks for a call in the evening.
 const REFUSED_CALL = /\b(?:not to|to not|never to|don'?t|dont|do not|never|mat)\s+(?:(?:ever|even|you|please)\s+)?(?:call|ring|phone|contact)\s+(?:me|us)\b(?:\s+(?:back|again|later|tomorrow|tonight|today|right now|now))?/g;
 
-const LATER = '(?:later|baad|kal|parso|shaam|sham|subah|dopahar|raat|tomorrow|evening|morning|afternoon|tonight|next (?:week|month)|\\d{1,2}(?::\\d{2})?\\s*(?:baje|bajey|pm|am)|\\d+ (?:minute|min|ghante|ghanta|hour)s?|thodi der|(?:mon|tues|wednes|thurs|fri|satur|sun)day|somvar|mangalvar|budhvar|guruvar|shukravar|shanivar|ravivar)';
+const LATER = '(?:later|baad|kal|parso|shaam|sham|subah|dopahar|raat|tomorrow|evening|morning|afternoon|tonight|next (?:week|month)|agle (?:hafte|mahine|week|month)|\\d{1,2}(?::\\d{2})?\\s*(?:baje|bajey|pm|am)|\\d+ (?:minute|min|ghante|ghanta|hour)s?|thodi der|(?:mon|tues|wednes|thurs|fri|satur|sun)day|somvar|mangalvar|budhvar|guruvar|shukravar|shanivar|ravivar)';
 const ASK = '(?:kar(?:na|o|iye|iyega|ein|en|ta|te|ti| lena| lijiye| dena| dijiye| lo| do| lunga| lungi| dunga| dungi)|kijiye|kijiyega)\\b';
 const RE = {
   // Urgency needs an explicit signal. Bare "abhi" / "today" are not enough ("abhi busy hoon" is the opposite of urgent),
   // and "jaldi" counts only as a request ("jaldi kar do"), not as praise ("refund jaldi mil gaya").
   hot: /(notice|scn|summon|urgent|deadline|last date|aaj hi|today itself|right now|abhi (chahiye|karna hai|kar do|kar dijiye|bhej|book|le)|turant|jaldi (se )?(chahiye|kar|bhej|bata|de ?do|dena|dijiye|book)|jald se jald|immediately|(?<![a-z])ready (to|now)|book (kar|it|now)|le lunga|le lenge|send (the )?link|link bhej)/,
   warm: /(interested|chahiye|batao|bataiye|details|price|kitna|rate|kab|callback|call back|baad me|baad mein|kal|next week|soch(ta|ti|te)|whatsapp (kar|pe|par))/,
+  // "Aur kuch nahi chahiye" ends an order, it does not turn one down.
   // "mat karo" on its own turns the offer down; "tension mat karo" reassures, and "abhi call mat karo, shaam ko karna"
   // asks for a call later, so neither is a "no".
-  cold: /(not interested|nahi chahiye|nahin chahiye|zaroorat nahi|no need|already (have|done)|kisi aur se|(?<!\b(?:tension|chinta|fikar|fikr|parwah|cancel|band|call|phone|fon|deliver|disturb) )mat karo(?! (?:tension|chinta|fikar|fikr|parwah)\b))/,
-  wrong: /(wrong number|galat number|kaun bol|yeh .{0,60}? ka number nahi|no such person)/, // a limit on the gap: a long reply full of "yeh" was read over and over
-  human: /(human|manager|insaan|kisi aadmi|officer|senior|complain|complaint|shikayat|dispute|galat (hai|charge|bill)|fraud|cheat|legal action|consumer court)/,
+  cold: /(not interested|(?<!\baur kuchh? )nahin? chahiye|(?<!\b(?:call|phone) karne ki (?:koi )?)zaroorat nahi|no need|already (have|done)|kisi aur se|(?<!\b(?:tension|chinta|fikar|fikr|parwah|taklif|takleef|der|late|cancel|band|call|phone|fon|deliver|disturb) )mat karo(?! (?:tension|chinta|fikar|fikr|parwah)\b))/,
+  // "Kaun bol raha hai?" is how half of all calls begin, so it says nothing about the number.
+  wrong: /(wrong number|galat number|\b(?:yeh?|is) number (?:to )?galat|\byeh? .{0,60}? ka number nahi|no such person)/, // a limit on the gap: a long reply full of "yeh" was read over and over
+  // "CA sahab se baat karni hai", "doctor se baat kara dijiye": a person was asked for by name or by post.
+  human: /(human|manager|insaan|kisi aadmi|officer|senior|complain|complaint|shikayat|dispute|galat (hai|charge|bill)|fraud|cheat|legal action|consumer court|\b(?:kisi(?: [a-z]+)?|sahab|sir|madam|doctor|ca|owner|malik) se (?:meri )?baat kar(?:ni|na|ao|a do|a di|wa|aiye|iye)(?! pad))/,
+  // Said to have paid, not that they will ("payment kar dunga"), not that it failed, came back or is in question.
+  paid: new RegExp('\\balready paid\\b|\\b(?:i|we)(?: have|\'ve)? (?:already )?paid\\b'
+    + '|(?<!\\b(?:agar|jab|yadi|refund|refund ka|refund ki) )\\b(?:payment|paise|paisa|fees?|emi|kist|bill|amount|kiraya|premium|bhugtan|dues?)\\b(?:(?!\\b(?:nahin?|na|fail(?:ed)?|refund|wapas|bounce|galat|double|kab|kya|kyun)\\b)[^.?!|]){0,24}?'
+    + '\\b(?:ho (?:gaya|gayi|chuka|chuki)|kar (?:diya|di|chuk[aie])|de (?:diy[ae]|di|chuk[aie])|bhej (?:diy[ae]|di)|bhar (?:diya|di|chuk[aie])|daal (?:diy[ae]|di)|jama (?:kar (?:diy[ae]|di)|karwa (?:diy[ae]|di)|ho gay[ai])|done(?! hai kya)(?= (?:hai|sir|ji|bhai)\\b|\\s*(?:$|[.,!|])))\\b(?!\\s*(?:\\?|kya\\b|to\\b|jaa?yeg))'),
   // A refund is a matter for a person only when the customer is asking for one, not when they mention one they got.
   refund: /(refund|paise wapas|paisa wapas|money back)/,
   refundAsk: /(chahiye|nahi (mila|aaya|hua|diya)|nahin (mila|aaya|hua|diya)|not (received|got|yet|come)|abhi tak|kab (milega|aayega|doge|denge)|pending|wapas (do|karo|kijiye|chahiye|kar)|de ?do|dijiye|kar ?do|karwa|want|need|give|where is|haven'?t|didn'?t|still)/,
@@ -55,18 +63,25 @@ const RE = {
     + '|\\bleave (?:me|us) alone (?:for (?:a|an|one|two|three|five|ten|some|few|\\d+|now)\\b|right now|now\\b|abhi\\b)'), // "leave me alone for five minutes"
 };
 
+// A rating is as often said in words ("paanch mein se chaar", "four stars"). "Ek" and "do" are also "a" and "give", so
+// they count only beside a word that belongs to a rating.
+const IN_WORDS = { ek: 1, one: 1, do: 2, two: 2, teen: 3, tin: 3, three: 3, chaar: 4, char: 4, four: 4, paanch: 5, panch: 5, five: 5 };
+const RATED = '(?=\\s+(?:stars?|number|point|out of|mein se|me se|du?nga|du?ngi|doo?nga|doo?ngi|rating)\\b)';
+const WORD_FOR_DIGIT = new RegExp(`\\b(?:(?:ek|do|one|two)${RATED}|(?<=\\b(?:mein se|me se|out of|sirf|rating) )(?:ek|do|one|two)|teen|tin|three|chaa?r|four|paa?nch|five)\\b(?! (?:hazaa?r|lakh|karod|crore|tareekh|sau)\\b)`, 'g');
 // What number did the customer give when asked to rate? "4 out of 5" is 4, and "2 minute rukiye... 5 dunga" is 5:
 // a digit that counts minutes, days or rupees (or is half of "2-3 din") is not a rating, and the last thing said is the answer.
-function spokenRating(u) {
+function spokenRating(words) {
+  const u = words.replace(WORD_FOR_DIGIT, (w) => IN_WORDS[w]);
   const outOf = u.match(/\b([1-5])\s*(?:out of|on|\/)\s*5\b/) || u.match(/\b5\s*(?:mein|me|main)\s*se\s*([1-5])\b/);
   if (outOf) return Number(outOf[1]);
-  const said = [...u.matchAll(/(?<!\d\s?[-–]\s?)\b([1-5])\b(?!\s*(?:[-–]\s*\d|minute|min|mins|second|sec|baje|bje|din|day|hour|ghant|baar|bar\b|time|mahine|month|hafte|week|saal|year|rupa|rs\b|log\b|percent|%|:\d|\/-))/g)];
-  return said.length ? Number(said[said.length - 1][1]) : null;
+  const rated = [...u.matchAll(/(?<!\d\s?[-–]\s?)\b([1-5])\b(?!\s*(?:[-–]\s*\d|minute|min|mins|second|sec|baje|bje|din|day|hour|ghant|baar|bar\b|time|mahine|month|hafte|week|saal|year|rupa|rs\b|log\b|percent|%|:\d|\/-))/g)];
+  return rated.length ? Number(rated[rated.length - 1][1]) : null;
 }
 
 export function analyzeCall({ transcript = '', extracted = null, summary = null, agentKey = '', seconds = 0 } = {}) {
   const f = flattenExtracted(extracted);
-  const u = userText(transcript);
+  const said = userText(transcript); // as the engine wrote it: this is what a summary shows
+  const u = romanise(said).toLowerCase(); // Hindi script in the spelling the rules below know
   const asked = u.replace(REFUSED_CALL, ' '); // what is left once "not to call me" is taken out
   const heard = optOutSignal({ transcript, extracted });
   const optOut = heard.optOut;
@@ -96,6 +111,7 @@ export function analyzeCall({ transcript = '', extracted = null, summary = null,
   else if (RE.wrong.test(u)) outcome = 'wrong_number';
   else if (truthy(f.already_paid)) outcome = 'already_paid';
   else if (needsHuman) outcome = 'needs_human';
+  else if (score < 70 && RE.paid.test(u)) outcome = 'already_paid'; // the engine's own answer comes first, above
   else if (RE.cold.test(u)) outcome = 'not_interested';
   else if (truthy(f.confirmed) || truthy(f.order_confirmed) || given(f.promised_pay_date)) outcome = 'confirmed';
   else if (score >= 70) outcome = 'hot_lead'; // a hot lead goes to a person now, even if they also said "call me later"
@@ -129,7 +145,7 @@ export function analyzeCall({ transcript = '', extracted = null, summary = null,
     escalateReason: escalate ? reasons.join('; ') : null, callbackReason,
     // What the person on the follow-up list is waiting for: a call back, or only for someone to check and act.
     followUpKind: !escalate ? null : callbackReason ? 'callback' : optOutUnsure ? 'check' : 'data_request',
-    summary: summary || f.call_summary || (u ? u.trim().slice(0, 240) : null),
+    summary: summary || f.call_summary || (said ? said.trim().slice(0, 240) : null),
   };
 }
 
