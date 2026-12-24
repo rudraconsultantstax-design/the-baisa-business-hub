@@ -291,7 +291,7 @@ test('a body that cannot be unpacked, and an address that cannot be read, are an
   }
   const packed = await env.call('POST', '/api/v1/optout', { raw: zlib.gzipSync(good), headers: { 'content-type': 'application/json', 'content-encoding': 'gzip', ...ADMIN } });
   assert.equal(packed.status, 200, 'a body that really is gzip is read as before');
-  const other = await env.call('POST', '/api/v1/optout', { raw: good, headers: { 'content-type': 'application/json', 'content-encoding': 'zstd', ...ADMIN } });
+  const other = await env.call('POST', '/api/v1/optout', { raw: good, headers: { 'content-type': 'application/json', 'content-encoding': 'compress', ...ADMIN } });
   assert.deepEqual([other.status, other.json.error], [415, 'This request is compressed in a way the server cannot read. Send it uncompressed, or with gzip.']);
 
   for (const p of ['/api/admin/clients/%E0%A4%A', '/invoice/%E0%A4%A/2026-07?t=x', '/api/v1/campaigns/%']) {
