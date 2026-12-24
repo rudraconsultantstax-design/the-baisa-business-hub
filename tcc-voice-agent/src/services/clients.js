@@ -26,7 +26,7 @@ export const STATUSES = ['trial', 'active', 'paused', 'churned'];
 export class ValidationError extends Error { constructor(m) { super(m); this.status = 400; } }
 const bad = (m) => { throw new ValidationError(m); };
 
-export const slugify = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+export const slugify = (s) => String(s || '').slice(0, 200).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
 // Never leak key hashes or secrets through an API.
 export function publicClient(c) {

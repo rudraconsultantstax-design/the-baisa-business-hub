@@ -23,7 +23,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const [cmd, ...rest] = process.argv.slice(2);
 const flags = Object.fromEntries(rest.filter((a) => a.startsWith('--')).map((a) => { const [k, ...v] = a.slice(2).split('='); return [k, v.length ? v.join('=') : true]; }));
 const args = rest.filter((a) => !a.startsWith('--'));
-const out = (...a) => console.log(...a);
+// For the person at the keyboard, not for a log: a new key is shown here once.
+const out = (...a) => process.stdout.write(`${a.map(String).join(' ')}\n`);
 
 const HELP = `TCC Voice Agent v${VERSION}
 
@@ -235,7 +236,7 @@ const run = {
       out(`\n${id}`);
       for (const p of await clients.provisionAgents(id, { force: !!flags.force, actor: 'cli' })) { if (p.action === 'error') bad++; out(`  ${p.action === 'error' ? '✗' : '✓'} ${p.key.padEnd(18)} ${p.action.padEnd(10)} ${p.engineAgentId || p.error || ''}`); }
     }
-    out(bad ? `\n${bad} assistant(s) failed.` : '\nDone. In Bolna, attach your +91 number to the "receptionist" assistant for incoming calls.');
+    out(bad ? `\n${bad} assistant(s) failed.` : '\nDone. For incoming calls, connect your phone number in the console: open the client\'s page and press "Connect a number" under "Phone number".');
     return bad ? 1 : 0;
   },
   webhooks: async () => { const c = await clients.getClient(args[0] || 'tcc'); if (!c) { out('Unknown client'); return 1; } for (const k of agentKeysFor(c)) out(`${k.padEnd(18)} ${bolna.webhookUrl(c.id, k)}`); out(`\nElevenLabs (workspace-level, all clients): ${cfg.publicBaseUrl}/webhooks/elevenlabs`); return 0; },
