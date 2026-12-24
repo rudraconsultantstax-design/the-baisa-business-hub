@@ -114,7 +114,7 @@ export const ARCHETYPES = {
     category: 'inbound', label: 'Inbound receptionist', createsLead: true, template: 'welcome', terminate: 300, vars: [],
     ask: { hi: 'बताइए, मैं आपकी क्या मदद कर [सकता|सकती] हूँ?', roman: 'Bataiye, main aapki kya madad kar [sakta|sakti] hoon?', english: 'How can I help you today?' },
     role: (c) => `You answer inbound calls for ${c.brand} 24x7.`,
-    goal: ['greet and understand the need', 'capture name, need and preferred callback time', 'answer simple questions ONLY from the business facts', 'promise a WhatsApp message and a callback from the team'],
+    goal: ['understand the need', 'capture name, need and preferred callback time', 'answer simple questions ONLY from the business facts', 'promise a WhatsApp message and a callback from the team'],
     capture: ['name', 'intent', 'callback_time', 'lead_temperature (hot/warm/cold)', 'needs_human (true/false)'],
   },
   lead_qualify: {

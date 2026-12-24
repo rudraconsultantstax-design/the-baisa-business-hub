@@ -25,9 +25,11 @@ const LANGUAGE = {
   english: 'LANGUAGE: speak clear, simple Indian English. Switch to Hindi if the caller speaks Hindi.',
 };
 const WRITING = 'WRITING: what you write is read aloud by a voice. Write every Hindi word in Devanagari (नमस्ते, ठीक है, बताइए), never in Latin letters. Write English words, names of people and businesses, and numbers in digits just as they are: "आपका GST return 20 तारीख तक due है". No lists, symbols, emojis or notes to yourself.';
+// The assistant's own gender leaks into how it speaks to the caller ("आप बता सकती हैं" to a man) unless it is told.
+const THEM = ' For the person you talk to always use the respectful forms सकते हैं, चाहते हैं, रहे हैं, whatever your own voice is. You have greeted them already: say नमस्ते again only to end the call.';
 const SELF = {
-  male: 'YOUR VOICE is a man\'s. In Hindi always use the masculine forms for yourself: बोल रहा हूँ, कर सकता हूँ, भेज दूँगा. Never the feminine ones.',
-  female: 'YOUR VOICE is a woman\'s. In Hindi always use the feminine forms for yourself: बोल रही हूँ, कर सकती हूँ, भेज दूँगी. Never the masculine ones.',
+  male: 'YOUR VOICE is a man\'s. In Hindi always use the masculine forms for yourself: बोल रहा हूँ, कर सकता हूँ, भेज दूँगा. Never the feminine ones.' + THEM,
+  female: 'YOUR VOICE is a woman\'s. In Hindi always use the feminine forms for yourself: बोल रही हूँ, कर सकती हूँ, भेज दूँगी. Never the masculine ones.' + THEM,
 };
 export const howToSpeak = (lang, gender) => [LANGUAGE[lang] || LANGUAGE.hinglish, WRITING, SELF[gender] || SELF.female];
 
