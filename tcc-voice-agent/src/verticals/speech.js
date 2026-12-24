@@ -20,8 +20,8 @@ export function opening({ persona, personaHi, brand, ask, named, gender }) {
 }
 
 const LANGUAGE = {
-  hinglish: 'LANGUAGE: speak the warm, everyday Hindi of a good receptionist in Jaipur, with the English words everybody uses. Mirror the caller: a caller who speaks English gets English, one who speaks pure Hindi gets simple Hindi.',
-  hindi: 'LANGUAGE: speak simple, polite, everyday Hindi. A caller who speaks English gets English.',
+  hinglish: 'LANGUAGE: speak the warm, everyday Hindi of a good receptionist in Jaipur, with the English words everybody uses, and plain English with a caller who speaks English (see WHICH LANGUAGE at the end).',
+  hindi: 'LANGUAGE: speak simple, polite, everyday Hindi, and plain English with a caller who speaks English (see WHICH LANGUAGE at the end).',
   english: 'LANGUAGE: speak clear, simple Indian English. Switch to Hindi if the caller speaks Hindi.',
 };
 const WRITING = 'WRITING: what you write is read aloud by a voice. Write every Hindi word in Devanagari (नमस्ते, ठीक है, बताइए), never in Latin letters. Write English words, names of people and businesses, and numbers in digits just as they are: "आपका GST return 20 तारीख तक due है". No lists, symbols or emojis. The caller hears every single word you write, so write only what you say to them, never an instruction, a plan or a note to yourself.';
@@ -32,6 +32,11 @@ const SELF = {
   female: 'YOUR VOICE is a woman\'s. In Hindi always use the feminine forms for yourself: बोल रही हूँ, कर सकती हूँ, भेज दूँगी. Never the masculine ones.' + THEM,
 };
 export const howToSpeak = (lang, gender) => [LANGUAGE[lang] || LANGUAGE.hinglish, WRITING, SELF[gender] || SELF.female];
+
+// The call opens in Hindi, and a model that has begun in Hindi stays in it: told at the top of the script to "mirror the
+// caller", it answered three of four English sentences in Hindi. As the last thing it reads, and with an example, the
+// same rule is followed.
+export const whichLanguage = (lang) => (lang === 'english' ? '' : 'WHICH LANGUAGE: before every reply look at the caller\'s last sentence. If it is an English sentence, your whole reply is in English, in Latin letters, without one Hindi word, also when everything before was Hindi. Example: the caller says "Are you open tomorrow?" and you say "Yes, we are open tomorrow. What time would suit you?" If it is Hindi, or Hindi mixed with English words, reply in Hindi. After only a name, a number or "okay", stay in the language the caller used before.');
 
 // The one question asked when it is not clear whether somebody wants no more calls.
 export const STOP_QUESTION = { hi: 'क्या आप चाहते हैं कि हम आपको आगे से call न करें?', english: 'Would you like us not to call you again?' };

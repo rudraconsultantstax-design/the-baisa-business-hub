@@ -123,11 +123,25 @@ test('every opening line goes to the engine in Devanagari with English words in 
 test('the script tells the model how to write Hindi, to keep replies short and to answer English with English', () => {
   every((v, k) => {
     const p = spec({}, k, v).systemPrompt;
-    assert.match(p, /Write every Hindi word in Devanagari/); assert.match(p, /never in Latin letters/); assert.match(p, /a caller who speaks English gets English/);
+    assert.match(p, /Write every Hindi word in Devanagari/); assert.match(p, /never in Latin letters/); assert.match(p, /plain English with a caller who speaks English/);
     assert.match(p, /one or two sentences, under 25 words/); assert.match(p, /क्या आप चाहते हैं कि हम आपको आगे से call न करें\?/); assert.doesNotMatch(p, /Kya aap/);
     assert.match(p, /TIME: today's date and the time now, India time/); assert.match(p, /Never promise a call back, a visit or an appointment outside the hours/);
   });
   assert.match(spec({ hours: '' }).systemPrompt, /No opening hours are given, so do not say whether the office is open/);
+});
+
+// Measured with the practice model: with the rule only at the top, 25 of 33 English sentences got a Hindi answer; with
+// the rule and its example at the end, none of 22. So it has to stay the last thing the model reads.
+test('the last line of the script says to answer an English sentence in English, and no script says how to confirm an appointment', () => {
+  every((v, k) => {
+    for (const language of ['hinglish', 'hindi']) {
+      const last = spec({ language }, k, v).systemPrompt.split('\n').at(-1);
+      assert.match(last, /^WHICH LANGUAGE: before every reply look at the caller's last sentence\./); assert.match(last, /without one Hindi word/); assert.match(last, /Yes, we are open tomorrow/);
+    }
+    assert.doesNotMatch(spec({ language: 'english' }, k, v).systemPrompt, /WHICH LANGUAGE/);
+    assert.match(spec({}, k, v).systemPrompt, /in English "1,499 rupees"/);
+  });
+  assert.match(spec({}, 'receptionist', 'clinic').systemPrompt, /NOTE: You cannot see the diary\. Never say that an appointment, a visit or a call back is booked or confirmed/);
 });
 
 test('the website and the catalogue show the line in Latin letters, with its blanks filled in', () => {

@@ -9,7 +9,7 @@
 // What is spoken word for word, and how to speak, is in speech.js.
 
 import { questionsFor } from './questions.js';
-import { opening, howToSpeak, STOP_QUESTION } from './speech.js';
+import { opening, howToSpeak, whichLanguage, STOP_QUESTION } from './speech.js';
 import { businessFacts, leftOutNote, pricesOf, clean } from './facts.js';
 import { voiceFor } from '../engines/voices.js';
 
@@ -114,6 +114,8 @@ export const ARCHETYPES = {
     category: 'inbound', label: 'Inbound receptionist', createsLead: true, template: 'welcome', terminate: 300, vars: [],
     ask: { hi: 'बताइए, मैं आपकी क्या मदद कर [सकता|सकती] हूँ?', roman: 'Bataiye, main aapki kya madad kar [sakta|sakti] hoon?', english: 'How can I help you today?' },
     role: (c) => `You answer inbound calls for ${c.brand} 24x7.`,
+    // It has no diary to look into. Without this it offered to "confirm" a time that nobody had checked.
+    note: 'You cannot see the diary. Never say that an appointment, a visit or a call back is booked or confirmed, and never offer to confirm one: note the day and time the caller would like, and say that the team will confirm it.',
     goal: ['understand the need', 'capture name, need and preferred callback time', 'answer simple questions ONLY from the business facts', 'promise a WhatsApp message and a callback from the team'],
     capture: ['name', 'intent', 'callback_time', 'lead_temperature (hot/warm/cold)', 'needs_human (true/false)'],
   },
@@ -219,7 +221,7 @@ export const ARCHETYPES = {
 
 // ---------------------------------------------------------------- spec builder
 const COMMON_RULES = [
-  'Keep every reply short: one or two sentences, under 25 words, then stop and listen. One question at a time. Always say आप, never तुम. Say amounts as "1,499 रुपये"; read phone numbers, order numbers and codes out digit by digit.',
+  'Keep every reply short: one or two sentences, under 25 words, then stop and listen. One question at a time. Always say आप, never तुम. Say amounts as "1,499 रुपये", in English "1,499 rupees"; read phone numbers, order numbers and codes out digit by digit.',
   'Disclosure: your first line already states you are an AI and that the call may be recorded. If asked, confirm you are an AI. Never claim to be human.',
   'OPT-OUT: if the person asks not to be called, in any language or wording (stop / not interested / do not call / remove my number / I withdraw my consent / mat karo), apologise once, confirm their number will not be called again, set opt_out = true and end the call immediately.',
   `If you cannot tell whether they want no more calls or only not now, ask once: "${STOP_QUESTION.hi}" (in English: "${STOP_QUESTION.english}"). Yes means OPT-OUT. If it stays unclear, set opt_out = unsure.`,
@@ -294,6 +296,7 @@ export function buildAgentSpec(client, key) {
     facts.length ? `BUSINESS FACTS (the ONLY source of truth):\n- ${facts.join('\n- ')}` : '',
     `INDUSTRY RULES:\n- ${[...v.rules, priced ? FEES : v.noFees].filter(Boolean).join('\n- ')}`,
     `ALWAYS:\n- ${[...COMMON_RULES, clockRule(p.hours), transfer && TRANSFER(transfer.hours)].filter(Boolean).join('\n- ')}`,
+    whichLanguage(lang),
   ].filter(Boolean).join('\n');
 
   return {

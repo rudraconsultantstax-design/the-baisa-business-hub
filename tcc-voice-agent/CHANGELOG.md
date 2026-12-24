@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.1.2 — An English caller gets English
+
+- **English is answered in English.** The script asked for this, but at the top, and an assistant that had opened the call in Hindi stayed in it: in practice calls, 25 of 33 English sentences got a Hindi answer. The rule is now the last thing the assistant reads, with an example: none of 22. Callers who speak Hindi or Hinglish get Hindi as before. These figures are from the practice model; the model on the phone is another one, so say a few English sentences on your next test call.
+- **The receptionist no longer offers to confirm an appointment.** It cannot see a diary. It notes the day and time the caller would like and says that the team will confirm it.
+- **A new offer sheet** (`marketing/`): two printed pages that promise only what the software does, with blanks for your own details. The earlier one promised a hundred calls at once, full legal compliance and data kept in India. Please do not use printed copies of it.
+
+After the update, press **Set up assistants** for each client on Bolna once, so that the assistants get the new script.
+
 ## v2.1.1 — What the first real call taught us
 
 - **The assistant no longer reads one of its own rules aloud.** On a real call it said "Before ending the call, briefly recap and say goodbye" to the caller. How a call ends is now described instead of ordered, and the script says that the caller hears every word.
