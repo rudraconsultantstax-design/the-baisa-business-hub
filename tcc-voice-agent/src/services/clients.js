@@ -6,7 +6,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { db } from '../db/index.js';
 import { cfg } from '../config/env.js';
 import { TIERS } from '../config/tiers.js';
-import { VERTICALS, ARCHETYPES, TIER_AGENT_LIMIT, buildAgentSpec, agentKeysFor, defaultProfile } from '../verticals/index.js';
+import { VERTICALS, ARCHETYPES, TIER_AGENT_LIMIT, buildAgentSpec, agentKeysFor, defaultProfile, factsLeftOut } from '../verticals/index.js';
+import { LIMITS } from '../verticals/facts.js';
+import { voiceProblem } from '../engines/voices.js';
 import { ENGINES, getEngine } from '../engines/index.js';
 import { newApiKey, sha256, normalizePhone, isValidE164, newId } from '../util/ids.js';
 import { audit } from './audit.js';
@@ -29,9 +31,10 @@ export const slugify = (s) => String(s || '').toLowerCase().normalize('NFKD').re
 // Never leak key hashes or secrets through an API.
 export function publicClient(c) {
   if (!c) return null;
-  const { apiKeyHash, eventSecret, ...rest } = c;
+  const { apiKeyHash, eventSecret, factsLeftOut: _, ...rest } = c;
+  const left = rest.profile ? factsLeftOut(rest) : null; // written down, but more than the assistants can hold
   // Safe to apply twice: a record that already went through here keeps its two flags.
-  return { ...rest, hasApiKey: !!apiKeyHash || rest.hasApiKey === true, hasEventSecret: !!eventSecret || rest.hasEventSecret === true };
+  return { ...rest, ...(left ? { factsLeftOut: left } : {}), hasApiKey: !!apiKeyHash || rest.hasApiKey === true, hasEventSecret: !!eventSecret || rest.hasEventSecret === true };
 }
 
 // The GSTIN rules live in util/money.js, shared with the check on the seller's own GSTIN.
@@ -88,7 +91,14 @@ function validate(c, fresh = null) {
     }
   }
   for (const k of NUMERIC) if (c[k] != null && !(typeof c[k] === 'number' && Number.isFinite(c[k]) && c[k] >= 0)) bad(`${k} must be a number, 0 or more (or null to remove it).`);
+  if (isNew('profile') || isNew('fromNumber')) { const why = transferLoop(c.profile?.transferPhone, c.fromNumber); if (why) bad(why); }
   if (c.setupBilledMonth != null && !(typeof c.setupBilledMonth === 'string' && MONTH_RE.test(c.setupBilledMonth))) bad('setupBilledMonth must be a month written as YYYY-MM, for example 2026-07 (or null for none).');
+}
+
+// Handing a call over to the number the assistant itself answers would send the caller round in a circle.
+export function transferLoop(transferPhone, ...own) {
+  const mine = [...own, cfg.bolnaFrom].map((n) => normalizePhone(n)).filter(Boolean);
+  return transferPhone && mine.includes(normalizePhone(transferPhone)) ? `${transferPhone} is the number the assistant itself answers, so a call handed over to it would come straight back. Enter the phone number of a person, for example a mobile number.` : null;
 }
 
 const EDITABLE = ['name', 'contact', 'phone', 'email', 'gstin', 'stateCode', 'address', 'tier', 'vertical', 'engine', 'status',
@@ -183,7 +193,17 @@ export async function createClient(input, actor = 'admin') {
 // Business facts arrive from forms, CSV imports and other people's software, so they are coerced into
 // one shape here: short strings, a list of services, a list of complete question/answer pairs.
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
-const PROFILE_TEXT = { businessName: 120, persona: 40, language: 20, city: 80, address: 240, hours: 160, website: 160, escalationPhone: 20, policy: 1000 };
+const PROFILE_TEXT = { businessName: 120, persona: 40, language: 20, city: 80, address: 240, hours: 160, website: 160, escalationPhone: 20, policy: 1000, transferHours: 160 };
+// More than an assistant can hold is refused, never cut off unseen.
+const full = (list, k, what) => (list.length > LIMITS[k] ? bad(`That is ${list.length} ${what}, and an assistant can hold ${LIMITS[k]}. Remove the ones callers rarely ask about and save again. Nothing was saved.`) : list);
+const rupees = (v) => (/^\d+(\.\d{1,2})?$/.test(v) ? `Rs ${Number(v).toLocaleString('en-IN')}` : v); // a bare 1499 is said as an amount
+function webAddress(v) {
+  const s = String(v ?? '').trim();
+  if (!s) return '';
+  const url = /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`;
+  if (url.length > 300 || !isPublicHttpsUrl(url)) bad(`"${s.slice(0, 60)}" is not a web address customers can open. Copy the booking page's address from your browser, for example https://cal.com/your-name.`);
+  return url;
+}
 export function normalizeProfile(p = {}) {
   const out = {};
   for (const [k, v] of Object.entries(p || {})) {
@@ -192,7 +212,23 @@ export function normalizeProfile(p = {}) {
       const list = Array.isArray(v) ? v : String(v ?? '').split(/[\n;,]+/);
       out.services = list.map((s) => text(s, 80)).filter(Boolean).slice(0, 30);
     } else if (k === 'faqs') {
-      out.faqs = (Array.isArray(v) ? v : []).map((f) => ({ q: text(f?.q, 200), a: text(f?.a, 500) })).filter((f) => f.q && f.a).slice(0, 20);
+      out.faqs = full((Array.isArray(v) ? v : []).map((f) => ({ q: text(f?.q, 200), a: text(f?.a, 500) })).filter((f) => f.q && f.a), 'faqs', 'questions');
+    } else if (k === 'prices') {
+      out.prices = full((Array.isArray(v) ? v : []).map((x) => ({ item: text(x?.item, 120), price: rupees(text(x?.price, 60)), note: text(x?.note, 200) })).filter((x) => x.item && x.price), 'prices', 'prices');
+    } else if (k === 'documents') {
+      out.documents = full((Array.isArray(v) ? v : []).map((x) => ({ for: text(x?.for, 120), list: text(Array.isArray(x?.list) ? x.list.join(', ') : x?.list, 500) })).filter((x) => x.for && x.list), 'documents', 'lists of documents');
+    } else if (k === 'languages') {
+      out.languages = [...new Set((Array.isArray(v) ? v : String(v ?? '').split(/[\n;,]+/)).map((l) => text(l, 30)).filter(Boolean))].slice(0, LIMITS.languages);
+    } else if (k === 'voice') {
+      out.voice = text(v, 60).toLowerCase();
+      const why = voiceProblem(out.voice); if (why) bad(why);
+    } else if (k === 'bookingLink') {
+      out.bookingLink = webAddress(v);
+    } else if (k === 'transferPhone') {
+      out.transferPhone = text(v, 40) ? normalizePhone(text(v, 40)) : '';
+      // Indian numbers only: the call to the person is charged to the reseller, and a stolen portal key must not be
+      // worth anything to somebody who earns from calls to an expensive number abroad.
+      if (text(v, 40) && !/^\+91[1-9]\d{9}$/.test(out.transferPhone)) bad(`"${text(v, 40)}" is not a phone number a call can be handed over to. Enter a 10-digit Indian mobile or landline number with its area code, or leave it empty: then the assistant takes a message instead.`);
     } else if (v == null || ['string', 'number', 'boolean'].includes(typeof v)) out[k] = typeof v === 'string' ? text(v, 500) : v;
   }
   return out;
@@ -403,6 +439,12 @@ async function provisionNow(clientId, { only, force = false, actor = 'admin' } =
       const incomplete = action === 'unchanged' ? null : (await engine.finishAgent?.(engineAgentId, spec)) ?? null;
       await record(incomplete ? 'incomplete' : version);
       if (incomplete) halfDone = true;
+      // The client's phone number is tied to the receptionist's id. One that was made anew (deleted in the Bolna
+      // dashboard, or back from another engine) has another id: the number is pointed at it, or nobody would answer.
+      if (key === 'receptionist' && client.phoneLine && client.phoneLine.agentId !== String(engineAgentId) && !dry && engine.attachNumber) {
+        await engine.attachNumber({ agentId: engineAgentId, phoneNumberId: client.phoneLine.id });
+        await db.patch('clients', clientId, { phoneLine: { ...client.phoneLine, agentId: String(engineAgentId) } });
+      }
       out.push({ key, engineAgentId, action: incomplete ? 'error' : action, ...(incomplete ? { error: incomplete, incomplete: true } : {}), category: spec.category });
     } catch (e) {
       out.push({ key, action: 'error', error: e.message });
@@ -434,7 +476,7 @@ export async function findOutdatedAssistants({ mark = true } = {}) {
   }
   const fresh = mark ? behind.filter((c) => !c.assistantsNeedUpdate) : [];
   for (const c of fresh) await db.patch('clients', c.id, { assistantsNeedUpdate: true, assistantsNeedUpdateSince: new Date().toISOString(), assistantsNeedUpdateWhy: 'version' });
-  if (fresh.length) await notifyTeam(`The assistants of ${fresh.slice(0, 5).map((c) => c.name).join(', ')}${fresh.length > 5 ? ` and ${fresh.length - 5} more` : ''} on the voice engine are from an earlier version of this service. They go on working, but without what is new, such as the question to the engine's AI whether a person asked not to be called again. Open each client in the console and choose "Update assistants", or run "node src/cli.js provision all" once.`);
+  if (fresh.length) await notifyTeam(`The assistants of ${fresh.slice(0, 5).map((c) => c.name).join(', ')}${fresh.length > 5 ? ` and ${fresh.length - 5} more` : ''} on the voice engine are from an earlier version of this service. They go on working for now, but without what is new, such as Hindi that is written the way the voices read it best, and the AI model an older one uses may be switched off at the engine one day. Open each client in the console soon and choose "Update assistants", or run "node src/cli.js provision all" once.`);
   return behind;
 }
 

@@ -43,7 +43,7 @@ const short = (v, d, max = 60) => String(v ?? d).replace(/\s+/g, ' ').trim().sli
 // way an erasure is logged. The full number is in the record the row is about, for as long as that record is kept.
 export const subject = (clientId, number) => `${clientId}:${String(number).slice(0, 6)}****`;
 const TENANT_FIELDS = ['id', 'name', 'vertical', 'tier', 'status', 'engine', 'contact', 'phone', 'email', 'gstin', 'stateCode', 'address',
-  'profile', 'agentKeys', 'callWindow', 'dlt', 'webhookUrl', 'minuteCap', 'hasApiKey', 'apiKeyHint', 'hasEventSecret', 'createdAt', 'updatedAt'];
+  'profile', 'agentKeys', 'callWindow', 'dlt', 'webhookUrl', 'minuteCap', 'hasApiKey', 'apiKeyHint', 'hasEventSecret', 'factsLeftOut', 'createdAt', 'updatedAt'];
 const tenantView = (req, c) => { const p = publicClient(c); return req.isAdmin ? p : Object.fromEntries(TENANT_FIELDS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]])); };
 
 tenantApi.get('/me', wrap(async (req, res) => {
@@ -73,7 +73,7 @@ export async function sendToAssistants(clientId, opts) {
 
 // A client may maintain its own business facts (hours, FAQs, services) — nothing commercial.
 tenantApi.patch('/me/profile', wrap(async (req, res) => {
-  const allowed = ['businessName', 'persona', 'language', 'city', 'address', 'hours', 'website', 'escalationPhone', 'services', 'faqs', 'policy'];
+  const allowed = ['businessName', 'persona', 'language', 'city', 'address', 'hours', 'website', 'escalationPhone', 'services', 'faqs', 'policy', 'voice', 'prices', 'documents', 'languages', 'bookingLink', 'transferPhone', 'transferHours'];
   const profile = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => allowed.includes(k)));
   const c = await updateClient(req.client.id, { profile }, req.actor);
   // The assistants say what the profile says, so a saved change is sent to the voice engine straight away, without
