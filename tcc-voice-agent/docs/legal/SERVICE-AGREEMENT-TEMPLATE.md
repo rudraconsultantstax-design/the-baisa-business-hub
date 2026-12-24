@@ -151,9 +151,11 @@ The Provider owns the software, scripts and methods of the Service. The Client o
 
 (e) Usage totals and invoices: as long as tax law requires.
 
+(f) Backups: the Provider keeps encrypted backups of its system for no longer than **[30] days**. A record erased from the system is gone from the backups once those files are deleted.
+
 **5. Security.** Access to the Client's data is limited to the Client's own key and to the Provider's authorised staff; the portal and the API are reached over encrypted (HTTPS) connections; the Provider's system keeps a log of the main actions (accounts added or changed, keys replaced, calls placed by hand or through the API, campaigns, do-not-call entries, consent recorded, invoices, data exports and erasures) with the time and the key that was used. The log shows whether the Provider's key or the Client's key was used; it does not name an individual.
 
-**6. Sub-processors.** The Client agrees to the Provider using: [voice engine: Bolna / ElevenLabs]; [telephony provider]; the speech and language-model providers used by the voice engine; [hosting provider]; [WhatsApp provider, CRM, payment gateway, if used]. The Provider will tell the Client before adding or replacing one, and the Client may object on reasonable grounds.
+**6. Sub-processors.** The Client agrees to the Provider using: [voice engine: Bolna / ElevenLabs]; [telephony provider]; the speech and language-model providers used by the voice engine; [hosting provider]; [WhatsApp provider, CRM, payment gateway, if used]; [the services that carry alerts to the Provider's team, the place backups are kept, the AI service for practice calls, if used]. The Provider will tell the Client before adding or replacing one, and the Client may object on reasonable grounds.
 
 **7. Requests from individuals.** A request not to be called again that a person makes to the assistant on a call is acted on by the Provider's system without waiting for instructions. Where a person asks on a call what data is held about them, or asks for it to be deleted, the Provider's system notes the request and lists the call in the portal for follow-up; it may miss an unusual phrasing. Nothing is sent or erased automatically. The Client will answer each such request, and any request to see, correct or erase data that reaches it by another route, using the portal's own export and erase functions or by passing it to the Provider, and the Provider will help the Client respond within [number] days of being asked.
 
@@ -167,7 +169,7 @@ The Provider owns the software, scripts and methods of the Service. The Client o
 
 ## Notes for the Provider (delete before sending)
 
-These clauses repeat what the software does in version 2.0. Check each against your own installation before you sign, and ask your advocate whether it is enough for the Client in question.
+These clauses repeat what the software does in version 2.1. Check each against your own installation before you sign, and ask your advocate whether it is enough for the Client in question.
 
 | Clause | What the software does | Setting |
 |---|---|---|
@@ -177,11 +179,11 @@ These clauses repeat what the software does in version 2.0. Check each against y
 | 3.1 | The setup fee is charged once, on the first invoice issued for the month you choose or for any later month. Payment in advance is not enforced. | none |
 | 3.3 | Invoices are issued from the 1st for the month before, due 7 days later. The first paying month and the month an account is closed are billed in full; a client that left and came back is not billed for the months in between. A past month is billed with the plan, prices, GSTIN and state of that month. No invoice is issued until your own GSTIN is set and valid. | `INVOICE_DUE_DAYS`, `AUTO_INVOICE`, `SELLER_GSTIN` |
 | 3.4 | Nothing is suspended automatically. You pause the account yourself; a paused paying account is still invoiced. | none |
-| 4.2 | A sales call is refused without a consent record or reference, and, in production, without both DLT details. Neither is verified. | `REQUIRE_DLT_FOR_PROMO` |
+| 4.2 | A sales call is refused without a consent record or reference, and, in production, without both DLT details. Neither is verified. A record of an enquiry counts as consent for seven days only. The software does not declare automated calls to the telecom provider: agree who does it. | `REQUIRE_DLT_FOR_PROMO` |
 | 4.4 | The follow-up list shows what each call needs: ring back, message, check the call, data request. Nothing makes the Client act on it. | none |
 | 5.2 | Outgoing calls 9:00 to 21:00 India time; a lender's calls end at 19:00. Do-not-call entries have no end date. A clear request blocks the number; an unclear one blocks nothing and is listed for a person, with one alert to your team. Only you can take a number off the list, in the console, with a written reason; the note that consent was withdrawn stays. Three calls to one number in a day. | `CALL_WINDOW_START`, `CALL_WINDOW_END`, `OPTOUT_SUPPRESSION_DAYS`, `MAX_CALLS_PER_NUMBER_PER_DAY` |
-| 11.1 | Closing an account stops outgoing calls and the Client's key. Incoming calls are answered, and counted, until you detach the number at the voice engine; the software reminds your team once a day but does not detach it. | none |
-| 11.2, Schedule 2 para 4 | After the retention period the words of a call are erased; numbers, results, consent records and the do-not-call list are kept. Recordings are held by the voice engine, which has its own retention setting. Erasing one number's records is done on request. | `RETENTION_DAYS` |
+| 11.1 | Closing an account stops outgoing calls and the Client's key. Incoming calls are answered, and counted, until you disconnect the number (console > the client's page > **Phone number**); the software reminds your team once a day but does not disconnect it by itself. | none |
+| 11.2, Schedule 2 para 4 | After the retention period the words of a call are erased; numbers, results, consent records and the do-not-call list are kept. Recordings are held by the voice engine, which has its own retention setting. Erasing one number's records is done on request. The software does not delete backup files that were fetched: you do, within the time you enter in paragraph 4(f). | `RETENTION_DAYS`, `BACKUP_KEY` |
 | Schedule 2 para 5 | The activity log records the key used (yours or the Client's), not a named person. HTTPS depends on how you deployed the service. | none |
 | Schedule 2 para 7 | "Do not call me" is acted on from a call. A request to see or erase data made on a call is noticed, listed for follow-up and alerted to your team; export and erasure are done by a person, in the portal or through the API. | none |
 

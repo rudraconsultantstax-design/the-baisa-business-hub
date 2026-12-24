@@ -149,8 +149,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    # On a stop or redeploy the app finishes the call it is placing and sends the results still waiting
-    # before it exits. It allows itself 45 seconds (SHUTDOWN_GRACE_MS); Docker must wait longer than that.
+    # On a stop or redeploy the app finishes the call it is placing and lets the results it is sending arrive
+    # before it exits; what did not arrive is tried again after the start. It allows itself 45 seconds (SHUTDOWN_GRACE_MS); Docker must wait longer than that.
     stop_grace_period: 60s
     volumes:
       - appcode:/srv/app
