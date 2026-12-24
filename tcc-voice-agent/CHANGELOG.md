@@ -13,10 +13,10 @@ Everything that is needed to try the product on your own firm before you sell it
 - **A voice for each client** on Bolna: a man's, a woman's or one by name. The assistant speaks of itself to match.
 - **Phone numbers are connected in the console** (Bolna): choose a rented number on the client's page. Incoming calls reach the client's receptionist, and the client's calls go out from it. Vobiz was added as a phone company.
 - **Alerts by Telegram or to any web address**, beside Slack and WhatsApp, and all of them at once if you like. **Send a test alert** tries each one. For each client you choose whether the team hears only of calls that need somebody, or of every message taken on an incoming call.
-- **Encrypted backups.** `GET /backup` hands out one encrypted file for another machine to fetch every night; `backup:token`, `backup:save`, `backup:check` and `backup:restore` on the command line. A restore works between file storage and Postgres in both directions.
+- **Encrypted backups.** `GET /backup` hands out one encrypted file for another machine to fetch every night; `backup:token`, `backup:save`, `backup:check` and `backup:restore` on the command line. A restore works between file storage and Postgres in both directions. As long as the earlier storage is still there, a restore loses no do-not-call entry, people who were erased since stay erased, and API keys that were replaced since stay replaced.
 - **Events to a client's software arrive more reliably.** They are kept until they are taken, tried again for about 15 hours, listed on the client's page, and can be sent again by hand. New kinds: `call.failed`, `lead.updated`, `enquiry.created` (your own account), `daily.summary` and `test`.
 - **An evening summary** at 7 pm: your own account's to the team, a client's to its own software.
-- **Daily warnings** to your team when less than 2 dollars of credit is left at Bolna (6 dollars once a number is rented there), or when no backup was fetched for two days.
+- **Daily warnings** to your team when less than 2 dollars of credit is left at Bolna (less than 6 once a phone number is connected, because its rent is 5), or when no backup was fetched for two days.
 - **Leads page in the console, and lists you can work with.** Calls, leads, follow-ups and blocked numbers can be searched and come 50 at a time. Calls and leads can be filtered. Calls, leads and follow-ups can be saved as a file for Excel (up to 5,000 rows).
 - **Screens for the phone.** Tables become cards, a number has buttons for ringing and for WhatsApp, and a note can be written when a call was followed up. A number on the do-not-call list has no such buttons.
 - **Overview** starts with today, sets the month beside the same days of the month before, and lists the last alerts.
@@ -30,13 +30,11 @@ Everything that is needed to try the product on your own firm before you sell it
 - **Newer models at Bolna**: `gpt-5.4-mini`, `saaras:v4` for listening, `bulbul:v3` for speaking.
 - **On the call**: the line closes by itself after the goodbye, the question after a silence is sent in Hindi for Hindi calls, replies are set to come sooner, a "haan" does not stop the assistant, and the receptionist has up to 5 minutes and a lead call up to 4.
 - **Recordings are played on the page.** The service fetches them from the voice engine for whoever is signed in and notes in the activity log who listened. The link in the API and in events now leads to this service and needs the API key. Zoho no longer gets a link.
-
-- **"Call me tomorrow" is not forgotten.** When the assistant will not ring again by itself (a single call, the last try of a campaign, an incoming call), the call goes on the follow-up list and the team is told.
-- **Leads keep what they said.** A second call that is cut off, or a wrong number, no longer changes a lead.
+- **"Call me tomorrow" is not forgotten.** When the assistant will not ring again by itself (an incoming call, a single call, the last try of a campaign), the call goes on the follow-up list as "Ring back", with the time if one was named, and the team is told.
+- **A wrong number, or a call on which nobody spoke, is no lead** any more, and does not change a lead that is there.
 - **Without credit at Bolna a campaign waits.** It is paused with the reason, and nobody counts as tried.
-- **A slow alert address no longer holds anything up.** The events of a call are on record first, and the voice service has its answer after three seconds at most. An evening summary that reached nobody is sent later the same evening.
+- **A slow alert address no longer holds up a call's result.** The events of the call are on record first, and its alerts are waited for three seconds at most. An evening summary that reached nobody is tried again every hour until midnight.
 - **The alert about a website enquiry** says when the visitor asked to be called and the assistant is not ringing them.
-- **After a restore** people erased since the backup stay erased, and keys replaced since then stay replaced.
 - **Less in the server log**: an alert is noted there without what it said.
 - **Checked on every change** by GitHub's own code scanner and for known holes in the packages, and once a week as well.
 

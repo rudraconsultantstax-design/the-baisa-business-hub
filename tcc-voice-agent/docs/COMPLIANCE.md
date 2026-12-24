@@ -108,8 +108,9 @@ What has already left the service is not called back: alerts to your team, event
 A backup is one encrypted file with everything in storage, transcripts and phone numbers included. Only `BACKUP_KEY` opens it. ([DEPLOY.md](DEPLOY.md#backups) says how it is made and put back.)
 
 - **An erasure does not reach the backups made before it.** Decide how long you keep backup files, delete older ones, and tell a person who asks for erasure how long that is.
-- **Putting a backup back brings people back.** Everyone whose data was erased, and everyone whose words had passed the retention period, after the file was made is there again. The next hourly run removes what is past the retention period; the erasures on request you repeat by hand. Keep a list of the numbers to erase again away from the server: the activity log shows only the first digits of a number, and it is itself put back to the older state.
-- Do-not-call requests and consent made after the backup are missing, unless they were in the storage you restored into: those are kept. Campaigns that were running come back paused.
+- **Putting a backup into the storage that was in use until now** keeps people erased who were erased after the file was made (unless `BOLNA_WEBHOOK_TOKEN` was changed in between), and keeps every do-not-call entry and consent record that is there now. A number that was taken off the do-not-call list after the file was made is on it again.
+- **Putting a backup on a new server brings people back.** Everyone whose data was erased on request after the file was made is there again, and do-not-call requests and consent made since then are missing. Repeat them by hand. Keep a list of the numbers to erase again away from the server: the activity log shows only the first digits of a number.
+- In both cases the words that had passed the retention period since then are back until the next hourly run removes them. Campaigns that were running come back paused.
 - The place where the files are kept (another server, a cloud drive) is one more place that holds your clients' data. Name it in your agreements.
 
 ## Practice calls

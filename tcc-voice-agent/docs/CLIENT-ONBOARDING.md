@@ -10,7 +10,7 @@ From signed agreement to first live call. The steps in the console take under an
 | If there is no GSTIN: the state the client is in | Without it the invoice assumes the client is in your state. |
 | Trade and plan | Which assistants they get |
 | Working hours, address, services, and the ten questions callers ask most, with answers | Everything the assistant is told it may say |
-| Prices with a note for each, and the documents to bring for each service | It names a price only from this list. Without prices it says that the team will send them |
+| Prices with a note for each, and the documents to bring for each service | It names a price only from this list. Without prices it is told to name none and to leave the answer to the team |
 | A booking link, if they have one | It offers to have the link sent on WhatsApp; a person has to send it |
 | A man's or a woman's voice, and the languages the team speaks | The assistant speaks of itself to match the voice |
 | A number for callbacks that callers may be told | What the assistant says when somebody wants to ring back |
@@ -105,7 +105,7 @@ For a sales call, add a `consent_ref` column with the client's record of each pe
 
 The list is checked on upload. Rows with no valid number, rows that repeat a number, and rows with an empty value in a required column are left out, and a dialog lists them under "Rows left out, and why". If no row can be used, the campaign is not created and the message says which columns are needed and, for a pasted list or a file, which it found: "Columns found in the file: phone, naam, din." A list pasted from a sheet is read by its tabs, also when a heading has a comma in it; a file without tabs is read by semicolons when its first row has more of them than commas, otherwise by commas.
 
-Each number then passes the calling rules at the moment it is dialled. Outside calling hours the campaign waits, so one that is still running at 9 pm carries on at 9 am. Someone who does not answer is tried again two hours later, up to the tries you set. "Call me later" is tried again about 20 hours later, if a try is left. A person who may have asked not to be called, or not at certain times, is not rung again by the campaign: the call goes to **Calls to follow up** as **Check the call**, for a person to listen to.
+Each number then passes the calling rules at the moment it is dialled. Outside calling hours the campaign waits, so one that is still running at 9 pm carries on at 9 am. Someone who does not answer is tried again two hours later, up to the tries you set. "Call me later" is tried again about 20 hours later, if a try is left; otherwise the call goes to **Calls to follow up** as **Ring back**. A person who may have asked not to be called, or not at certain times, is not rung again by the campaign: the call goes to **Calls to follow up** as **Check the call**, for a person to listen to.
 
 When the account is close to its minute limit and calls still in progress may use up the rest, the dialer holds the next calls back and carries on by itself a little later; nothing is paused and nobody is alerted.
 
