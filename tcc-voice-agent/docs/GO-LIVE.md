@@ -1,6 +1,8 @@
 # Go-live checklist
 
-Run this at any time. It tells you what is missing:
+Testing on your own firm first? [FIRST-TEST.md](FIRST-TEST.md) leads you through it step by step. This page explains each part.
+
+Two places tell you at any time what is missing. In the console, the **Setup** page lists 13 steps for your own account, says which are done and what to do for each of the others. It works this out from the real state; nothing is ticked by hand. On the server, this command checks the whole installation:
 
 ```bash
 docker compose exec app node src/cli.js doctor      # or: node src/cli.js doctor
@@ -14,7 +16,16 @@ Seven lines of the check must pass before real calls: storage reachable, invoice
 
 - [ ] The service answers on **https** at its own host name, and `PUBLIC_BASE_URL` is set to it.
 - [ ] `INTERNAL_API_KEY` and `BOLNA_WEBHOOK_TOKEN` are long random values that exist nowhere else (`openssl rand -hex 24`).
-- [ ] Storage is Postgres and a daily backup leaves the server.
+- [ ] Storage is Postgres.
+- [ ] A backup leaves the server every night, and you have opened one.
+
+**The backup.** Set `BACKUP_KEY` to a long random text (`openssl rand -hex 32`, at least 32 characters) and restart. **Keep a copy of this key away from the server: without it no backup can be opened.** `GET /backup` then hands out one encrypted file with everything in storage, to whoever sends the right token. `node src/cli.js backup:token` prints that token. The token fetches the file but cannot open it. On another machine, every night:
+
+```bash
+curl -fsS -H "Authorization: Bearer <token>" -o voice-$(date +%F).tccbackup https://<your host>/backup
+```
+
+Open one file with `node src/cli.js backup:check <file>`. It must say that the backup is complete. If no backup is fetched for two days, your team is told once a day. The server settings are not in the backup, so keep a copy of them too. Restoring and the rest: [DEPLOY.md](DEPLOY.md).
 
 ## 2. A voice engine (required: at least one)
 
@@ -22,13 +33,25 @@ Until an engine has a key **and** `DRY_RUN=false`, every call is simulated.
 
 ### Bolna, for Indian numbers
 
-1. Create a Bolna account and add credit. Copy the API key to `BOLNA_API_KEY`.
-2. In Bolna, connect a telephony account (Plivo, Exotel or Twilio) and buy or port a +91 number. Put it in `BOLNA_FROM_NUMBER`.
-3. In Bolna's provider settings, add your speech and model keys (Sarvam for the voices, your LLM provider).
-4. Set `DRY_RUN=false`, restart, then create the assistants: `node src/cli.js provision all`.
-5. In Bolna, point the number's incoming calls at the **receptionist** assistant.
+1. Create an account at bolna.ai and make an API key. Set it as `BOLNA_API_KEY`. A new account starts with 5 dollars of free credit. You need no other key: listening (Sarvam), speaking (Sarvam) and the AI model all run through your Bolna account and are part of its price per minute.
+2. Set `DRY_RUN=false` and restart. The **Setup** page now shows whether Bolna accepts the key and how much credit is left.
+3. Create the assistants: `node src/cli.js provision all`, or **Set up assistants** on each client's page.
+4. Rent a +91 number in Bolna's dashboard, under Phone numbers. It costs about 5 dollars a month and needs an identity check first, with one of two phone companies. **Vobiz** takes persons (PAN and Aadhaar) and firms (company PAN and GST number). **Plivo** takes private limited companies only. A number you already have with Plivo, Vobiz, Exotel or Twilio can be connected to Bolna instead.
+5. Connect the number **in the console**: the client's page > **Phone number** > **Connect a number**. From then on the client's receptionist answers it, and calls to that client's customers go out from it. Do not connect it in Bolna's dashboard: then outgoing calls would not use it.
 
-About step 4: the plain command is enough. Every assistant that so far existed only as a simulated one is created at the engine now, and assistants that are already real are updated. No extra option is needed. After an upgrade from an earlier version, the first run reports every assistant as "updated" once; that is expected. To check, open a client's page in the console: under **Assistants**, the column "On the voice engine" should say **Live** for each one.
+Bolna takes the rent from your credit every 30 days. If there is not more than the rent in the account on that day, the number is lost at once. Keep enough credit there; your team is warned when less than 6 dollars is left (2 dollars while no number is rented).
+
+**Before you have a number** you can already test. A trial account at Bolna rings only mobiles that were verified with a code in its dashboard ([FIRST-TEST.md](FIRST-TEST.md), stage 2).
+
+About step 3: the plain command is enough. Every assistant that so far existed only as a simulated one is created at the engine now, and assistants that are already real are updated. No extra option is needed. After an upgrade from an earlier version, the first run reports every assistant as "updated" once; that is expected. To check, open a client's page in the console: under **Assistants**, the column "On the voice engine" should say **Live** for each one.
+
+About step 5: the assistants have to be set up first, because the number needs a receptionist to answer it. One number belongs to one client. The console says when a number is taken, and it sets the client's assistants up for the phone company of the number by itself. **Disconnect** takes the number off again; it stays in your Bolna account and is still charged there.
+
+**A number for everybody.** Clients without a number of their own call from the one in `BOLNA_FROM_NUMBER`. Set `BOLNA_TELEPHONY_PROVIDER` to its phone company: `plivo` (the default), `vobiz`, `exotel` or `twilio`.
+
+**The models.** The defaults are `gpt-5.4-mini` for the AI (`BOLNA_LLM_MODEL`), `saaras:v4` for listening (`BOLNA_TRANSCRIBER_MODEL`) and `bulbul:v3` for speaking (`BOLNA_VOICE_MODEL`). You need not set them. **If your settings still say `BOLNA_LLM_MODEL=gpt-4.1-mini`, remove that line and update the assistants: Bolna switches that model off on 31 December 2026.** After changing a model, run `node src/cli.js provision all`.
+
+**The voice** is chosen for each client under **Edit details** > **Voice**: a man's, a woman's, or one by name. The assistant speaks of itself as a man or a woman to match. `BOLNA_VOICE_ID` sets one voice for every client and switches that choice off.
 
 Until an assistant is live, a call with it is refused ("This assistant has not been set up on the live calling service yet") and a campaign that uses it is paused.
 
@@ -41,10 +64,10 @@ Each assistant's webhook link is set for you when it is created. `node src/cli.j
 1. Copy an API key with Agents access to `ELEVENLABS_API_KEY`.
 2. ElevenLabs > Agents > Phone numbers: import a Twilio number or connect a SIP trunk. Put its id in `ELEVENLABS_PHONE_NUMBER_ID` and set `ELEVENLABS_TELEPHONY` to match: `twilio`, `sip` or `exotel`.
 3. ElevenLabs > Agents > Settings > Webhooks: add a post-call webhook to `https://<your host>/webhooks/elevenlabs`. Copy its signing secret to `ELEVENLABS_WEBHOOK_SECRET`. Without the secret, call results from ElevenLabs are refused.
-4. Choose a voice that speaks Hindi and set `ELEVENLABS_VOICE_ID`. It is used for every ElevenLabs assistant on this installation.
+4. Choose a voice that speaks Hindi and set `ELEVENLABS_VOICE_ID`. It is used for every ElevenLabs assistant on this installation. On each such client's page, set **Edit details** > **Voice** to a man's or a woman's voice to match: here it decides only how the assistant speaks of itself ("raha hoon" or "rahi hoon").
 5. Set `DRY_RUN=false` and restart. Then, in the console, open the client's page > **Edit details**, choose "Elevenlabs" under **Voice engine**, press **Save changes**, and then press **Set up assistants**.
 
-Check ElevenLabs' current plans for the call volume you expect.
+Numbers for ElevenLabs are connected in ElevenLabs, not in this console, and handing a call over to a person works only with Bolna. Check ElevenLabs' current plans for the call volume you expect.
 
 ## 3. Rules for sales calls (before any sales campaign)
 
@@ -52,7 +75,10 @@ Service calls to a client's own customers (appointment, delivery, due-date remin
 
 - [ ] The client is registered on a telecom operator's **DLT** portal. On the client's page > **Edit details**, enter both the **DLT entity ID** and the **DLT 140-series header**. If either is missing, sales calls are refused.
 - [ ] Every number in a sales campaign has **recorded consent** (`POST /api/v1/consent`, a `consent_ref` column in the list, or one `consent_ref` for the whole campaign).
+- [ ] Consent that comes only from an **enquiry** counts for 7 days: the form on your website, or a consent record whose source contains "enquiry". After that, sales calls to that person are refused until clear consent is recorded or they enquire again.
 - [ ] Optional: a DND scrub service in `DND_SCRUB_URL`. Without one, the software does not look at the Do Not Disturb register.
+
+For every kind of automated call, sales or not: tell your telecom company beforehand that you make such calls, and from which numbers. Calls that were not declared are treated as spam.
 
 This is what the software asks for. Whether a call counts as a sales call, and what registration, consent and scrubbing your clients need, is for your advocate to confirm. See [COMPLIANCE.md](COMPLIANCE.md).
 
@@ -95,13 +121,30 @@ An issued invoice cannot be changed. Its date and due date are India-time dates,
 
 ## 5. Alerts for your team
 
-- [ ] `SLACK_WEBHOOK_URL`, or WhatsApp through Interakt (`INTERAKT_API_KEY`, `ESCALATION_WHATSAPP` and `INTERAKT_TPL_TEAM_ALERT`), so hot leads and callers asking for a person reach someone in minutes.
+- [ ] At least one of these ways is set up, so that hot leads and callers asking for a person reach someone in minutes. You can use several at once; each alert goes to all of them.
 
-Alerts are sent only when `DRY_RUN=false`. Without them, the same calls still appear in the console and the portal under **Calls to follow up**.
+| Way | Settings | How |
+|---|---|---|
+| Telegram (free) | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Make a bot with @BotFather, open the chat with it and press Start. Both settings are needed |
+| Any web address of yours, for example n8n or Make, which can pass it on to WhatsApp | `TEAM_ALERT_URL`, and `TEAM_ALERT_KEY` if the receiver should be able to check who sent it | Use the final address. One that passes on to another address loses the message |
+| Slack | `SLACK_WEBHOOK_URL` | A webhook link from Slack |
+| WhatsApp through Interakt | `INTERAKT_API_KEY`, `ESCALATION_WHATSAPP`, `INTERAKT_TPL_TEAM_ALERT` | Needs an approved template with one blank |
 
-## 6. First real call
+- [ ] **Setup** > **Send a test alert** was pressed and the message arrived. **This sends a real message, also while calls are still simulated.** For each way it says "Sent" or what is wrong.
 
-Use a mobile number that your own account will not need to call again: step 4 puts it on the do-not-call list. You can take it off again from your account's page (**Do not call** > **Remove from do-not-call list**, with a written reason).
+All other alerts are sent only when `DRY_RUN=false`. Without a way to send them, the same calls still appear in the console and the portal under **Calls to follow up**.
+
+**Which calls raise an alert** is set for each client, on its page under **Alerts and summary**: "Only calls that need somebody", or "Every message taken on an incoming call". With the first choice, a caller who only leaves a message is on the list to follow up but may not raise an alert.
+
+**The evening summary.** At 7 pm your own account's figures for the day go to the team the same way: calls answered, hot leads, who is still waiting. A client's summary goes to its own software, if its address is set. A day without calls, and with nobody waiting, sends nothing. It can be switched off in the same place.
+
+**A client's own software.** Results go to the address under **Edit details** > **Send call results to**. **Send a test event** on the client's page shows whether it arrives. What is not taken is tried again after about 1 minute, 5 minutes, 30 minutes, 2 hours and 12 hours; then your team is told, and **Send again** beside the event sends it once more.
+
+## 6. Practice, then the first real call
+
+**Practice calls in the browser** need no phone number, no voice engine and no credit, and work while calls are simulated. Set `AI_KEY` to a free key from Google (aistudio.google.com/apikey) or Groq (console.groq.com) and restart. Then choose **Practice call** in the console's menu, or on a client's page, and talk to an assistant. Clients have the same page in their portal, with 80 answers a day each. The script, the business facts and the way the result is worked out are the real ones; the voice and the AI model are not. Nothing is stored, counted or billed. Microsoft Edge has the best free Hindi voices. Use made-up details: what is said goes to the browser's maker and to the AI service.
+
+**The first real call.** Use a mobile number that your own account will not need to call again: step 4 puts it on the do-not-call list. You can take it off again from your account's page (**Do not call** > **Remove from do-not-call list**, with a written reason).
 
 1. Console > **Clients** > your own account > **Assistants** > **Place a call** beside "Feedback / CSAT". Enter the mobile number.
 2. Answer it. Say "mujhe manager se baat karni hai".
@@ -119,7 +162,10 @@ These need your identity, your money, your signature or your advocate, so no sof
 | Item | Where |
 |---|---|
 | Bolna account, API key, credit | bolna.ai |
-| A +91 number (KYC with the telephony provider) | Plivo / Exotel / Twilio |
+| A +91 number, and the identity check for it | Bolna's dashboard, with Vobiz or Plivo |
+| Telling your telecom company that you make automated calls | Your telecom company |
+| A free AI key for practice calls | aistudio.google.com or console.groq.com |
+| A copy of `BACKUP_KEY`, kept away from the server | Your password store |
 | DLT registration of each client that makes sales calls | The client's telecom operator's DLT portal |
 | ElevenLabs plan and phone number, if used | elevenlabs.io |
 | Razorpay live keys | Razorpay dashboard |

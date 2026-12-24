@@ -8,7 +8,7 @@
 //   then          content      AES-256-GCM; the 28 bytes above are covered by its check as well (AAD)
 //   last 16       GCM tag      over everything before it: one changed or missing byte and the file is refused
 // The content, once opened, is gzip of one JSON object per line:
-//   {"backup":1,"app":"2.0.0","at":"2026-12-24T02:00:00.000Z","store":"postgres"}     first line
+//   {"backup":1,"app":"2.1.0","at":"2026-12-24T02:00:00.000Z","store":"postgres"}     first line
 //   {"c":"clients","i":"tcc","d":{...}}                                               one for every record
 //   {"n":"invoice:26-27","v":12}                                                      one for every counter
 //   {"end":true,"records":1234,"counters":1}                                          last line

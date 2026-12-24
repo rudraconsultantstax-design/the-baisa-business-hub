@@ -36,7 +36,7 @@ Your own existing clients are the warmest list you have.
 
 ## Plans and what they cost you
 
-Prices before GST. Your cost is set in `COGS_PER_MIN` and defaults to ₹5.50 a minute. That default is a placeholder estimate for engine, telephony and model together. **Measure your real figure in the first month** and change the setting; every margin number in the console follows it.
+Prices before GST. Your cost is set in `COGS_PER_MIN` and defaults to ₹5.50 a minute. That default is an estimate for engine, telephony and model together. For comparison: Bolna's price list of December 2026 names 4 or 6 US cents a minute, depending on the models, with telephony on its Indian numbers included. That is about ₹3.70 or ₹5.50 at ₹92 to the dollar, before GST. A number is 5 dollars a month on top. **Measure your real figure in the first month** and change the setting; every margin number in the console follows it.
 
 | Plan | Client pays / month | Minutes | Your cost if every minute is used | Gross profit | Margin |
 |---|---|---|---|---|---|
@@ -66,9 +66,9 @@ Ask for their number, then do the sum in front of them.
 
 Do it on their phone, not on slides.
 
-**What you need first.** The demo needs real calls: a voice engine connected, `DRY_RUN=false`, and a phone number attached to the receptionist assistant ([GO-LIVE.md](GO-LIVE.md)). In dry run nothing is dialled and nothing is spoken, so steps 2 to 5 cannot be shown; see "If you are still in dry run" below.
+**What you need first.** The full demo needs real calls: a voice engine connected, `DRY_RUN=false`, and a phone number connected to the receptionist in the console ([GO-LIVE.md](GO-LIVE.md)). In dry run nothing is dialled, so steps 2 to 5 cannot be shown on a phone; see "If you are still in dry run" below. Do not show it to anybody before your own firm has passed the [first test](FIRST-TEST.md).
 
-1. **Before the meeting**: add them as a trial client with their real name, hours and three of their own questions and answers, and press **Set up assistants**.
+1. **Before the meeting**: add them as a trial client with their real name, hours, two prices and three of their own questions and answers, and press **Set up assistants**. A number belongs to one client at a time, so keep a second rented number for demos and connect it to their account. Hold a practice call first: wrong facts show up there.
 2. **Let them call it.** Hand them the number. They will try to break it. Good.
 3. **Have it call them.** Portal > **Calls** > **Place a call**, with an appointment or reminder assistant, to the owner's mobile. Fill in the blanks the dialog asks for.
 4. **Ask them to say "manager se baat karni hai."** Then open the portal's **Overview** and show the entry under **Calls to follow up**, marked **Ring back**, with the summary of the call.
@@ -79,7 +79,9 @@ About step 5: that mobile number is now blocked for this client's account. You c
 
 Each call appears in the portal shortly after it ends, when the voice engine reports its result.
 
-**If you are still in dry run.** You can show the screens, not a call. `node src/cli.js demo-data` fills every active client with sample calls, leads and usage for the current month, so the console and the portal look as they will in use (trial clients get none). That means every active client, your own account and real clients included: the sample calls appear in their call lists, statistics and usage, and so on their next invoice. Run it on a trial installation, never on one that has real clients. The command says how many sample calls it stored. When you place a call from the console or the portal, the dialog answers "Simulated. Calls are in dry run, so nothing was dialled": nobody's phone rings, and the logged call never gets a transcript or a result. Say so plainly; do not present sample data as a client's real calls. This product has no way to play a voice or a sample call: to let a prospect hear a voice before you are live, use the voice engine's own dashboard.
+**If you are still in dry run.** Hold a practice call: client's page > **Practice call**. They talk to the assistant in your browser, with their own hours, prices and questions, and see the result a real call would have. It needs only a free AI key. Say plainly that the voice and the AI model on the phone are different ones. Microsoft Edge has the best free Hindi voices.
+
+You can also show the screens. `node src/cli.js demo-data` fills every active client with sample calls, leads and usage for the current month, so the console and the portal look as they will in use (trial clients get none). That means every active client, your own account and real clients included: the sample calls appear in their call lists, statistics and usage, and so on their next invoice. Run it on a trial installation, never on one that has real clients. The command says how many sample calls it stored. When you place a call from the console or the portal, the dialog answers "Simulated. Calls are in dry run, so nothing was dialled": nobody's phone rings, and the logged call never gets a transcript or a result. Say so plainly; do not present sample data as a client's real calls. To let a prospect hear the real voice before you are live, use the voice engine's own dashboard.
 
 ## Objections
 
@@ -87,7 +89,7 @@ Each call appears in the portal shortly after it ends, when the voice engine rep
 It says it is an AI assistant in its opening line, and a caller can ask for a person at any time; that request goes on the client's list of calls to follow up. Offer the trial: 100 minutes in all, with their own customers, then decide.
 
 **"What if it says something wrong?"**
-It is told to answer only from the facts you gave it, and to say "our team will confirm on WhatsApp" for anything else. Every script forbids legal, tax, medical and financial advice. You can read the exact script of every assistant before it takes a call (**Read script**). It is still an automated voice: it will sometimes mishear or get something wrong, so read the transcripts in the first weeks and correct the facts.
+It is told to answer only from the facts you gave it, and to say "our team will confirm on WhatsApp" for anything else. Every script forbids legal, tax, medical and financial advice. You can read the exact script of every assistant before it takes a call (**Read script**), and ask it your own questions in a practice call. It is still an automated voice: it will sometimes mishear or get something wrong, so read the transcripts in the first weeks and correct the facts.
 
 **"Is this legal? I do not want TRAI trouble."**
 Do not answer yes or no; you are not their advocate. Say what the software does: outgoing calls only between 9 am and 9 pm India time; anyone who says "do not call" is blocked for that client once the call's result arrives, with no end date; sales calls are refused unless consent is on record and the client's DLT details are on file; at most three calls to one number in a day; every call is logged. Leave [COMPLIANCE.md](COMPLIANCE.md) with them and ask them to show it to their own advocate.
@@ -110,13 +112,13 @@ These are in the [agreement template](legal/SERVICE-AGREEMENT-TEMPLATE.md), whic
 - The client is responsible for the lists it uploads and for consent on sales calls.
 - You may suspend the service when an invoice is 15 days overdue.
 
-The software does not enforce the first, second or fourth. Suspending is something you do: **Pause calling** on the client's page. A paused paying account is still invoiced its plan fee, and its incoming calls are still answered until you detach the number at the voice engine.
+The software does not enforce the first, second or fourth. Suspending is something you do: **Pause calling** on the client's page. A paused paying account is still invoiced its plan fee, and its incoming calls are still answered until you disconnect its number.
 
 ## Your first thirty days
 
 | Week | Do |
 |---|---|
-| 1 | Go live on your own firm's number. Use it yourself. Fix the facts list until calls sound right. |
+| 1 | Go live on your own firm's number, with the [first test](FIRST-TEST.md). Its last table says when it is good enough to sell. If week 1 is not enough, take the time: the other weeks can wait. |
 | 2 | Offer the free trial (100 minutes in all) to five existing clients you get on well with. Onboard each in person. |
 | 3 | Sit with each for fifteen minutes. Look at their list of calls to follow up together. Ask what it got wrong. |
 | 4 | Convert them. Ask each for one introduction. Write down the best real number from each (for example, how many calls were answered after hours) and use it in the next pitch. |

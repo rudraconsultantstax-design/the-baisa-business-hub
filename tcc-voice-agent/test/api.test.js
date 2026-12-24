@@ -14,7 +14,7 @@ let A, B; // two tenants with their own API keys
 
 test('health, readiness and security headers', async () => {
   const h = await env.get('/health');
-  assert.equal(h.status, 200); assert.equal(h.json.version, '2.0.0'); assert.ok(h.json.agents.includes('receptionist'));
+  assert.equal(h.status, 200); assert.equal(h.json.version, '2.1.0'); assert.ok(h.json.agents.includes('receptionist'));
   assert.equal(h.headers.get('x-content-type-options'), 'nosniff'); assert.match(h.headers.get('content-security-policy'), /script-src 'self'/);
   assert.equal(h.headers.get('x-powered-by'), null);
   assert.deepEqual((await env.get('/ready')).json, { ok: true, storage: db.kind });
