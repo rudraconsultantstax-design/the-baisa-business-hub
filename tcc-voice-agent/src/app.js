@@ -6,6 +6,7 @@ import { securityHeaders, accessLog, rateLimit, keyRateLimit, adminOnly, tenant,
 import { publicApi } from './routes/public.js';
 import { webhooks } from './routes/webhooks.js';
 import { adminApi } from './routes/admin.js';
+import { opsApi, opsAdmin } from './routes/ops.js';
 import { tenantApi, phoneFrom, subject, NEED_PHONE } from './routes/tenant.js';
 import { placeCall } from './services/calls.js';
 import * as compliance from './services/compliance.js';
@@ -27,9 +28,10 @@ export function createApp() {
   app.use(express.json({ limit: '2mb', verify: (req, _res, buf) => { req.rawBody = buf.toString('utf8'); } }));
 
   app.use(publicApi);
+  app.use(opsApi); // GET /backup, with a token of its own
   app.use('/webhooks', rateLimit({ bucket: 'webhook', perMin: 600 }), webhooks);
   // The signed-in APIs are limited per API key (see keyRateLimit); webhooks and the public form stay per address.
-  app.use('/api/admin', keyRateLimit({ bucket: 'admin' }), adminOnly, adminApi);
+  app.use('/api/admin', keyRateLimit({ bucket: 'admin' }), adminOnly, opsAdmin, adminApi);
   app.use('/api/v1', keyRateLimit({ bucket: 'tenant' }), tenant, tenantApi);
   app.get('/metrics', keyRateLimit({ bucket: 'metrics' }), adminOnly, wrap(async (_req, res) => res.type('text/plain').send(renderMetrics({ clients: await db.count('clients'), calls_stored: await db.count('calls') }))));
 
