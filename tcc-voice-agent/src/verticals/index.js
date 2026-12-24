@@ -251,7 +251,9 @@ export const spokenProfile = (client) => ({ ...defaultProfile(client.vertical, c
 // Which of them are still the trade's samples and not the client's own words: ['hours', 'services', 'faqs'].
 export function sampleFacts(client) {
   const own = spokenProfile(client), sample = defaultProfile(client.vertical);
-  return ['hours', 'services', 'faqs'].filter((k) => JSON.stringify(own[k]) === JSON.stringify(sample[k]));
+  // Compared by their words: Postgres hands the fields of an entry back in an order of its own.
+  const words = (v) => JSON.stringify((Array.isArray(v) ? v : [v]).map((x) => (x && typeof x === 'object' ? [x.q, x.a] : x)));
+  return ['hours', 'services', 'faqs'].filter((k) => words(own[k]) === words(sample[k]));
 }
 
 // What a client wrote that does not fit into its assistants: { count, items, note }, or null when all of it does.
