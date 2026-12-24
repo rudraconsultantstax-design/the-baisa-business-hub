@@ -39,7 +39,7 @@ Until an engine has a key **and** `DRY_RUN=false`, every call is simulated.
 4. Rent a +91 number in Bolna's dashboard, under Phone numbers. It costs about 5 dollars a month and needs an identity check first, with one of two phone companies. **Vobiz** takes persons (PAN and Aadhaar) and firms (company PAN and GST number). **Plivo** takes private limited companies only. A number you already have with Plivo, Vobiz, Exotel or Twilio can be connected to Bolna instead.
 5. Connect the number **in the console**: the client's page > **Phone number** > **Connect a number**. From then on the client's receptionist answers it, and calls to that client's customers go out from it. Do not connect it in Bolna's dashboard: then outgoing calls would not use it.
 
-Bolna takes the rent from your credit every 30 days. If there is not more than the rent in the account on that day, the number is lost at once. Keep enough credit there; your team is warned when less than 6 dollars is left (2 dollars while no number is rented).
+Bolna takes the rent from your credit every 30 days. If there is not more than the rent in the account on that day, the number is lost at once. Keep enough credit there. Once your own account has a number, or `BOLNA_FROM_NUMBER` is set, your team is warned once a day while less than 6 dollars are left; without one, under 2 dollars.
 
 **Before you have a number** you can already test. A trial account at Bolna rings only mobiles that were verified with a code in its dashboard ([FIRST-TEST.md](FIRST-TEST.md), stage 2).
 
@@ -49,7 +49,7 @@ About step 5: the assistants have to be set up first, because the number needs a
 
 **A number for everybody.** Clients without a number of their own call from the one in `BOLNA_FROM_NUMBER`. Set `BOLNA_TELEPHONY_PROVIDER` to its phone company: `plivo` (the default), `vobiz`, `exotel` or `twilio`.
 
-**The models.** The defaults are `gpt-5.4-mini` for the AI (`BOLNA_LLM_MODEL`), `saaras:v4` for listening (`BOLNA_TRANSCRIBER_MODEL`) and `bulbul:v3` for speaking (`BOLNA_VOICE_MODEL`). You need not set them. **If your settings still say `BOLNA_LLM_MODEL=gpt-4.1-mini`, remove that line and update the assistants: Bolna switches that model off on 31 December 2026.** After changing a model, run `node src/cli.js provision all`.
+**The models.** The defaults are `gpt-5.4-mini` for the AI (`BOLNA_LLM_MODEL`), `saaras:v4` for listening (`BOLNA_TRANSCRIBER_MODEL`) and `bulbul:v3` for speaking (`BOLNA_VOICE_MODEL`). You need not set them. **If your settings still say `BOLNA_LLM_MODEL=gpt-4.1-mini`, remove that line and update the assistants: Bolna switches that model off on 31 December 2026.** While that line is there, the service warns you at start-up, in `doctor` and on **Overview**. After changing a model, choose **Update assistants** for each client, or run `node src/cli.js provision all`.
 
 **The voice** is chosen for each client under **Edit details** > **Voice**: a man's, a woman's, or one by name. The assistant speaks of itself as a man or a woman to match. `BOLNA_VOICE_ID` sets one voice for every client and switches that choice off.
 
@@ -134,9 +134,9 @@ An issued invoice cannot be changed. Its date and due date are India-time dates,
 
 All other alerts are sent only when `DRY_RUN=false`. Without a way to send them, the same calls still appear in the console and the portal under **Calls to follow up**.
 
-**Which calls raise an alert** is set for each client, on its page under **Alerts and summary**: "Only calls that need somebody", or "Every message taken on an incoming call". With the first choice, a caller who only leaves a message is on the list to follow up but may not raise an alert.
+**Which calls raise an alert** is set for each client, on its page under **Alerts and summary**: "Only calls that need somebody", or "Every message taken on an incoming call". With the first choice, an alert goes out for hot leads, unhappy callers, and callers who ask for a person or a call back; a caller who only leaves a message is on the list to follow up, without an alert. Where a number for connecting callers to a person is set, the alert about a caller who asked for a person adds that the assistant may have connected them already: Bolna does not report whether it did.
 
-**The evening summary.** At 7 pm your own account's figures for the day go to the team the same way: calls answered, hot leads, who is still waiting. A client's summary goes to its own software, if its address is set. A day without calls, and with nobody waiting, sends nothing. It can be switched off in the same place.
+**The evening summary.** At 7 pm your own account's figures for the day go to the team the same way: calls answered, hot leads, who is still waiting. A client's summary goes to its own software, if its address is set. A day without calls, and with nobody waiting, sends nothing. If the message to the team does not get through, it is tried again every hour until midnight. The summary can be switched off in the same place.
 
 **A client's own software.** Results go to the address under **Edit details** > **Send call results to**. **Send a test event** on the client's page shows whether it arrives. What is not taken is tried again after about 1 minute, 5 minutes, 30 minutes, 2 hours and 12 hours; then your team is told, and **Send again** beside the event sends it once more.
 

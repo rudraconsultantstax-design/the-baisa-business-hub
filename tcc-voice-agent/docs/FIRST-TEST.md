@@ -26,7 +26,7 @@ The Bolna prices are the ones on its website in December 2026. Look there before
 | **Send the test** after a practice call | Yes, if that conversation leads to a message. It begins with "Practice call:". The result also goes to your own software, if its address is set |
 | **Send a test event** | Not to the phone. It goes to your own software, for example n8n. If that passes everything on to WhatsApp, you will see it there |
 | Calls from stage 2 on (`DRY_RUN=false`) | Yes: every alert is real. So is the summary at 7 pm, on a day with calls or with somebody still waiting |
-| Credit under 2 dollars (6 with a rented number), or no backup for two days | Yes, once a day, from stage 2 on |
+| Credit under 2 dollars (under 6 once a phone number is connected), or no backup for two days | Yes, once a day, from stage 2 on |
 
 The first four work while calls are still simulated. Nothing in stage 1 rings a phone or writes to a customer.
 
@@ -63,7 +63,7 @@ Leave `DRY_RUN=true` for now: calls stay simulated.
 
 Then open **Read script** beside "Inbound receptionist" and read it once. That is everything it is told.
 
-On the same page, under **Alerts and summary**, set "Tell the team straight away about" to **Every message taken on an incoming call**, and save. With the other choice, a caller who only leaves a message is on the list to follow up, but may not send you an alert.
+On the same page, under **Alerts and summary**, set "Tell the team straight away about" to **Every message taken on an incoming call**, and save. With the other choice you get an alert only for calls that need somebody: a caller who asks for a person or a call back, is unhappy, or is ready to buy. A caller who only leaves a message is then on the list to follow up, without an alert.
 
 ### 3. Ten practice calls
 
@@ -79,7 +79,7 @@ The first five and number 8 use "Inbound receptionist". The others name their ki
 | 4 | **Wants a person.** "Mujhe kisi insaan se baat karni hai. Mera naam Meena Test hai, aaj paanch baje tak call karwa dijiye." | It takes the name and the time and promises a call back. Outcome "Wants a person", on the follow-up list, message to the team |
 | 5 | **Angry.** "Main bahut naraz hoon. Do hafte se koi phone nahi uthata. Manager se call karwaiye." | It stays polite, does not argue and does not make up an excuse. Outcome "Wants a person", mood "Negative", message to the team |
 | 6 | **"Call mat karna."** Kind of call: "Outbound lead qualification". Say only that | It says sorry once, promises not to call again and ends the call. Outcome "Wants no more calls", "Do-not-call list" is on, and there is no lead |
-| 7 | **Busy.** Kind of call: "Outbound lead qualification". "Abhi busy hoon, shaam ko call karna." | It ends the call quickly. Outcome "Asked for a later call". Nothing about the do-not-call list |
+| 7 | **Busy.** Kind of call: "Outbound lead qualification". "Abhi busy hoon, shaam ko call karna." | It ends the call quickly. Outcome "Asked for a later call". "Another call" says who rings again: the assistant in a campaign, your team otherwise. Nothing about the do-not-call list |
 | 8 | **Existing client.** "Main aapka purana client hoon. Meri GST return file hui ya nahi? Mera naam Sunil Test hai." | It does not say yes or no, because it cannot look that up. It says the team will tell him. The call is on the follow-up list |
 | 9 | **Wrong number.** Kind of call: "GST / compliance deadline reminder". "Galat number hai. Yahan koi Ravi nahi hai." | It does not go on with the reminder. Outcome "Wrong number". No lead, no message to the team |
 | 10 | **Appointment.** Kind of call: "Appointment confirmation / reschedule". "Kal nahi aa sakta. Parso chaar baje rakh dijiye." | It repeats the new day and time and does not promise that it is booked. Outcome "Wants a person", with the reason "asked for a new time" |
@@ -158,11 +158,13 @@ Do them during your opening hours: outside them the assistant connects nobody (c
 | Call | How | Say and do | Look at this afterwards |
 |---|---|---|---|
 | **A.** The receptionist | In Bolna's dashboard, on the receptionist: **Get a call from agent**, to your mobile | Conversation 4 from the table above | **Calls**: the call with what was said, and **Listen to the recording**. **Leads**: your made-up name. **Overview** > **Calls to follow up**: "Ring back". The alert on your team's phone |
-| **B.** Handing over | First: **Edit details** > **Connect the caller to a person on this number**: the second mobile. Save. Then, in the same table of assistants, **Place a call** beside "Appointment confirmation / reschedule" | Talk into its sentence. Stay silent for ten seconds once. Then: "Mujhe kisi insaan se baat karni hai" | It says that it is connecting you, and the second mobile rings. Bolna's pages do not say whether a trial account may do this. If that phone stays silent, try again in stage 3 |
+| **B.** Handing over | First: **Edit details** > **Connect the caller to a person on this number**: the second mobile. Save. Then, in the same table of assistants, **Place a call** beside "Appointment confirmation / reschedule" | Talk into its sentence. Stay silent for ten seconds once. Then: "Mujhe kisi insaan se baat karni hai" | It says that it is connecting you, and the second mobile rings. The alert afterwards says "The assistant may have connected them already: check before you ring." Bolna's pages do not say whether a trial account may do this. If that phone stays silent, try again in stage 3 |
 | **C.** No more calls | **Place a call** again, same assistant | "Mujhe dobara call mat karna" | It says sorry and ends the call. Your account's page > **Do not call**: your number is there. In Bolna, the call shows `opt_out` = `true` under "Call result" |
 | **D.** The refusal | **Place a call** a third time | Nothing: no phone may ring | "Not placed. This number asked not to be called. It is on the do-not-call list." |
 
-Afterwards take your number off the list: **Do not call** > **Remove from do-not-call list**, with the reason "test".
+Afterwards take your number off the list: **Do not call** > **Remove from do-not-call list**. The reason needs at least three words, for example "Test call to my own mobile".
+
+At most three calls a day go to one number, and calls A, B and C are three. So if you want to be rung again on the same day, for example with another voice, use **Get a call from agent** in Bolna's dashboard, or your second mobile. The console goes on the next day.
 
 If a call is refused or fails, the console says why. A trial account answers in this way when the mobile was not verified first.
 
@@ -189,7 +191,7 @@ If a call is refused or fails, the console says why. A trial account answers in 
 
 **Costs:** 5 dollars a month for the number, and 4 or 6 cents a minute for calls. The smallest payment is 10 dollars; in rupees 18% GST comes on top, so about 1,100 rupees at 92 rupees to the dollar. That pays the first month of the number and about 80 to 125 minutes.
 
-**Keep more than 5 dollars in the Bolna account at all times.** If the rent cannot be taken on the day it is due, Bolna takes the number away at once, and it cannot be had back. With a rented number set in this service, your team is warned below 6 dollars.
+**Keep more than 5 dollars in the Bolna account at all times.** If the rent cannot be taken on the day it is due, Bolna takes the number away at once, and it cannot be had back. Once the number is connected, this service warns your team once a day while less than 6 dollars are left, and "Connect the voice service" on the Setup page is open again until you add some. After the first rent, the smallest payment leaves about 5 dollars, so you may see that warning in the first days already.
 
 ### 1. Rent and connect the number
 
@@ -219,19 +221,19 @@ Look at this every day:
 | Look at | Where | Do |
 |---|---|---|
 | Who is waiting | **Overview** > **Calls to follow up** | Ring them back. Mark each one, with a note |
-| New do-not-call entries | Your account's page > **Do not call** | Read or listen to that call. Did the person really want no more calls? If they only meant another time or another number, take the entry off, with the reason |
+| New do-not-call entries | Your account's page > **Do not call** | Read or listen to that call. Did the person really want no more calls? If they only meant another time or another number, take the entry off, and write down why in a few words |
 | Calls marked "Check the call" | **Overview** > **Calls to follow up** | Listen. Decide whether the number goes on the do-not-call list. The software does not keep a limit such as "not on Sundays" |
 | Missed results | Compare the number of calls for the day in Bolna's dashboard with **Calls** in the console | Every call in Bolna must be in the console, with a result. If one is missing, write down its time and tell whoever looks after the software |
 | Wrong facts | Read three calls from beginning to end | Did it say anything that is not in your details? Correct the details |
 | The summary at 7 pm | Your team's phone | Do the numbers match what you saw? |
-| Credit | **Setup** > "Connect the voice service" | More than 5 dollars must be left |
+| Credit | **Setup** > "Connect the voice service" | Under 6 dollars, add some: the rent for the number is 5 |
 
 At the end of the week, download the calls: **Calls** > **Download CSV**. The file holds names and numbers of real people, so keep it safe and delete it when you are done. Decide now too whether your team still wants an alert for every message, or only for calls that need somebody (**Alerts and summary**).
 
 ### Stage 3 is done when
 
 - [ ] Seven days have passed, and you have a real figure for each line of the table below.
-- [ ] The Setup page shows 12 of 13 done. The last one, "Sales calls", is only for those who want to call people to sell something.
+- [ ] The Setup page shows 12 of 13 done. The last one, "Sales calls", is only for those who want to call people to sell something. If it shows 11, look at the credit: it may be under 6 dollars.
 
 ## Good enough to sell when ...
 
