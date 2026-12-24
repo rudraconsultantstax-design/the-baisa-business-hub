@@ -59,6 +59,35 @@ async function summarise(scope, usage) {
   };
 }
 
+// Today, whichever month is on the screen: what was answered, what did not connect, and everyone who is still
+// waiting, however long ago they rang. Without a client it is every client together, the own account included.
+async function todaysFigures(clientId) {
+  const day = ist().day, n = (where) => db.count('calls', { ...(clientId ? { clientId } : {}), ...where });
+  const [answered, notConnected, open, check, data, ...hot] = await Promise.all([
+    n({ day, status: 'completed' }), n({ day, status: 'failed' }), n({ followUp: 'open' }), n({ followUp: 'open', followUpKind: 'check' }), n({ followUp: 'open', followUpKind: 'data_request' }),
+    ...HOT_SCORES.map((score) => n({ day, status: 'completed', score })),
+  ]);
+  // A call to listen to and a request about personal data are waiting for somebody too, but not for a ring.
+  return { day, answered, notConnected, hotLeads: hot.reduce((s, v) => s + v, 0), toCallBack: open - check - data, toCheck: check + data };
+}
+
+// The month before `month`, for comparison. A month that is still running is set beside the same days of the month
+// before (`days`: the 24th gives 1 to 24), a finished one beside the whole of it (`days` null). Null for a month
+// that has not started.
+async function monthBefore({ month, clientId }) {
+  const today = ist().day, running = month === today.slice(0, 7);
+  if (month > today.slice(0, 7)) return null;
+  const [y, m] = month.split('-').map(Number), was = m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`;
+  const every = daysSoFar(was, today), days = running && Number(today.slice(8)) < every.length ? Number(today.slice(8)) : null;
+  const own = clientId ? { clientId } : {}, upTo = every.slice(0, days ?? undefined);
+  const [usage, hot] = await Promise.all([
+    db.list('usage', { where: { ...own, month: was } }),
+    Promise.all((days ? upTo.map((day) => ({ day })) : [{ month: was }]).flatMap((when) => HOT_SCORES.map((score) => db.count('calls', { ...own, ...when, status: 'completed', score })))),
+  ]);
+  const rows = days ? usage.filter((u) => String(u.day || '') <= upTo.at(-1)) : usage;
+  return { month: was, days, answered: rows.length, minutes: minutesOf(rows), hotLeads: hot.reduce((s, v) => s + v, 0) };
+}
+
 // One client's month. `invoice` is the issued invoice once the month has one, otherwise the running draft.
 // The margin on it, the notes written for the operator and the payment provider's error text are the
 // reseller's business: they are included only when `admin` is set.
@@ -66,7 +95,7 @@ export async function clientStats(clientId, month = billing.monthKey(), { admin 
   const usage = await db.list('usage', { where: { clientId, month } });
   const invoice = (await billing.getInvoice(clientId, month)) || (await billing.computeInvoice(clientId, month));
   return {
-    clientId, month, ...(await summarise({ clientId, month }, usage)), leads: await db.count('leads', { clientId }),
+    clientId, month, today: await todaysFigures(clientId), before: await monthBefore({ clientId, month }), ...(await summarise({ clientId, month }, usage)), leads: await db.count('leads', { clientId }),
     invoice: admin ? invoice : billing.invoiceForClient(invoice),
   };
 }
@@ -101,7 +130,7 @@ export async function overview(month = billing.monthKey()) {
       marginPct: inv?.economics?.marginPct ?? null, lowMargin: !!inv?.economics?.lowMargin, invoiceStatus: inv?.status ?? null,
     };
   });
-  const log = await summarise({ month }, usage);
+  const [log, todays, before] = await Promise.all([summarise({ month }, usage), todaysFigures(), monthBefore({ month })]);
   return {
     month, engines: engineStatus(), storage: db.kind,
     // What the operator should know before relying on the service: storage that gives out no invoice number until
@@ -112,7 +141,7 @@ export async function overview(month = billing.monthKey()) {
     totals: {
       clients: clients.filter((c) => !c.internal && c.status !== 'churned').length, active: clients.filter((c) => c.status === 'active' && !c.internal).length, trial: clients.filter((c) => c.status === 'trial').length,
       mrr: p.mrr, arr: p.arr, billed: p.billed, issuedTotal: p.issuedTotal, draftTotal: p.draftTotal, outstanding: p.outstanding, monthlyProfit: p.monthlyProfit,
-      ...log,
+      ...log, today: todays, before,
       // calls and minutes are the billable ones, exactly as on the invoices. The whole call log (your own
       // account and unanswered calls included) is callsLogged and minutesLogged.
       calls: p.calls, minutes: p.minutes, callsLogged: log.calls, minutesLogged: log.minutes,

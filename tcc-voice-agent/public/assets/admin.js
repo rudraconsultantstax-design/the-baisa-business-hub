@@ -1,17 +1,22 @@
 // Reseller console: every client, every call, campaigns and month-end billing.
-import { h, client, gate, shell, head, kpis, table, tag, meter, columns, ranked, dialog, confirmDo, toast, fail, flag, copy, field, input, select, transcript, inr, num, dur, when, day, words, monthName,
+import { h, client, gate, shell, head, kpis, table, tag, callTag, meter, columns, ranked, dialog, confirmDo, toast, fail, flag, copy, field, input, select, transcript, inr, num, dur, when, day, words, monthName,
   placeCallDialog, signedOut, KEY_GONE, istMonth, webLink, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
-  phone, PHONE_HELP, followTag, followNotice, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
+  phone, PHONE_HELP, followTag, followNotice, wantsRingBack, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
 import { moreFacts, leftOutNotice, sampleNotice } from '/assets/facts.js';
 import { setupPage, setupLine } from '/assets/setup.js';
 import { practiceScreen } from '/assets/practice.js';
 import { deliveriesPanel, newSecretButton } from '/assets/deliveries.js';
+import { longList } from '/assets/lists.js';
+import { reach, whoCell, numberLine, markHandled, followedUp, followLine, callFilter, callCols, leadsPage } from '/assets/people.js';
+import { todayKpis, versus, alertsPanel } from '/assets/figures.js';
 
 const STORE = 'tcc_admin_key';
 // Once signed in, a key the server stops accepting sends every page and every button back to the sign-in gate.
 let signedIn = false;
 const api = client(() => sessionStorage.getItem(STORE), { onUnauthorized: () => signedIn && signedOut(STORE) });
 const as = (id) => ({ 'x-client-id': id });
+const SIDES = { us: 'in this console', client: 'by the client, in their portal' }; // who marked a follow-up, as the reseller sees it
+const logFile = (body) => api('POST', '/api/admin/downloads', body);
 let cat = null, month = null, app = null;
 const vLabel = (k) => cat.verticals.find((v) => v.key === k)?.label || words(k);
 const aLabel = (k) => cat.agents.find((a) => a.key === k)?.label || words(k);
@@ -68,30 +73,49 @@ function clientProblem(ex, f) {
 // ---------------------------------------------------------------- overview
 async function overview() {
   const o = await api('GET', `/api/admin/overview?month=${month}`);
-  const t = o.totals;
+  const t = o.totals, b = t.before, names = Object.fromEntries(o.clients.map((c) => [c.id, c.name])), current = o.month === istMonth();
+  // Marking one as handled changes today's figures as well. Both are read again where they stand, so that somebody
+  // who is working through the list keeps their place in it.
+  const top = h('div', {}, todayKpis(t.today)), again = () => { waiting.refresh(); api('GET', `/api/admin/overview?month=${month}`).then((n) => top.replaceChildren(...todayKpis(n.totals.today)), fail); };
+  const waiting = await longList({
+    load: async (q) => { const r = await api('GET', `/api/admin/calls?followUp=open&${q}`); return { rows: r.calls, total: r.total }; }, first: 5, noun: ['call to follow up', 'calls to follow up'],
+    file: { what: 'followups', name: 'follow-ups', cols: callCols(aLabel, [['Client', (c) => names[c.clientId] || c.clientId]]), log: logFile }, onRow: (c) => openCall({ ...c, clientName: names[c.clientId] }, again),
+    empty: 'Nothing to follow up. Callers who ask for a person, hot leads, unhappy customers, people who may have asked not to be called and requests about personal data are listed here until someone marks them handled.',
+    // What to do comes from the kind of follow-up; the reasons are the service's own words (there can be several).
+    cols: [{ label: 'Who', main: true, cell: whoCell }, { label: 'Client', cell: (c) => names[c.clientId] || c.clientId }, { label: 'What to do', cell: followTag }, { label: 'Why', cell: (c) => c.followUpReason || 'Callback needed' },
+      { label: 'What they said', wide: true, cell: (c) => c.summary || '' }, { label: 'Call ended', time: true, cell: (c) => when(c.endedAt || c.at) }],
+  });
   const dry = Object.entries(o.engines).filter(([, s]) => s !== 'live').map(([e]) => words(e));
   return [
-    head('Overview', monthName(o.month), monthPick(() => app.go('overview'))),
+    head('Overview', 'Your clients and your own account together.', monthPick(() => app.go('overview'))),
     setupLine(api, (id) => app.go(id)),
     // What the server says has to be put right before it can be relied on (no invoice can be issued yet, a
     // do-not-call expiry is switched on, invoice numbering is on hold). Its own sentences, whole.
     ...(Array.isArray(o.notices) ? o.notices : []).map((n) => h('div', { class: 'notice bad' }, h('strong', { text: 'Needs putting right. ' }), n)),
     dry.length === Object.keys(o.engines).length ? h('div', { class: 'notice' }, h('strong', { text: 'Calls are being simulated. ' }), 'No voice engine is connected yet, so nothing is dialled and nobody is charged. Add an engine key and turn off dry run to go live.') : null,
-    o.storage === 'file' ? h('div', { class: 'notice' }, h('strong', { text: 'Data is stored in files on this server. ' }), 'Set DATABASE_URL to use Postgres before you run more than one server.') : null,
+    top,
+    h('h2', { class: 'sub', text: 'Calls to follow up' }), waiting.node,
+    ...alertsPanel(o.recentAlerts, aLabel),
+    h('h2', { class: 'sub', text: `${monthName(o.month)}${current ? ' so far' : ''}` }),
+    // Calls and minutes are everybody's, the own account included. What clients are billed for is said beside them.
     kpis([
-      { label: 'Monthly recurring revenue', value: inr(t.mrr), note: `${inr(t.arr)} a year` },
+      { label: 'Calls answered', value: num(t.completed), note: versus(t.completed, b, 'answered') || `${num(t.calls)} of them for clients` },
+      { label: 'Minutes on calls', value: num(t.minutesLogged, 1), note: versus(t.minutesLogged, b, 'minutes') || `${num(t.minutes, 1)} of them for clients` },
+      { label: 'Hot leads', value: num(t.hotLeads), note: versus(t.hotLeads, b, 'hotLeads') },
+      { label: 'Did not connect', value: num(t.failed), note: t.unconfirmed ? `and ${num(t.unconfirmed)} not confirmed` : '' },
+    ]),
+    kpis([
       { label: 'Paying clients', value: num(t.active), note: t.trial ? `${num(t.trial)} on trial` : 'none on trial' },
-      { label: 'Calls this month', value: num(t.calls), note: `${num(t.callsToday)} today${t.unconfirmed ? `, ${num(t.unconfirmed)} not confirmed` : ''}` },
-      { label: 'Minutes on calls', value: num(t.minutes, 1) },
+      { label: 'Plan fees a month', value: inr(t.mrr), note: `${inr(t.arr)} a year` },
       { label: 'Profit this month', value: inr(t.monthlyProfit), note: 'before your own overheads' },
-      { label: 'Awaiting payment', value: inr(t.outstanding) },
+      { label: 'Awaiting payment', value: inr(t.outstanding), note: 'on issued invoices' },
     ]),
     h('div', { class: 'cols' },
       h('section', { class: 'panel' }, h('h2', { class: 'sub', style: 'margin-top:0', text: 'Calls per day' }), columns(t.byDay, { month: o.month })),
       h('section', { class: 'panel' }, h('h2', { class: 'sub', style: 'margin-top:0', text: 'How calls ended' }), ranked(t.outcomes, { empty: 'No finished calls this month.' }))),
     h('h2', { class: 'sub', text: 'Clients' }),
     h('div', { class: 'panel' }, table([
-      { label: 'Client', cell: (c) => [h('strong', { text: c.name }), h('div', { class: 'muted', text: c.internal ? 'Your own account' : vLabel(c.vertical) }), behindTag(c), gstinTag(c)] },
+      { label: 'Client', main: true, cell: (c) => [h('strong', { text: c.name }), h('div', { class: 'muted', text: c.internal ? 'Your own account' : vLabel(c.vertical) }), behindTag(c), gstinTag(c)] },
       { label: 'Plan', cell: (c) => tierName(c.tier) },
       { label: 'Status', cell: (c) => tag(c.status) },
       { label: 'Calls', r: true, cell: (c) => num(c.calls) },
@@ -99,12 +123,8 @@ async function overview() {
       { label: 'Bill', r: true, cell: (c) => (c.internal ? '' : inr(c.total)) },
       { label: 'Margin', r: true, cell: (c) => (c.internal || c.marginPct == null ? '' : c.lowMargin ? tag('warn', `${c.marginPct}% low`) : `${c.marginPct}%`) },
     ], o.clients, { onRow: (c) => app.go('client', c.id), empty: 'No clients yet. Add your first client to start.' })),
-    h('h2', { class: 'sub', text: 'Calls to follow up' }),
-    h('div', { class: 'panel' }, table([
-      { label: 'Call ended', cell: (c) => when(c.endedAt || c.at) }, { label: 'Client', cell: (c) => c.clientName }, { label: 'Number', cell: (c) => c.customer || c.to || '' }, { label: 'Name', cell: (c) => c.name || '' },
-      // What to do comes from the kind of follow-up; the reasons are the service's own words (there can be several).
-      { label: 'What to do', cell: followTag }, { label: 'Why', cell: (c) => c.followUpReason || 'Callback needed' }, { label: 'What they said', cell: (c) => c.summary || '' },
-    ], o.followUps, { onRow: (c) => openCall(c, () => app.go('overview')), empty: 'Nothing to follow up. Callers who ask for a person, hot leads, unhappy customers, people who may have asked not to be called and requests about personal data are listed here until someone marks them handled.' })),
+    // Nothing to act on while one copy runs, so it is a note at the foot and not a warning at the top.
+    o.storage === 'file' ? h('p', { class: 'muted', style: 'margin-top:16px', text: 'Everything is stored in files on this server. That is fine as long as one copy of this service runs. For more than one, use a Postgres database (DATABASE_URL).' }) : null,
   ];
 }
 
@@ -155,12 +175,12 @@ async function clients() {
   return [
     head('Clients', 'Every business you run an assistant for.', h('button', { class: 'btn small', type: 'button', text: 'Add client', onclick: addClient })),
     h('div', { class: 'panel' }, table([
-      { label: 'Client', cell: (c) => [h('strong', { text: c.name }), h('div', { class: 'muted', text: c.id }), behindTag(c), gstinTag(c)] },
+      { label: 'Client', main: true, cell: (c) => [h('strong', { text: c.name }), h('div', { class: 'muted', text: c.id }), behindTag(c), gstinTag(c)] },
       { label: 'Type of business', cell: (c) => vLabel(c.vertical) },
       { label: 'Plan', cell: (c) => tierName(c.tier) },
       { label: 'Status', cell: (c) => tag(c.status) },
       { label: 'Voice engine', cell: (c) => words(c.engine) },
-      { label: 'Phone', cell: (c) => c.phone || '' },
+      { label: 'Phone', cell: (c) => (c.phone ? h('div', { class: 'who-row' }, h('span', { class: 'no', text: c.phone }), reach(c.phone)) : '') },
       { label: 'Added', cell: (c) => day(c.createdAt) },
     ], r.clients, { onRow: (c) => app.go('client', c.id), empty: 'No clients yet. Add your first client to start.' })),
   ];
@@ -292,21 +312,17 @@ function unblock(c, entry, after) {
     } catch (ex) { if (ex.status === 400) flag(why, ex.message); else fail(ex); go.disabled = false; }
   });
 }
-function doNotCallPanel(c, list, reload) {
+async function doNotCallPanel(c, reload) {
   const n = input({ type: 'tel', placeholder: '98290 12345' }); const add = h('button', { class: 'btn small quiet', type: 'submit', text: 'Block a number' });
   const form = h('form', { class: 'inline', novalidate: true, style: 'margin-top:16px' }, field('Mobile number', n), add);
   form.addEventListener('submit', (e) => { e.preventDefault(); if (!phone(n.value)) { flag(n, PHONE_HELP); return; } blockFor(c, n.value, reload); });
-  return [
-    h('h2', { class: 'sub', text: 'Do not call' }),
-    h('div', { class: 'panel' },
-      h('p', { class: 'muted', style: 'margin-bottom:12px', text: 'Numbers this client\'s assistants never dial. Anyone who clearly asks on a call not to be called is added as soon as the call\'s result arrives.' }),
-      table([
-        { label: 'Number', cell: (s) => h('strong', { text: s.number }) }, { label: 'Why', cell: blockedWhy }, { label: 'Blocked on', cell: (s) => day(s.at) },
-        { label: 'Until', cell: (s) => (s.until ? day(s.until) : 'No end date') },
-        { label: '', cell: (s) => h('button', { class: 'btn small quiet', type: 'button', text: 'Remove from do-not-call list', onclick: () => unblock(c, s, reload) }) },
-      ], list, { empty: 'No blocked numbers for this client.' }),
-      form),
-  ];
+  const list = await longList({ load: async (q) => { const r = await api('GET', `/api/v1/suppression?${q}`, undefined, as(c.id)); return { rows: r.suppression, total: r.total }; }, first: 10, look: 'Number', noun: ['blocked number', 'blocked numbers'], empty: 'No blocked numbers for this client.', cols: [
+    { label: 'Number', main: true, cell: (s) => h('strong', { text: s.number }) }, { label: 'Why', cell: blockedWhy }, { label: 'Blocked on', cell: (s) => day(s.at) },
+    { label: 'Until', cell: (s) => (s.until ? day(s.until) : 'No end date') },
+    { label: '', cell: (s) => h('button', { class: 'btn small quiet', type: 'button', text: 'Remove from do-not-call list', onclick: () => unblock(c, s, reload) }) },
+  ] });
+  list.node.prepend(h('p', { class: 'muted', style: 'margin-bottom:12px', text: 'Numbers this client\'s assistants never dial. Anyone who clearly asks on a call not to be called is added as soon as the call\'s result arrives.' })); list.node.append(form);
+  return [h('h2', { class: 'sub', text: 'Do not call' }), list.node];
 }
 
 // ---- one client's phone number ----
@@ -341,7 +357,7 @@ function numberPanel(c, reload) {
 }
 
 async function clientView(id) {
-  const [{ client: c }, st, ag, dnc] = await Promise.all([api('GET', `/api/admin/clients/${id}`), api('GET', `/api/v1/stats?month=${month}`, undefined, as(id)), api('GET', '/api/v1/agents', undefined, as(id)), api('GET', '/api/v1/suppression?limit=1000', undefined, as(id))]);
+  const [{ client: c }, st, ag] = await Promise.all([api('GET', `/api/admin/clients/${id}`), api('GET', `/api/v1/stats?month=${month}`, undefined, as(id)), api('GET', '/api/v1/agents', undefined, as(id))]);
   const inv = st.invoice, reload = () => app.go('client', id), closed = c.status === 'churned';
   // A paused account goes back to what it was: a trial that was paused is a trial again, not a paying client.
   const resume = async () => { try { const r = await api('POST', `/api/admin/clients/${id}/resume`); toast(r.note || 'Calling resumed.'); reload(); } catch (e) { fail(e); reload(); } };
@@ -391,7 +407,7 @@ async function clientView(id) {
     h('h2', { class: 'sub', text: 'Assistants' }),
     h('div', { class: 'panel' },
       table([
-        { label: 'Kind of call', cell: (a) => h('strong', { text: a.label }) },
+        { label: 'Kind of call', main: true, cell: (a) => h('strong', { text: a.label }) },
         { label: 'Type', cell: (a) => tag(a.category === 'promotional' ? 'warn' : a.category === 'inbound' ? 'info' : '', a.category === 'promotional' ? 'Sales, needs consent' : a.category === 'inbound' ? 'Answers calls' : 'Reminder') },
         { label: 'On the voice engine', cell: (a) => (!a.provisioned ? tag('warn', 'Not set up') : a.engine !== c.engine ? tag('warn', `Still on ${words(a.engine)}`) : a.simulated ? tag('simulated', 'Simulated') : tag('live', 'Live')) },
         { label: 'Blanks to fill', cell: blanksOf },
@@ -400,14 +416,14 @@ async function clientView(id) {
       ], ag.agents),
       h('div', { style: 'margin-top:16px' }, h('button', { class: 'btn small', type: 'button', text: toSetUp ? 'Set up assistants' : 'Update assistants', onclick: async () => { if (await provision(id)) reload(); } }), h('span', { class: 'muted', style: 'margin-left:12px', text: 'Sends the latest script and business facts to the voice engine.' }))),
     ...numberPanel(c, reload),
-    ...doNotCallPanel(c, dnc.suppression, reload),
+    ...(await doNotCallPanel(c, reload)),
     ...deliveriesPanel(c, { api, reload }),
     h('h2', { class: 'sub', text: 'Account' }),
     h('div', { class: 'panel' }, h('dl', { class: 'kv' },
       h('dt', { text: 'Client ID' }), h('dd', { text: c.id }),
       h('dt', { text: 'API key' }), h('dd', { text: c.hasApiKey ? `ends in ${c.apiKeyHint}` : 'none' }),
       h('dt', { text: 'Voice engine' }), h('dd', { text: words(c.engine) }),
-      h('dt', { text: 'Contact' }), h('dd', { text: [c.contact, c.phone, c.email].filter(Boolean).join(', ') || 'not set' }),
+      h('dt', { text: 'Contact' }), h('dd', {}, h('div', { class: 'who-line' }, h('span', { text: [c.contact, c.phone, c.email].filter(Boolean).join(', ') || 'not set' }), c.phone ? reach(c.phone) : null)),
       h('dt', { text: 'GSTIN' }), h('dd', {}, c.gstin || 'none, not registered for GST', c.gstinWarning ? [' ', tag('warn', 'Needs correcting')] : null),
       h('dt', { text: 'State, for GST' }), h('dd', { text: c.stateCode ? `${stateName(c.stateCode)} (${c.stateCode})${c.gstin ? ', from the GSTIN' : ''}` : 'not set, so invoices assume your own state' }),
       h('dt', { text: 'DLT registration' }), h('dd', { text: c.dlt?.entityId ? `${c.dlt.entityId}, header ${c.dlt.promoHeader || 'not set'}` : 'not set, sales calls are blocked in production' }),
@@ -426,17 +442,16 @@ const CALL_MOVED = 'This call has changed since the list was drawn. The list is 
 async function openCall(c, after) {
   try {
     const { call } = await api('GET', `/api/v1/calls/${c.engine}/${encodeURIComponent(c.callId)}`, undefined, as(c.clientId));
-    const handled = h('button', { class: 'btn small', type: 'button', text: 'Mark as handled', onclick: async () => { try { await api('POST', `/api/v1/calls/${c.engine}/${encodeURIComponent(c.callId)}/followup`, {}, as(c.clientId)); d.close(); toast('Marked as handled'); after?.(); } catch (e) { fail(e); } } });
+    const handled = h('button', { class: 'btn small', type: 'button', text: `Mark as ${wantsRingBack(call) ? 'called back' : 'handled'}`, onclick: () => markHandled(call, (body) => api('POST', `/api/v1/calls/${c.engine}/${encodeURIComponent(c.callId)}/followup`, body, as(c.clientId)), () => { d.close(); after?.(); }) });
     const rec = webLink(call.recordingUrl, 'Listen to the recording');
     // A call that never connected has no caller on record, only the number that was dialled. That number can still be blocked.
     const number = call.customer || call.to;
-    const never = phone(number) ? h('button', { class: 'btn small danger', type: 'button', text: 'Never call this number again', onclick: () => blockFor({ id: c.clientId, name: c.clientName || 'this client' }, number) }) : null;
+    const never = phone(number) && !call.doNotCall ? h('button', { class: 'btn small danger', type: 'button', text: 'Never call this number again', onclick: () => blockFor({ id: c.clientId, name: c.clientName || 'this client' }, number, () => { d.close(); after?.(); }) }) : null;
     const d = dialog(`${aLabel(call.agentKey)}, ${when(call.endedAt || call.at)}`, [
-      followNotice(call),
+      followNotice(call), followedUp(call, SIDES),
       call.status === 'unknown' ? h('div', { class: 'notice' }, h('strong', { text: 'Not confirmed. ' }), UNCONFIRMED) : null,
-      // A call that never connected has no caller on record, only the number that was dialled.
-      h('dl', { class: 'kv' }, h('dt', { text: 'Number' }), h('dd', { text: call.customer || call.to || 'not captured' }), h('dt', { text: 'Name given' }), h('dd', { text: call.name || 'none' }),
-        h('dt', { text: 'Result' }), h('dd', {}, tag(call.status === 'failed' ? 'failed' : call.outcome || call.status), call.failureReason && call.status !== 'unknown' ? ` ${words(call.failureReason)}` : ''),
+      h('dl', { class: 'kv' }, h('dt', { text: 'Number' }), h('dd', {}, numberLine(call)), h('dt', { text: 'Name given' }), h('dd', { text: call.name || 'none' }),
+        h('dt', { text: 'Result' }), h('dd', {}, callTag(call), call.failureReason && call.status !== 'unknown' ? ` ${words(call.failureReason)}` : ''),
         h('dt', { text: 'Length' }), h('dd', { text: dur(call.seconds) }), h('dt', { text: 'Lead score' }), h('dd', { text: call.score == null ? 'none' : `${call.score} of 100` }),
         h('dt', { text: 'Summary' }), h('dd', { text: call.summary || 'none' })),
       rec ? h('p', {}, rec) : null,
@@ -452,25 +467,34 @@ async function placeFor(clientId, after) {
   } catch (e) { fail(e); }
 }
 async function calls(filter = {}) {
-  const [cl, r] = await Promise.all([api('GET', '/api/admin/clients'), api('GET', `/api/admin/calls?limit=300${filter.clientId ? `&clientId=${encodeURIComponent(filter.clientId)}` : ''}`)]);
-  const names = Object.fromEntries(cl.clients.map((c) => [c.id, c.name]));
-  const pick = select([['', 'All clients'], ...cl.clients.map((c) => [c.id, c.name])], filter.clientId || '');
-  pick.addEventListener('change', () => app.go('calls', { clientId: pick.value }));
-  const again = () => app.go('calls', filter);
+  const cl = await api('GET', '/api/admin/clients');
+  const names = Object.fromEntries(cl.clients.map((c) => [c.id, c.name])), only = (id) => (id ? `clientId=${encodeURIComponent(id)}` : '');
+  const pick = select([['', 'All clients'], ...cl.clients.map((c) => [only(c.id), c.name])], only(filter.clientId));
+  let list; const again = () => list.refresh();
   const open = cl.clients.filter((c) => c.status === 'active' || c.status === 'trial');
   const place = () => {
-    if (filter.clientId) return placeFor(filter.clientId, again);
+    const chosen = cl.clients.find((c) => pick.value && only(c.id) === pick.value);
+    if (chosen) return placeFor(chosen.id, again);
     const who = select(open.map((c) => [c.id, c.name]), open[0]?.id);
     const d = dialog('Place a call', field('For which client', who, 'The call uses this client\'s assistant, calling hours and do-not-call list.'), [h('button', { class: 'btn small', type: 'button', text: 'Continue', onclick: () => { const id = who.value; d.close(); placeFor(id, again); } })]);
   };
-  return [
-    head('Calls', 'The most recent 300 calls. Open one to read the transcript.', field('Client', pick), open.length ? h('button', { class: 'btn small', type: 'button', text: 'Place a call', onclick: place }) : null),
-    h('div', { class: 'panel' }, table([
-      { label: 'When', cell: (c) => when(c.endedAt || c.at) }, { label: 'Client', cell: (c) => names[c.clientId] || c.clientId }, { label: 'Kind of call', cell: (c) => aLabel(c.agentKey) },
-      { label: 'Number', cell: (c) => c.customer || c.to || '' }, { label: 'Direction', cell: (c) => words(c.direction) },
-      { label: 'Result', cell: (c) => tag(c.status === 'completed' ? c.outcome || 'completed' : c.status) }, { label: 'Score', r: true, cell: (c) => c.score ?? '' }, { label: 'Length', r: true, cell: (c) => (c.seconds ? dur(c.seconds) : '') },
-    ], r.calls, { onRow: (c) => openCall({ ...c, clientName: names[c.clientId] }, again), empty: 'No calls yet. They appear here as soon as an assistant answers or places one.' })),
-  ];
+  list = await longList({
+    load: async (q) => { const r = await api('GET', `/api/admin/calls?${q}`); return { rows: r.calls, total: r.total }; }, noun: ['call', 'calls'], filters: [{ label: 'Client', control: pick }, callFilter()],
+    file: { what: 'calls', cols: callCols(aLabel, [['Client', (c) => names[c.clientId] || c.clientId]]), log: logFile }, onRow: (c) => openCall({ ...c, clientName: names[c.clientId] }, again), empty: 'No calls yet. They appear here as soon as an assistant answers or places one.',
+    cols: [{ label: 'Who', main: true, cell: whoCell }, { label: 'Client', cell: (c) => names[c.clientId] || c.clientId }, { label: 'Kind of call', cell: (c) => aLabel(c.agentKey) }, { label: 'Direction', cell: (c) => (c.direction === 'inbound' ? 'Incoming' : 'Outgoing') },
+      { label: 'Result', cell: (c) => [callTag(c), followLine(c)] }, { label: 'Length', r: true, cell: (c) => (c.seconds ? dur(c.seconds) : '') }, { label: 'When', time: true, cell: (c) => when(c.endedAt || c.at) }],
+  });
+  return [head('Calls', 'Every call an assistant answered or placed, newest first. Open one to read what was said.', open.length ? h('button', { class: 'btn small', type: 'button', text: 'Place a call', onclick: place }) : null), list.node];
+}
+
+// ---------------------------------------------------------------- leads
+// The same page a client has in its portal. It opens on the own account, whose leads are the reseller's own work.
+async function leads(arg) {
+  const all = (await api('GET', '/api/admin/clients')).clients, own = all.find((c) => c.internal) || all[0];
+  if (!own) return head('Leads', 'Add a client first. The people its assistants speak to are listed here.');
+  const c = all.find((x) => x.id === arg?.clientId) || own, pick = select(all.map((x) => [x.id, x.internal ? `${x.name} (your own account)` : x.name]), c.id);
+  pick.addEventListener('change', () => app.go('leads', { clientId: pick.value }));
+  return leadsPage({ api: (method, path, body) => api(method, path, body, as(c.id)), aLabel, sides: SIDES, openCall: (x, after) => openCall({ ...x, clientId: c.id, clientName: c.name }, after) }, all.length > 1 ? field('Account', pick) : null);
 }
 
 // ---------------------------------------------------------------- campaigns
@@ -509,7 +533,7 @@ async function openCampaign(c) {
         k.maxAttempts ? { label: 'Tries per number', value: num(k.maxAttempts) } : null]),
       h('h2', { class: 'sub', style: 'margin:0', text: 'Results' }), ranked(s.outcomes, { empty: 'No calls finished yet.' }),
       h('h2', { class: 'sub', style: 'margin:0', text: 'Contacts' }),
-      table([{ label: 'Number', cell: (x) => x.to }, { label: 'Status', cell: contactTag }, { label: 'Tries', r: true, cell: (x) => x.attempts }, { label: 'Result', cell: contactResult }], r.contacts),
+      table([{ label: 'Who', main: true, cell: (x) => whoCell({ ...x, name: x.vars?.customer_name }) }, { label: 'Status', cell: contactTag }, { label: 'Tries', r: true, cell: (x) => num(x.attempts) }, { label: 'Result', cell: contactResult }], r.contacts, { total: s.total }),
     ], [k.status === 'draft' || k.status === 'paused' ? act('start', 'Start calling') : null, k.status === 'running' ? act('pause', 'Pause') : null, ['draft', 'running', 'paused'].includes(k.status) ? act('cancel', 'Cancel campaign', true) : null].filter(Boolean));
   } catch (e) { fail(e); }
 }
@@ -546,8 +570,8 @@ async function campaigns() {
       r.campaigns.some((c) => c.status === 'running') ? runNow : null,
       h('button', { class: 'btn small', type: 'button', text: 'New campaign', onclick: () => newCampaign(cl.clients.filter((c) => c.status === 'active' || c.status === 'trial')) })),
     h('div', { class: 'panel' }, table([
-      { label: 'Campaign', cell: (c) => [h('strong', { text: c.name }), pausedWhy(c) ? h('div', { class: 'muted', text: `Paused by the dialer: ${pausedWhy(c)}` }) : null] }, { label: 'Client', cell: (c) => names[c.clientId] || c.clientId }, { label: 'Kind of call', cell: (c) => aLabel(c.agentKey) },
-      { label: 'Status', cell: campaignTag }, { label: 'Contacts', r: true, cell: (c) => num(c.total) }, { label: 'Pace', r: true, cell: (c) => `${c.ratePerMin} a minute` }, { label: 'Created', cell: (c) => when(c.createdAt) },
+      { label: 'Campaign', main: true, cell: (c) => [h('strong', { text: c.name }), pausedWhy(c) ? h('div', { class: 'muted', text: `Paused by the dialer: ${pausedWhy(c)}` }) : null] }, { label: 'Client', cell: (c) => names[c.clientId] || c.clientId }, { label: 'Kind of call', cell: (c) => aLabel(c.agentKey) },
+      { label: 'Status', cell: campaignTag }, { label: 'Contacts', r: true, cell: (c) => num(c.total) }, { label: 'Pace', r: true, cell: (c) => `${c.ratePerMin} a minute` }, { label: 'Created', time: true, cell: (c) => when(c.createdAt) },
     ], r.campaigns, { onRow: openCampaign, empty: 'No campaigns yet. Create one to send reminders or follow-ups to a list.' })),
   ];
 }
@@ -620,16 +644,16 @@ async function billing() {
     notes.length ? h('div', { class: 'notice ok' }, h('strong', { text: 'How these drafts are worked out. ' }),
       h('ul', { class: 'plain', style: 'margin-top:8px' }, notes.map((x) => h('li', {}, h('strong', { text: `${x.client}: ` }), x.text)))) : null,
     kpis([{ label: 'Issued, with GST', value: inr(p.issuedTotal), note: count(issued.length, 'invoice') }, { label: 'Not issued yet, with GST', value: inr(p.draftTotal), note: `${count(drafts.length, 'draft')}, can still change` },
-      { label: 'Monthly recurring revenue', value: inr(p.mrr) }, { label: 'Awaiting payment', value: inr(p.outstanding) }, { label: 'Profit', value: inr(p.monthlyProfit), note: `${num(p.minutes, 1)} minutes` }]),
+      { label: 'Plan fees a month', value: inr(p.mrr), note: 'before GST' }, { label: 'Awaiting payment', value: inr(p.outstanding) }, { label: 'Profit this month', value: inr(p.monthlyProfit), note: `before your own overheads, ${num(p.minutes, 1)} minutes` }]),
     h('div', { class: 'panel' }, table([
-      { label: 'Client', cell: (i) => [h('strong', { text: i.client }), h('div', { class: 'muted', text: i.number || 'not issued yet' }), !i.number && own(i).length ? tag('warn', 'Check before issuing') : null] },
+      { label: 'Client', main: true, cell: (i) => [h('strong', { text: i.client }), h('div', { class: 'muted', text: `${i.tier} plan${i.trial ? ', on trial' : ''}` }), h('div', { class: 'muted', text: i.number || 'not issued yet' }), !i.number && own(i).length ? tag('warn', 'Check before issuing') : null] },
       // On trial the minutes are the whole trial's, used so far, against the trial allowance.
-      { label: 'Plan', cell: (i) => i.tier + (i.trial ? ' (trial)' : '') }, { label: 'Minutes', r: true, cell: (i) => [`${num(i.minutes, 1)} of ${num(i.includedMinutes)}`, i.usagePeriod === 'trial' ? h('div', { class: 'muted', text: 'whole trial' }) : null] },
+      { label: 'Minutes', r: true, cell: (i) => [`${num(i.minutes, 1)} of ${num(i.includedMinutes)}`, i.usagePeriod === 'trial' ? h('div', { class: 'muted', text: 'whole trial' }) : null] },
       { label: 'Plan fee', r: true, cell: (i) => inr(i.lineItems.base) }, { label: 'Extra minutes', r: true, cell: (i) => inr(i.lineItems.overage) }, { label: 'Setup', r: true, cell: (i) => inr(i.lineItems.setup) },
       { label: 'GST', r: true, cell: (i) => [inr(i.gst), h('div', { class: 'muted', text: i.taxType })] }, { label: 'Total', r: true, cell: (i) => h('strong', { text: inr(i.total) }) },
       { label: 'Margin', r: true, cell: (i) => (i.economics?.lowMargin ? tag('warn', `${i.economics.marginPct}% low`) : `${i.economics?.marginPct ?? 0}%`) },
       { label: 'Status', cell: (i) => tag(i.status) },
-      { label: '', cell: (i) => h('div', { class: 'row-actions' }, webLink(i.url, 'Open invoice', 'btn small quiet'),
+      { label: '', cell: (i) => h('div', { class: 'row-actions' }, webLink(i.url, i.number ? 'Open invoice' : 'Open draft', 'btn small quiet'),
         i.status === 'issued' ? h('button', { class: 'btn small', type: 'button', text: 'Mark paid', onclick: () => { const ref = input({ placeholder: 'UTR or cheque number' }); const d = dialog(`Mark ${i.number} as paid`, field('Payment reference', ref), [h('button', { class: 'btn small', type: 'button', text: 'Mark paid', onclick: async () => { try { await api('POST', `/api/admin/invoices/${i.clientId}/${i.month}/paid`, { ref: ref.value.trim(), method: 'manual' }); d.close(); toast('Marked paid'); app.go('billing'); } catch (e) { fail(e); } } })]); } }) : null) },
     ], p.invoices, { empty: 'No clients to bill for this month.' })),
     // A number that was taken from the series and never put on an invoice is listed with the month it was taken
@@ -639,8 +663,8 @@ async function billing() {
       h('div', { class: 'panel' },
         h('p', { class: 'muted', style: 'margin-bottom:12px', text: `${count(unused.length, 'invoice number')} ${unused.length === 1 ? 'was' : 'were'} taken for ${monthName(p.month)} and never put on an invoice, so the series has a gap there. The reason is beside each one, and in the activity log.` }),
         table([
-          { label: 'Number', cell: (u) => h('strong', { text: u.number || '' }) }, { label: 'Taken for', cell: (u) => u.client || names[u.clientId] || u.clientId || '' },
-          { label: 'Status', cell: () => tag('', 'Not used') }, { label: 'Why', cell: (u) => h('div', { style: 'min-width:260px', text: u.why || 'No reason was recorded.' }) }, { label: 'On', cell: (u) => h('span', { style: 'white-space:nowrap', text: day(u.at) }) },
+          { label: 'Number', main: true, cell: (u) => h('strong', { text: u.number || '' }) }, { label: 'Taken for', cell: (u) => u.client || names[u.clientId] || u.clientId || '' },
+          { label: 'Status', cell: () => tag('', 'Not used') }, { label: 'Why', wide: true, cell: (u) => u.why || 'No reason was recorded.' }, { label: 'On', cell: (u) => day(u.at) },
         ], unused)),
     ] : []),
   ];
@@ -650,12 +674,13 @@ async function billing() {
 async function enquiries() {
   const r = await api('GET', '/api/admin/site-leads');
   return [head('Website enquiries', 'People who asked for a demo. Each one agreed to be contacted.'), h('div', { class: 'panel' }, table([
-    { label: 'When', cell: (l) => when(l.at) }, { label: 'Name', cell: (l) => h('strong', { text: l.name }) }, { label: 'Mobile', cell: (l) => l.phone }, { label: 'Business', cell: (l) => l.business || '' }, { label: 'Type of business', cell: (l) => (l.vertical ? vLabel(l.vertical) : '') },
-  ], r.leads, { empty: 'No enquiries yet. They arrive from the form on your website.' }))];
+    { label: 'Who', main: true, cell: whoCell }, { label: 'Business', cell: (l) => l.business || '' }, { label: 'Type of business', cell: (l) => (l.vertical ? vLabel(l.vertical) : '') }, { label: 'When', time: true, cell: (l) => when(l.at) },
+  ], r.leads, { total: r.total, empty: 'No enquiries yet. They arrive from the form on your website.' }))];
 }
 // The log keeps a short code for what was done. These are its plain words; a code that is not listed is shown
 // as it came, with its dots and underscores turned into spaces.
 const DID = {
+  'list.download': 'Saved a list to a file',
   'call.place': 'Placed a call', 'followup.done': 'Marked a follow-up as handled', 'lead.create': 'Received a website enquiry',
   'suppression.add': 'Added a number to the do-not-call list', 'suppression.remove': 'Took a number off the do-not-call list',
   'consent.add': 'Recorded a person\'s consent', 'privacy.export': 'Looked up what is held about a number', 'privacy.erase': 'Erased what was held about a number',
@@ -665,7 +690,7 @@ const DID = {
   'backup.download': 'Fetched a backup', 'backup.save': 'Saved a backup to a file', 'backup.restore': 'Put a backup back into storage', 'alerts.test': 'Sent a test alert to the team',
 };
 const WHO = { admin: 'You (reseller)', 'admin(dev)': 'You (reseller)', scheduler: 'The dialer', call: 'A call', website: 'The website form', cli: 'Command line', backup: 'Whoever holds the backup token', system: 'The service', test: 'A test' };
-const who = (actor) => { const a = String(actor || ''); return WHO[a] || (a.startsWith('client:') ? `Client ${a.slice(7)}` : words(a)); };
+const who = (actor, names) => { const a = String(actor || ''); return WHO[a] || (a.startsWith('client:') ? `${names[a.slice(7)] || a.slice(7)}, in the portal` : words(a)); };
 // A client's details, as the edit form calls them.
 const FIELD = { tier: 'plan', gstin: 'GSTIN', stateCode: 'state for GST', vertical: 'type of business', engine: 'voice engine', profile: 'what the assistant knows', agentKeys: 'kinds of call', dlt: 'DLT registration',
   callWindow: 'calling hours', webhookUrl: 'address for call results', whatsapp: 'WhatsApp alerts', crm: 'CRM connection', monthlyOverride: 'special monthly price', overageOverride: 'special price per extra minute',
@@ -679,6 +704,7 @@ function did(a) {
 // The part of an entry worth reading without opening anything: the written reason, what changed, the number of an invoice.
 function detail(a) {
   const d = a.detail && typeof a.detail === 'object' ? a.detail : {};
+  if (a.action === 'list.download') return `${{ calls: 'Calls', leads: 'Leads', followups: 'Calls to follow up' }[d.what] || words(d.what)}, ${num(d.rows)} ${d.rows === 1 ? 'row' : 'rows'}`;
   const reason = typeof d.reason === 'string' ? d.reason.trim() : '';
   if (a.action === 'suppression.remove') return reason ? `Reason given: ${reason}` : ''; // the words the person wrote, as they wrote them
   if (a.action === 'suppression.add') return reason ? blockedWhy({ reason }) : '';
@@ -699,11 +725,17 @@ function detail(a) {
   if (a.action === 'campaign.create') return d.total != null ? `${num(d.total)} contacts` : '';
   return '';
 }
+// What an entry is about. The log keeps ids (a client, a client and a month, a call, a campaign); here they are names.
+function about(target, names) {
+  const [first, ...rest] = String(target || '').split(':'), more = rest.join(':');
+  return [names[first] || first, /^\d{4}-\d{2}$/.test(more) ? monthName(more) : /^\+\d/.test(more) ? `number ${more}` : more ? 'one call' : ''].filter(Boolean).join(', ').replace(/^./, (x) => x.toUpperCase());
+}
 async function activity() {
-  const r = await api('GET', '/api/admin/audit?limit=200');
+  const [r, cl, ca] = await Promise.all([api('GET', '/api/admin/audit?limit=200'), api('GET', '/api/admin/clients'), api('GET', '/api/admin/campaigns')]);
+  const names = Object.fromEntries([...cl.clients, ...ca.campaigns].map((x) => [x.id, x.name]));
   return [head('Activity log', 'Who changed what. Kept for client disputes and data-protection audits.'), h('div', { class: 'panel' }, table([
-    { label: 'When', cell: (a) => when(a.at) }, { label: 'Who', cell: (a) => who(a.actor) }, { label: 'What was done', cell: did }, { label: 'On', cell: (a) => a.target || '' }, { label: 'Details', cell: detail },
-  ], r.audit, { empty: 'Nothing recorded yet.' }))];
+    { label: 'What was done', main: true, cell: did }, { label: 'When', time: true, cell: (a) => when(a.at) }, { label: 'Who', cell: (a) => who(a.actor, names) }, { label: 'About', cell: (a) => about(a.target, names) }, { label: 'Details', cell: detail },
+  ], r.audit, { total: r.total, empty: 'Nothing recorded yet.' }))];
 }
 
 // ---------------------------------------------------------------- boot
@@ -717,9 +749,9 @@ async function practice(client) {
 function start(o) {
   month = o.month; signedIn = true;
   app = shell({ name: 'Reseller console', note: 'AI voice assistant', storage: STORE, nav: [
-    { id: 'overview', label: 'Overview', view: overview }, { id: 'setup', label: 'Setup', view: setupPage(api, (id) => app.go(id)) }, { id: 'clients', label: 'Clients', view: clients }, { id: 'client', label: 'Client', hidden: true, view: clientView },
+    { id: 'overview', label: 'Overview', view: overview }, { id: 'setup', label: 'Setup', view: setupPage(api, (id) => app.go(id)) }, { id: 'clients', label: 'Clients', view: clients }, { id: 'client', label: 'Client', hidden: true, under: 'clients', view: clientView },
     { id: 'practice', label: 'Practice call', view: practice },
-    { id: 'calls', label: 'Calls', view: calls }, { id: 'campaigns', label: 'Campaigns', view: campaigns }, { id: 'billing', label: 'Billing', view: billing },
+    { id: 'calls', label: 'Calls', view: calls }, { id: 'leads', label: 'Leads', view: leads }, { id: 'campaigns', label: 'Campaigns', view: campaigns }, { id: 'billing', label: 'Billing', view: billing },
     { id: 'enquiries', label: 'Website enquiries', view: enquiries }, { id: 'activity', label: 'Activity log', view: activity },
   ] });
 }

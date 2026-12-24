@@ -93,6 +93,18 @@ function textCmp(x, y) {
 }
 const sortText = (v) => (v == null ? null : typeof v === 'string' ? v : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
+// A search: rows in which at least one of the listed text fields holds the given text, wherever it stands in it.
+// `search` is a list of [field, text]. Every character stands for itself (no wildcards). Capitals and small letters
+// count as the same for A to Z only: that is what Postgres' lower() does alike whatever the database's own locale is.
+const fold = (s) => s.replace(/[A-Z]+/g, (m) => m.toLowerCase());
+export function searchOf(search) {
+  if (search == null) return null;
+  const terms = Array.isArray(search) ? search.map((t) => (Array.isArray(t) && SORT_RE.test(t[0]) && typeof t[1] === 'string' ? [t[0], fold(cleanText(t[1]))] : [])) : [];
+  if (!terms.length || terms.some(([, text]) => !text)) throw new Error('bad search');
+  return terms;
+}
+const found = (doc, terms) => !terms || terms.some(([k, text]) => fold(sortText(doc?.[k]) ?? '').includes(text));
+
 // ---- One process per data folder ----
 // Two processes on one folder each keep their own copy in memory: they hand out the same invoice numbers, do not see
 // each other's writes, and a compaction in one throws away what the other appended. So the folder is locked.
@@ -496,11 +508,13 @@ export function createFileDb({ dir, log = appLog, beatMs = 1000, compactMin = 10
       append(c, { id, del: true }); c.map.delete(id); tidy(c);
       return true;
     },
-    async list(coll, { where, sort = 'at', dir: order = 'desc', limit, offset } = {}) {
+    // Several records at once, in the order asked for; an id nobody has is left out.
+    async getMany(coll, ids) { use(); const { map } = load(coll); return ids.map(docId).filter((id) => map.has(id)).map((id) => ({ id, ...clone(map.get(id)) })); },
+    async list(coll, { where, search, sort = 'at', dir: order = 'desc', limit, offset } = {}) {
       use();
       if (!SORT_RE.test(sort)) throw new Error('bad sort field');
-      const f = filterOf(where), desc = order !== 'asc', lim = pageNum(limit), off = pageNum(offset), rows = [];
-      for (const [id, d] of load(coll).map) if (matches(d, f)) rows.push([id, d, sortText(d?.[sort])]);
+      const f = filterOf(where), s = searchOf(search), desc = order !== 'asc', lim = pageNum(limit), off = pageNum(offset), rows = [];
+      for (const [id, d] of load(coll).map) if (matches(d, f) && found(d, s)) rows.push([id, d, sortText(d?.[sort])]);
       rows.sort(([ia, , a], [ib, , b]) => {
         if (a === null || b === null) { if (a !== b) return a === null ? 1 : -1; } // missing values last, whichever direction
         else { const r = textCmp(a, b); if (r) return desc ? -r : r; }
@@ -508,7 +522,7 @@ export function createFileDb({ dir, log = appLog, beatMs = 1000, compactMin = 10
       });
       return rows.slice(off, lim ? off + lim : undefined).map(([id, d]) => ({ id, ...clone(d) }));
     },
-    async count(coll, where) { use(); const f = filterOf(where); let n = 0; for (const d of load(coll).map.values()) if (matches(d, f)) n++; return n; },
+    async count(coll, where, { search } = {}) { use(); const f = filterOf(where), s = searchOf(search); let n = 0; for (const d of load(coll).map.values()) if (matches(d, f) && found(d, s)) n++; return n; },
     async delWhere(coll, where) {
       use(); const c = load(coll), f = filterOf(where); let n = 0;
       for (const [id, d] of [...c.map]) if (matches(d, f)) { append(c, { id, del: true }); c.map.delete(id); n++; }

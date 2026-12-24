@@ -4,7 +4,7 @@
 // file.js), so both stores answer the same.
 import fs from 'node:fs';
 import { log } from '../util/log.js';
-import { SORT_RE, asDoc, cleanText, collName, docId, filterOf, isEmpty, notEmpty, pageNum, patchOf } from './file.js';
+import { SORT_RE, asDoc, cleanText, collName, docId, filterOf, isEmpty, notEmpty, pageNum, patchOf, searchOf } from './file.js';
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;          // schema names
 
@@ -80,6 +80,12 @@ export async function createPgDb({ url, schema = 'voice', ssl }) {
     for (const k of f?.lacks ?? []) { params.push(k); sql += ` and not (data ? $${params.length}::text)`; }
     return sql;
   };
+  // The same for a search (see searchOf in file.js): strpos, not LIKE, so that % and _ stand for themselves. The
+  // field names are checked there, letters, digits and underscores only; the texts go in as parameters.
+  const holds = (search, params) => {
+    const terms = searchOf(search);
+    return terms ? ` and (${terms.map(([k, text]) => { params.push(text); return `strpos(lower((data->>'${k}') collate "C"), $${params.length}::text) > 0`; }).join(' or ')})` : '';
+  };
 
   const tallyOf = async (c) => {
     const docs = (await c.query(`select coll, count(*)::int n from ${S}.docs group by coll order by coll collate "C"`)).rows;
@@ -112,10 +118,15 @@ export async function createPgDb({ url, schema = 'voice', ssl }) {
       return r.rows[0]?.data ?? null;
     },
     async del(coll, id) { const r = await q(`delete from ${S}.docs where coll=$1 and id=$2`, [collName(coll), docId(id)]); return r.rowCount === 1; },
-    async list(coll, { where, sort = 'at', dir = 'desc', limit, offset } = {}) {
+    async getMany(coll, ids) {
+      const want = ids.map(docId);
+      const got = want.length ? new Map((await q(`select id, data from ${S}.docs where coll=$1 and id = any($2::text[])`, [collName(coll), want])).rows.map((r) => [r.id, r])) : new Map();
+      return want.filter((id) => got.has(id)).map((id) => row(got.get(id)));
+    },
+    async list(coll, { where, search, sort = 'at', dir = 'desc', limit, offset } = {}) {
       if (!SORT_RE.test(sort)) throw new Error('bad sort field');
       const params = [collName(coll)];
-      let sql = `select id, data from ${S}.docs where coll=$1` + cond(where, params);
+      let sql = `select id, data from ${S}.docs where coll=$1` + cond(where, params) + holds(search, params);
       // collate "C" = code-point order whatever the database's own locale, which is the order the file store uses.
       sql += ` order by (data->>'${sort}') collate "C" ${dir === 'asc' ? 'asc' : 'desc'} nulls last, id collate "C"`;
       const lim = pageNum(limit), off = pageNum(offset);
@@ -123,9 +134,9 @@ export async function createPgDb({ url, schema = 'voice', ssl }) {
       if (off) { params.push(off); sql += ` offset $${params.length}`; }
       return (await q(sql, params)).rows.map(row);
     },
-    async count(coll, where) {
+    async count(coll, where, { search } = {}) {
       const params = [collName(coll)];
-      return (await q(`select count(*)::int n from ${S}.docs where coll=$1` + cond(where, params), params)).rows[0].n;
+      return (await q(`select count(*)::int n from ${S}.docs where coll=$1` + cond(where, params) + holds(search, params), params)).rows[0].n;
     },
     async delWhere(coll, where) {
       const params = [collName(coll)];

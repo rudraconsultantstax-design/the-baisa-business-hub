@@ -14,6 +14,7 @@ import { clientStats } from '../services/stats.js';
 import * as practice from '../services/practice.js';
 import { AiError } from '../services/ai.js';
 import { audit } from '../services/audit.js';
+import { page, withDoNotCall, downloadOf } from '../services/lists.js';
 import { inc } from '../util/metrics.js';
 import { normalizePhone, isValidE164 } from '../util/ids.js';
 import { fixedVoice } from '../engines/voices.js';
@@ -136,14 +137,16 @@ tenantApi.post('/practice/finish', practise(({ client, isAdmin }, { body }) => {
 // ---- calls ----
 tenantApi.get('/calls', wrap(async (req, res) => {
   const where = { clientId: req.client.id };
-  for (const k of ['status', 'agentKey', 'outcome', 'direction', 'campaignId']) if (req.query[k]) where[k] = String(req.query[k]);
-  const rows = await db.list('calls', { where, limit: lim(req.query.limit), offset: whole(req.query.offset, 'offset', { def: 0 }) });
-  res.json({ ok: true, calls: rows.map((c) => callView(req, brief(c))) });
+  for (const k of ['status', 'agentKey', 'outcome', 'direction', 'campaignId', 'followUp']) if (req.query[k]) where[k] = String(req.query[k]);
+  // Every call with one person. Something that is not a number is refused: it would ask for the calls without one.
+  if (req.query.number !== undefined && !(where.customer = phoneFrom(req.query.number))) return needPhone(res);
+  const { rows, total } = await page('calls', { where, q: req.query.q, limit: lim(req.query.limit), offset: whole(req.query.offset, 'offset', { def: 0 }) });
+  res.json({ ok: true, calls: rows.map((c) => callView(req, brief(c))), total });
 }));
 tenantApi.get('/calls/:engine/:callId', wrap(async (req, res) => {
   const c = await db.get('calls', callDocId(req.params.engine, req.params.callId));
   if (!c || c.clientId !== req.client.id) return res.status(404).json({ ok: false, error: 'call not found' });
-  res.json({ ok: true, call: callView(req, c) });
+  res.json({ ok: true, call: callView(req, (await withDoNotCall([c]))[0]) });
 }));
 tenantApi.post('/calls', wrap(async (req, res) => {
   const { agent, to_number, to, variables, vars, consent_ref } = req.body || {};
@@ -157,8 +160,8 @@ tenantApi.post('/calls', wrap(async (req, res) => {
 // `total` is everyone waiting, even when `limit` cuts the list short, so a screen never under-counts the queue.
 tenantApi.get('/followups', wrap(async (req, res) => {
   const where = { clientId: req.client.id, followUp: 'open' };
-  const rows = await db.list('calls', { where, limit: lim(req.query.limit, 100) });
-  res.json({ ok: true, followups: rows.map((c) => callView(req, brief(c))), total: await db.count('calls', where) });
+  const { rows, total } = await page('calls', { where, q: req.query.q, limit: lim(req.query.limit, 100), offset: whole(req.query.offset, 'offset', { def: 0 }) });
+  res.json({ ok: true, followups: rows.map((c) => callView(req, brief(c))), total });
 }));
 const FOLLOWUP_CLAIM_MS = 15000;
 tenantApi.post('/calls/:engine/:callId/followup', wrap(async (req, res) => {
@@ -169,7 +172,7 @@ tenantApi.post('/calls/:engine/:callId/followup', wrap(async (req, res) => {
   // Marked once. A second mark would overwrite who called the person back, when, and what they noted.
   // A call that only had to be listened to, or a data request, was never a "callback": nobody was waiting for a ring.
   const what = ['check', 'data_request'].includes(c.followUpKind) ? 'follow-up' : 'callback';
-  const already = (call, when) => res.status(409).json({ ok: false, error: `This ${what} was already marked as handled${when ? ` on ${String(when).slice(0, 10)}` : ''}. Nothing was changed.`, call: callView(req, brief(call)) });
+  const already = (call, when) => res.status(409).json({ ok: false, error: `This ${what} was already marked as handled${when ? ` on ${compliance.ist(new Date(when)).day}` : ''}. Nothing was changed.`, call: callView(req, brief(call)) });
   if (c.followUp !== 'open') return already(c, c.followUpAt);
   // The mark is claimed first, with the store's insert-if-absent: reading the call and then writing it lets two
   // people who press at the same moment both through on Postgres, and the second would overwrite the first.
@@ -193,14 +196,20 @@ tenantApi.post('/campaigns', wrap(async (req, res) => {
   const c = await campaigns.createCampaign({ clientId: req.client.id, name: b.name, agentKey: b.agent, contacts: b.contacts, csv: b.csv, startAt: b.start_at, ratePerMin: b.rate_per_min, maxAttempts: b.max_attempts, retryMinutes: b.retry_minutes, defaultVars: b.variables, consentRef: b.consent_ref, start: !!b.start }, req.actor);
   res.status(201).json({ ok: true, campaign: c });
 }));
-tenantApi.get('/campaigns/:id', wrap(async (req, res) => { const c = await own(req, res); if (c) res.json({ ok: true, campaign: c, contacts: await campaigns.listContacts(c.id, { limit: lim(req.query.limit, 200, 5000) }) }); }));
+tenantApi.get('/campaigns/:id', wrap(async (req, res) => { const c = await own(req, res); if (c) res.json({ ok: true, campaign: c, contacts: await withDoNotCall(await campaigns.listContacts(c.id, { limit: lim(req.query.limit, 200, 5000) }), c.clientId) }); }));
 tenantApi.post('/campaigns/:id/:action', wrap(async (req, res) => {
   if (!['start', 'pause', 'cancel'].includes(req.params.action)) return res.status(400).json({ ok: false, error: 'action must be start, pause or cancel' });
   if (await own(req, res)) res.json({ ok: true, campaign: await campaigns.setCampaignStatus(req.params.id, req.params.action, req.actor) });
 }));
 
 // ---- leads, billing ----
-tenantApi.get('/leads', wrap(async (req, res) => res.json({ ok: true, leads: await db.list('leads', { where: { clientId: req.client.id }, limit: lim(req.query.limit, 100) }) })));
+tenantApi.get('/leads', wrap(async (req, res) => {
+  const where = { clientId: req.client.id, ...(req.query.temperature ? { temperature: String(req.query.temperature) } : {}) };
+  const { rows, total } = await page('leads', { where, q: req.query.q, limit: lim(req.query.limit, 100), offset: whole(req.query.offset, 'offset', { def: 0 }) });
+  res.json({ ok: true, leads: rows, total });
+}));
+// The screens make a file of a list by themselves, from the answers above. This only notes that one was made.
+tenantApi.post('/downloads', wrap(async (req, res) => { await audit(req.actor, 'list.download', req.client.id, downloadOf(req.body)); res.json({ ok: true }); }));
 tenantApi.get('/usage', wrap(async (req, res) => res.json({ ok: true, usage: await billing.aggregate(req.client.id, billing.isMonth(req.query.month) ? req.query.month : undefined) })));
 tenantApi.get('/invoices', wrap(async (req, res) => {
   const link = await billing.linkSigner();
@@ -219,7 +228,10 @@ tenantApi.post('/optout', wrap(async (req, res) => {
   await audit(req.actor, 'suppression.add', subject(req.client.id, number), { reason });
   res.json({ ok: true, suppressed: rec });
 }));
-tenantApi.get('/suppression', wrap(async (req, res) => res.json({ ok: true, suppression: await db.list('suppression', { where: { clientId: req.client.id }, limit: lim(req.query.limit, 200, 2000) }) })));
+tenantApi.get('/suppression', wrap(async (req, res) => {
+  const { rows, total } = await page('suppression', { where: { clientId: req.client.id }, q: req.query.q, limit: lim(req.query.limit, 200, 2000), offset: whole(req.query.offset, 'offset', { def: 0 }) });
+  res.json({ ok: true, suppression: rows, total });
+}));
 tenantApi.post('/consent', wrap(async (req, res) => {
   const { number, purpose = 'marketing', source = 'api', ref, text } = req.body || {};
   if (!number || !ref) return res.status(400).json({ ok: false, error: 'number and ref (your consent record id) are required' });

@@ -44,6 +44,7 @@ const cur = () => { if (!current) throw new Error('db not initialised — call i
 export const db = {
   get kind() { return cur().kind; },
   get: (...a) => cur().get(...a),
+  getMany: (...a) => cur().getMany(...a),
   put: (...a) => cur().put(...a),
   insert: (...a) => cur().insert(...a),
   patch: (...a) => cur().patch(...a),

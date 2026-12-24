@@ -17,6 +17,7 @@ body.app{font-size:15.5px;background:var(--glaze)}
 .head p{color:var(--ink-2);margin-top:4px;max-width:46em}
 .head .tools{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:end}
 h2.sub{font-size:18px;margin:var(--s6) 0 var(--s3)}
+h2.sub.first{margin-top:0}
 .panel{background:var(--paper);border:1.5px solid var(--line);border-radius:6px;padding:var(--s5)}
 .panel + .panel{margin-top:var(--s4)}
 .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4);margin:var(--s4) 0}
@@ -31,6 +32,7 @@ h2.sub{font-size:18px;margin:var(--s6) 0 var(--s3)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--paper);border:1.5px solid var(--line);border-radius:6px;margin-bottom:var(--s4)}
 .kpi{padding:var(--s4) var(--s5);border-right:1px solid var(--line)}
 .kpi:last-child{border-right:0}
+.kpi.alert{box-shadow:inset 0 3px 0 var(--marigold)}
 .kpi dt{font-size:14px;color:var(--ink-2)}
 .kpi dd{margin:2px 0 0;font-size:26px;font-weight:700;font-stretch:112%;font-variant-numeric:tabular-nums;line-height:1.15}
 .kpi dd.quiet{font-size:17px;font-weight:500;font-stretch:100%;color:var(--ink-2);padding-top:6px}
@@ -40,12 +42,38 @@ table.t{width:100%;border-collapse:collapse;font-size:15px}
 .t th{text-align:left;font-weight:600;font-size:13.5px;color:var(--ink-2);padding:8px 10px;border-bottom:1.5px solid var(--ink);white-space:nowrap}
 .t td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .t tr:last-child td{border-bottom:0}
+.t td.time,.t .btn{white-space:nowrap}
+/* A link pasted into a note, or an e-mail address given as a name, is one long word: it is broken, or it would push the rest off the screen. */
+.t td.wide,.t td .muted,.t .who-row strong{overflow-wrap:anywhere}.t td.wide{min-width:200px}
 .t td.r,.t th.r{text-align:right;font-variant-numeric:tabular-nums}
 .t tbody tr.go{cursor:pointer}
 .t tbody tr.go:hover{background:var(--glaze)}
 .t tbody tr.go:focus-visible{outline:3px solid var(--marigold);outline-offset:-3px}
 .scroll{overflow-x:auto}
+.more{margin-top:var(--s4)}
+/* a number with its two buttons */
+.no{font-variant-numeric:tabular-nums;white-space:nowrap}
+.who-line{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3)}
+.reach{display:inline-flex;gap:var(--s2);white-space:nowrap}
+.reach .btn{border-width:1.5px;border-color:#BFCBF0}
+.reach .btn:hover{border-color:var(--cobalt)}
+.t .who-row{display:grid;gap:6px;justify-items:start}
+.t .who-row .no{color:var(--ink-2)}
+.t .who-row .btn{min-height:28px;padding:0 9px;font-size:14px}
+/* above a long list: search, filters, download */
+.listbar{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:end;margin-bottom:var(--s3)}
+.listbar .field:first-child{flex:1 1 240px;max-width:380px}
+.listbar .btn{min-height:46px;margin-left:auto}
+.count{font-size:14px;margin-bottom:var(--s2)}
+.longlist [aria-busy=true]{opacity:.55}
+.longlist .empty{padding:var(--s4) 0}.longlist .empty .btn{margin-top:var(--s3)}
+ul.log{list-style:none;margin:0;padding:0;display:grid}
+ul.log li{display:grid;grid-template-columns:130px 1fr;gap:var(--s3);padding:9px 0;border-bottom:1px solid var(--line)}
+ul.log li:last-child{border-bottom:0}
+ul.log time{color:var(--ink-2);font-variant-numeric:tabular-nums}
+ul.log span{overflow-wrap:anywhere}
 .empty{padding:var(--s6) var(--s4);color:var(--ink-2);text-align:left;max-width:40em}
+.panel .empty{padding:var(--s3) 0}
 
 .tag{display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:99px;font-size:13px;font-weight:600;background:var(--glaze);border:1px solid var(--line);white-space:nowrap}
 .tag::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ink-2)}
@@ -126,13 +154,13 @@ pre.code,.secret{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospac
 dialog{border:1.5px solid var(--ink);border-radius:6px;padding:0;width:min(720px,94vw);color:var(--ink);background:var(--paper)}
 dialog::backdrop{background:rgba(20,32,63,.45)}
 dialog header{display:flex;justify-content:space-between;align-items:center;gap:var(--s4);padding:var(--s4) var(--s5);border-bottom:1.5px solid var(--line)}
-dialog header h2{font-size:20px}
-dialog .body{padding:var(--s5);display:grid;gap:var(--s4);max-height:72vh;overflow:auto}
-dialog footer{display:flex;justify-content:flex-end;gap:var(--s3);padding:var(--s4) var(--s5);border-top:1.5px solid var(--line)}
+dialog header h2{font-size:20px;min-width:0;overflow-wrap:anywhere}
+dialog .body{padding:var(--s5);display:grid;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere;gap:var(--s4);max-height:72vh;overflow:auto}
+dialog footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--s3);padding:var(--s4) var(--s5);border-top:1.5px solid var(--line)}
 .x{all:unset;cursor:pointer;font-weight:600;color:var(--cobalt);text-decoration:underline;padding:4px}
 /* all:unset also removes the focus ring, so it is put back */
 .x:focus-visible{outline:3px solid var(--marigold);outline-offset:2px;border-radius:2px}
-.toast{position:fixed;left:50%;bottom:var(--s5);transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:4px;font-weight:500;z-index:50;max-width:90vw}
+.toast{position:fixed;left:50%;bottom:var(--s5);transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:4px;font-weight:500;z-index:50;width:max-content;max-width:min(90vw,560px)}
 .toast.bad{background:var(--crit)}
 
 .gate{min-height:100vh;display:grid;place-items:center;padding:var(--s5)}
@@ -184,10 +212,14 @@ ol.plain{margin:var(--s3) 0 0;padding-left:1.4em;display:grid;gap:6px}
 label.check small{display:block;font-weight:400;font-size:14px;color:var(--ink-2);margin-top:2px}
 
 @media (max-width:860px){
-  .shell{grid-template-columns:minmax(0,1fr)}
+  .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  .btn.small{min-height:42px}.x{padding:10px 4px}
   .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:var(--s3) var(--s4);gap:var(--s3);border-right:0;border-bottom:1.5px solid var(--line)}
   .side .who{padding:0}.side .who small{display:none}
-  .side nav{display:flex;overflow-x:auto;order:3;width:100%}
+  /* one sliding row; the fade at an edge says that there is more behind it (the classes are set in ui.js) */
+  .side nav{display:flex;overflow-x:auto;order:3;width:100%;position:relative;scrollbar-width:none;--l:#000;--r:#000;-webkit-mask-image:linear-gradient(90deg,var(--l),#000 48px,#000 calc(100% - 48px),var(--r));mask-image:linear-gradient(90deg,var(--l),#000 48px,#000 calc(100% - 48px),var(--r))}
+  .side nav::-webkit-scrollbar{display:none}
+  .side nav.before{--l:transparent}.side nav.after{--r:transparent}
   .side nav button{width:auto;white-space:nowrap;border-left:0;border-bottom:3px solid transparent;padding:8px 12px}
   .side nav button[aria-current=page]{border-bottom-color:var(--cobalt)}
   .side .out{margin:0 0 0 auto;padding:0}
@@ -196,6 +228,9 @@ label.check small{display:block;font-weight:400;font-size:14px;color:var(--ink-2
   .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
   .kpi{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:var(--s3) var(--s4)}
   .kpi:nth-child(3n){border-right:0}
+  /* four figures belong on one line, not three and a lonely fourth */
+  .kpis:has(> :nth-child(4):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+  .kpis:has(> :nth-child(4):last-child) .kpi:nth-child(3){border-right:1px solid var(--line)}
   .ranked .row{grid-template-columns:110px 1fr 40px}
   .kv{grid-template-columns:1fr}.kv dt{margin-top:6px}
 }
@@ -203,7 +238,37 @@ label.check small{display:block;font-weight:400;font-size:14px;color:var(--ink-2
   .callbar{grid-template-columns:auto minmax(0,1fr) auto}.callbar .btn{grid-column:1/-1}
   .callkeys .langs{margin-left:0;width:100%}.callkeys .langs select{flex:1;min-width:0}
   .call{padding:var(--s4)}.bubble{max-width:90%}.bubbles{height:clamp(200px,38vh,380px);padding:var(--s3)}
-  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* Every row of a table is a card: the heading first, then each value beside the name of its column. This starts wider
+   than the small-screen menu, because beside the menu a tablet has no room for the widest tables either. */
+@media (max-width:1200px){
+  .scroll{overflow:visible}
+  .t,.t tr,.t td{display:block}
+  .t thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .t tbody{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:var(--s3)}
+  .t tr{border:1.5px solid var(--line);border-radius:6px;padding:var(--s3) var(--s4);background:var(--paper);min-width:0}
+  .t tbody tr.go:focus-visible{outline-offset:2px}
+  .t td,.t td.r{display:grid;grid-template-columns:minmax(90px,34%) minmax(0,1fr);gap:2px var(--s3);align-items:start;padding:4px 0;border:0;text-align:left;overflow-wrap:anywhere}
+  .t td::before{content:attr(data-label);content:attr(data-label) / "";color:var(--ink-2);font-size:14px}
+  .t td > *{grid-column:2;justify-self:start}
+  .t td.main,.t td.wide,.t td:not([data-label]){display:block}
+  .t td:not([data-label]){display:inline-block;margin:6px var(--s2) 0 0}
+  .t td.main{padding:0 0 6px;font-size:16px;font-weight:600}.t td.main .muted,.t td.main .no{font-weight:400;font-size:15px}.t td.main::before,.t td:not([data-label])::before{content:none}
+  .t td.wide::before{display:block}
+  .t td.none{display:none}
+  .t .who-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--s2) var(--s3)}
+  .t .who-row .btn,.reach .btn{min-height:44px;padding:0 var(--s3);font-size:15px}
+  .panel:has(> .scroll),.panel.longlist{background:none;border:0;padding:0}
+}
+@media (max-width:640px){
+  .kpis,.kpis:has(> :nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
   .kpi:nth-child(3n){border-right:1px solid var(--line)}
   .kpi:nth-child(2n){border-right:0}
+  .kpi:last-child:nth-child(odd){grid-column:1/-1;border-right:0}
+}
+@media (max-width:520px){
+  .listbar .field{flex:1 1 130px}.listbar .field:first-child{flex-basis:100%;max-width:none}
+  .listbar .btn{margin-left:0;flex:1 1 130px}
+  ul.log li{grid-template-columns:1fr;gap:2px}
+  dialog header,dialog .body,dialog footer{padding-left:var(--s4);padding-right:var(--s4)}
 }

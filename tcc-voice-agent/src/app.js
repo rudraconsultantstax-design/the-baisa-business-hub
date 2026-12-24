@@ -66,7 +66,10 @@ export function createApp() {
 
   // ---- web UIs: marketing site, reseller console, client portal ----
   const pub = path.join(__dirname, '..', 'public');
-  app.use(express.static(pub, { extensions: ['html'], maxAge: cfg.prod ? '1h' : 0, index: 'index.html' }));
+  // Pages, scripts and styles belong together: a browser that kept an old one of them for an hour could show an empty
+  // page after an update. So it asks each time (and mostly hears "unchanged"); only fonts and pictures are kept.
+  const keep = (res, file) => { if (/\.(html|js|css)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); };
+  app.use(express.static(pub, { extensions: ['html'], maxAge: cfg.prod ? '1h' : 0, index: 'index.html', setHeaders: keep }));
   app.use((_req, res) => res.status(404).json({ ok: false, error: 'not found' }));
   app.use(errorHandler);
   return app;

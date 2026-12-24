@@ -71,6 +71,8 @@ export const faqProblem = (bad) => `Line ${bad.line} needs a question, then |, t
 
 // ---- API ----
 export class ApiError extends Error { constructor(status, message, body) { super(message); this.status = status; this.body = body; } }
+// The server's own sentence when it sent one that is meant for people; otherwise what the number of the answer means.
+const refusal = (status, json) => (json?.error && json.error !== 'rate limit exceeded' ? json.error : status === 429 ? 'Too many requests at once. Wait a minute and try again.' : status >= 500 ? 'The server is not answering just now. Try again in a minute.' : `The server refused this (${status}).`);
 // `onUnauthorized` is called when the server no longer accepts the key. If it returns true the page is
 // on its way back to the sign-in gate, and the call never settles, so nothing behind it reports an error.
 export function client(getKey, { onUnauthorized } = {}) {
@@ -81,7 +83,8 @@ export function client(getKey, { onUnauthorized } = {}) {
     const sent = Date.parse(res.headers.get('date') || ''); if (sent) skew = sent - Date.now();
     let json = null; try { json = await res.json(); } catch { /* not json */ }
     if (res.status === 401 && onUnauthorized?.()) return new Promise(() => {});
-    if (!res.ok) throw new ApiError(res.status, json?.error || (res.status === 429 ? 'Too many requests. Wait a minute and try again.' : `The server answered ${res.status}.`), json);
+    if (!res.ok) throw new ApiError(res.status, refusal(res.status, json), json);
+    if (json === null) throw new ApiError(res.status, 'The server sent an answer that could not be read. Try again in a moment.');
     return json;
   };
 }
@@ -170,23 +173,36 @@ const TAG = { active: 'good', paid: 'good', completed: 'good', confirmed: 'good'
   failed: 'bad', churned: 'bad', opt_out: 'bad', blocked: 'bad', cancelled: 'bad', negative: 'bad', not_interested: '', no_response: '', cold: '',
   unknown: 'warn', warn: 'warn', info: 'info' }; // 'warn' and 'info' are used by pages that write their own label
 // Values whose own name would not say enough. 'unknown' is a call the voice service never confirmed that it dialled.
-const LABEL = { unknown: 'Not confirmed' };
-export const tag = (value, label) => h('span', { class: 'tag ' + (TAG[value] ?? ''), text: label || LABEL[value] || words(value) });
+const LABEL = { unknown: 'Not confirmed', needs_human: 'Wants a person', callback: 'Asked for a later call', no_response: 'Nobody spoke', opt_out: 'Wants no more calls' };
+export const named = (value) => LABEL[value] || words(value);
+export const tag = (value, label) => h('span', { class: 'tag ' + (TAG[value] ?? ''), text: label || named(value) });
+// How one call went, in a list or in its own window.
+export const callTag = (c) => (c.status === 'completed' ? tag(c.outcome || 'completed') : c.status === 'failed' ? tag('failed', 'Did not connect') : c.status === 'queued' ? tag('queued', 'Being placed') : tag(c.status));
 export const UNCONFIRMED = 'The voice service did not confirm whether this call started, so the phone may or may not have rung. It counts as one of today\'s calls to this number.';
 
-export function table(cols, rows, { onRow, empty = 'Nothing here yet.' } = {}) {
+// A table on a wide screen; on a narrower one app.css draws every row as a card, with the column's name beside each value
+// (data-label). A column is { label, cell } and, where it helps, r (figures, set to the right), main (heads the card),
+// wide (a sentence: it gets the full width of the card) and time (a date and time, kept on one line). Drawn as cards
+// the elements are no longer a table to a screen reader, so what they are is said with roles. Long lists show `page`
+// rows at a time. `total` is how many there are in all, for a list of which the service sent only the first part.
+export function table(cols, rows, { onRow, empty = 'Nothing here yet.', page = 50, total = 0 } = {}) {
   if (!rows?.length) return h('p', { class: 'empty', text: empty });
-  return h('div', { class: 'scroll' }, h('table', { class: 't' },
-    h('thead', {}, h('tr', {}, cols.map((c) => h('th', { class: c.r ? 'r' : '', scope: 'col', text: c.label })))),
-    h('tbody', {}, rows.map((r) => {
-      const tr = h('tr', onRow ? { class: 'go', tabindex: 0, onclick: () => onRow(r), onkeydown: (e) => { if (e.key === 'Enter') onRow(r); } } : {},
-        cols.map((c) => h('td', { class: c.r ? 'r' : '' }, c.cell(r))));
-      return tr;
-    }))));
+  const kind = (c) => ['r', 'main', 'wide', 'time'].filter((k) => c[k]).join(' ') || null;
+  const cell = (c, r) => { const td = h('td', { class: kind(c), role: 'cell', 'data-label': c.label || null }, c.cell(r)); if (!td.children.length && !td.textContent.trim()) td.classList.add('none'); return td; };
+  // A link or a button in a row does its own work: pressing it must not open the row as well.
+  const inner = (e) => e.target.closest('a,button,input,select,label,summary');
+  const row = (r) => h('tr', onRow ? { class: 'go', role: 'row', tabindex: 0, onclick: (e) => { if (!inner(e)) onRow(r); }, onkeydown: (e) => { if (e.key === 'Enter' && !inner(e)) onRow(r); } } : { role: 'row' }, cols.map((c) => cell(c, r)));
+  const body = h('tbody', { role: 'rowgroup' }, rows.slice(0, page).map(row));
+  const more = rows.length > page ? h('button', { class: 'btn small quiet more', type: 'button', onclick: () => { const at = body.children.length; body.append(...rows.slice(at, at + page).map(row)); left(); if (onRow) body.children[at]?.focus({ preventScroll: true }); } }) : null;
+  const left = () => { if (more) { more.hidden = body.children.length >= rows.length; more.textContent = `Show more (${num(body.children.length)} of ${num(Math.max(total, rows.length))} shown)`; } };
+  const cut = total > rows.length ? h('p', { class: 'muted count', text: `Only the first ${num(rows.length)} of ${num(total)} can be listed here.` }) : null;
+  left();
+  return h('div', { class: 'scroll' }, h('table', { class: 't', role: 'table' },
+    h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, cols.map((c) => h('th', { class: kind(c), role: 'columnheader', scope: 'col', text: c.label })))), body), more, cut);
 }
 
 // A figure that is not a number yet ("None yet") is set quietly, so it does not shout like a result.
-export const kpis = (items) => h('dl', { class: 'kpis' }, items.filter(Boolean).map((i) => h('div', { class: 'kpi' }, h('dt', { text: i.label }), h('dd', { class: i.quiet ? 'quiet' : '' }, i.value, i.note ? h('small', { text: i.note }) : null))));
+export const kpis = (items) => h('dl', { class: 'kpis' }, items.filter(Boolean).map((i) => h('div', { class: 'kpi' + (i.alert ? ' alert' : '') }, h('dt', { text: i.label }), h('dd', { class: i.quiet ? 'quiet' : '' }, i.value, i.note ? h('small', { text: i.note }) : null))));
 
 // Meter: one ratio against a limit. State is written in words as well as shown by colour.
 // Used and left come from ONE rounded figure (a tenth of a minute, as on the invoice), so they always add up to the limit.
@@ -239,7 +255,7 @@ export function ranked(obj, { empty = 'No data yet.' } = {}) {
   const rows = Object.entries(obj || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   if (!rows.length) return h('p', { class: 'muted', text: empty });
   const max = rows[0][1];
-  return h('div', { class: 'ranked' }, rows.map(([k, v]) => h('div', { class: 'row' }, h('span', { text: words(k) }), h('div', { class: 'trk' }, h('i', { style: `width:${(v / max) * 100}%` })), h('span', { class: 'v', text: num(v) }))));
+  return h('div', { class: 'ranked' }, rows.map(([k, v]) => h('div', { class: 'row' }, h('span', { text: named(k) }), h('div', { class: 'trk' }, h('i', { style: `width:${(v / max) * 100}%` })), h('span', { class: 'v', text: num(v) }))));
 }
 
 export const field = (label, control, hint) => { const id = control.id || (control.id = 'f' + Math.random().toString(36).slice(2, 8)); return h('div', { class: 'field' }, h('label', { for: id, text: label }), control, hint ? h('span', { class: 'hint' }, hint) : null); };
@@ -273,23 +289,36 @@ export function gate({ title, lead, label, hint, storage, check, onIn, note }) {
 export function shell({ name, note, nav, storage, start }) {
   const main = h('main', { class: 'main', id: 'main', tabindex: -1 });
   const buttons = {};
-  let current = null;
-  async function go(id, arg) {
-    const item = nav.find((n) => n.id === id) || nav[0];
+  let current = null, turn = 0;
+  // On a phone the menu is one row that slides. A fade at an edge says that there is more behind it, and the page
+  // that is open is brought into view, so nobody has to guess that "Invoices" exists.
+  const menu = h('nav', { 'aria-label': 'Sections' });
+  const edges = () => { menu.classList.toggle('before', menu.scrollLeft > 4); menu.classList.toggle('after', menu.scrollLeft + menu.clientWidth < menu.scrollWidth - 4); };
+  menu.addEventListener('scroll', edges, { passive: true }); new ResizeObserver(edges).observe(menu);
+  // Every page has its own place in the browser's history (#calls), so that Back goes to the page before instead of
+  // leaving, and a reload stays where it was. Only the name of the page is in the address, never whose page it is.
+  async function go(id, arg, { move = true } = {}) {
+    let item = nav.find((n) => n.id === id) || nav[0];
+    if (item.hidden && arg == null) item = nav[0]; // such a page is about one client, and the address does not say which
+    if (move) history[current === item.id || !current ? 'replaceState' : 'pushState']({ id: item.id, arg: arg ?? null }, '', `#${item.id}`);
     current = item.id;
-    for (const [k, b] of Object.entries(buttons)) { if (k === item.id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+    const mine = ++turn; // two clients opened one after the other are the same page: only the last one asked for is shown
+    for (const [k, b] of Object.entries(buttons)) { if (k === (item.under || item.id)) { b.setAttribute('aria-current', 'page'); menu.scrollTo({ left: b.offsetLeft - (menu.clientWidth - b.offsetWidth) / 2 }); } else b.removeAttribute('aria-current'); }
     main.replaceChildren(h('p', { class: 'muted', text: 'Loading.' }));
-    try { const view = await item.view(arg); if (current === item.id) { main.replaceChildren(...[].concat(view).filter(Boolean)); main.focus({ preventScroll: true }); window.scrollTo(0, 0); } }
+    try { const view = await item.view(arg); if (mine === turn) { main.replaceChildren(...[].concat(view).filter(Boolean)); main.focus({ preventScroll: true }); window.scrollTo(0, 0); } }
     catch (e) {
       if (e.status === 401) { signedOut(storage); return; }
+      if (mine !== turn) return;
       main.replaceChildren(h('div', { class: 'notice bad' }, h('strong', { text: 'This page could not be loaded. ' }), e.message), h('button', { class: 'btn small', type: 'button', text: 'Try again', onclick: () => go(id, arg) }));
     }
   }
   const side = h('aside', { class: 'side' }, h('div', { class: 'who' }, name, note ? h('small', { text: note }) : null),
-    h('nav', { 'aria-label': 'Sections' }, nav.filter((n) => !n.hidden).map((n) => (buttons[n.id] = h('button', { type: 'button', text: n.label, onclick: () => go(n.id) })))),
+    menu,
     h('div', { class: 'out' }, h('button', { class: 'btn small quiet', type: 'button', text: 'Sign out', onclick: () => { sessionStorage.removeItem(storage); location.reload(); } })));
+  menu.append(...nav.filter((n) => !n.hidden).map((n) => (buttons[n.id] = h('button', { type: 'button', text: n.label, onclick: () => go(n.id) }))));
   document.body.replaceChildren(h('div', { class: 'shell' }, side, main));
-  go(start || nav[0].id);
+  window.addEventListener('popstate', (e) => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); go(e.state?.id || location.hash.slice(1), e.state?.arg ?? undefined, { move: false }); });
+  go(start || history.state?.id || location.hash.slice(1), start ? undefined : history.state?.arg ?? undefined);
   return { go };
 }
 
@@ -438,7 +467,7 @@ const CONTACT_WHY = {
   callback_requested: 'Asked to be called later',
 };
 export function contactResult(x) {
-  const why = x.outcome ? words(x.outcome) : CONTACT_WHY[x.lastCode] || words(String(x.lastCode || '').toLowerCase());
+  const why = x.outcome ? named(x.outcome) : CONTACT_WHY[x.lastCode] || words(String(x.lastCode || '').toLowerCase());
   return x.status === 'retry' && x.nextAt ? `${why ? `${why}. ` : ''}Next try after ${when(x.nextAt)}` : why;
 }
 
@@ -458,9 +487,12 @@ const FOLLOW = {
   data_request: { label: 'Data request', tag: 'warn', what: 'This person asked about their personal data. Nothing was deleted or sent automatically: answer the request yourself.' },
 };
 export const followKind = (c) => (FOLLOW[c?.followUpKind] ? c.followUpKind : c?.followUpReason === 'Message taken' ? 'message' : 'callback');
-export const followTag = (c) => { const k = FOLLOW[followKind(c)]; return tag(k.tag, k.label); };
-// Somebody is waiting for a ring only on these; the others are marked "handled", not "called back".
-export const wantsRingBack = (c) => ['callback', 'message'].includes(followKind(c));
+// Somebody is waiting for a ring only on these; the others are marked "handled", not "called back". A number that has
+// been blocked since (the service says so on the call: doNotCall) is not to be rung any more, whatever was asked before.
+const ringKind = (c) => ['callback', 'message'].includes(followKind(c));
+export const wantsRingBack = (c) => ringKind(c) && !c?.doNotCall;
+const blockedSince = (c) => ringKind(c) && !!c?.doNotCall;
+export const followTag = (c) => { const k = FOLLOW[followKind(c)]; return blockedSince(c) ? tag('', 'Do not ring back') : tag(k.tag, k.label); };
 // The notice at the top of an open follow-up: the reason the service gave, then what to do. `more` is added after it.
 // A call can be listed for more than one reason. Someone who is waiting for a ring and may also have asked not to
 // be called (the call's optOutCheck) is listened to before anybody rings.
@@ -468,7 +500,7 @@ const alsoCheck = (call) => (call?.optOutCheck && followKind(call) !== 'check' ?
 // A call to check where what was heard is a limit, not a "stop" (optOutCheck 'times': not at certain hours or on
 // certain days). Nobody keeps such a limit for the business, so the notice says so.
 const LIMITS = 'Listen to this call. Nothing was blocked, and no such limit is kept for you: this number can still be called in calling hours. If the person wants no more calls, add the number to the do-not-call list. If they asked only for other hours or days, make sure the next call to them respects that.';
-const followWhat = (call) => (followKind(call) === 'check' && call?.optOutCheck === 'times' ? LIMITS : FOLLOW[followKind(call)].what) + alsoCheck(call);
+const followWhat = (call) => (blockedSince(call) ? 'The number is on the do-not-call list, so do not ring back. Mark this as handled.' : (followKind(call) === 'check' && call?.optOutCheck === 'times' ? LIMITS : FOLLOW[followKind(call)].what) + alsoCheck(call));
 export const followNotice = (call, more = '') => (call?.followUp === 'open' ? h('div', { class: 'notice' }, h('strong', { text: `${String(call.followUpReason || 'Callback needed').replace(/[.\s]+$/, '')}. ` }), followWhat(call), more ? ` ${more}` : '') : null);
 
 // ---- one entry of a do-not-call list ----
