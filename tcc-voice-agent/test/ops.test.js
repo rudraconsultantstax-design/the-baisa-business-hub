@@ -129,6 +129,14 @@ for (const kind of KINDS) {
     assert.ok(!JSON.stringify(await db.list('audit')).includes(A.slice(7)), 'the log names nobody');
   }));
 
+  test(`backup: on a new server the keys of the backup count, not those the server made for itself (${kind})`, async (t) => withEnv({ BACKUP_KEY: KEY }, async () => {
+    const dir = scratch(t), file = path.join(dir, 'moved'), own = (keys, at) => db.put('clients', 'own', { name: 'Own', internal: true, ...keys, at });
+    await fresh(t, kind); await own({ apiKeyHash: 'mine', eventSecret: 'known-to-n8n' }, '2026-12-01T00:00:00.000Z'); await backup.saveBackup(file, new Date(Date.now() - 60000));
+    await fresh(t, kind); await own({ apiKeyHash: 'made-on-first-start', eventSecret: 'nobody-knows-it' }, new Date().toISOString());
+    const done = await backup.restoreBackup(file, { force: true }), c = await db.get('clients', 'own');
+    assert.deepEqual([c.apiKeyHash, c.eventSecret, done.keys, done.compared], ['mine', 'known-to-n8n', [], false], 'and the command then says what has to be done again by hand');
+  }));
+
   test(`backup: a ${kind} store that is not empty is replaced only with --force, after saving what was there`, async (t) => withEnv({ BACKUP_KEY: KEY }, async () => {
     const dir = scratch(t), file = path.join(dir, 'old');
     await fresh(t, kind); await fill(); await backup.saveBackup(file); const old = await everything();

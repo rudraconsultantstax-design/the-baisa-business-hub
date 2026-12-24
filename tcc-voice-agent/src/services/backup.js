@@ -163,11 +163,12 @@ async function* withCounters(records, raised) {
 }
 // Whose data was erased after the backup was made, by the marks in the activity log, and which keys are in use now.
 // Both are later words than the backup's: an erased person does not come back, and a key that was replaced because it
-// had leaked does not work again.
+// had leaked does not work again. An account that is younger than the backup is the one a new server made for itself on
+// its first start: it knows nothing of what happened since, so there the backup's keys count.
 const PERSON = { calls: (d) => [d.customer, d.to], leads: (d) => [d.number], consent: (d) => (isWithdrawal(d) ? [] : [d.number]), campaign_contacts: (d) => [d.to], dial_slots: (d) => [d.to], outbox: (d) => [d.number], site_leads: (d) => [d.phone] };
 async function laterWords(madeAt) {
   const erased = (await db.list('audit', { where: { action: 'privacy.erase' } })).filter((a) => a.at > madeAt && a.detail?.mark), clients = await db.list('clients');
-  return { erased, marks: new Set(erased.map((a) => a.detail.mark)), clients: new Map(clients.map((c) => [c.id, c])), own: clients.filter((c) => c.internal).map((c) => c.id), gone: new Set(), keys: [] };
+  return { erased, marks: new Set(erased.map((a) => a.detail.mark)), clients: new Map(clients.filter((c) => !(c.at > madeAt)).map((c) => [c.id, c])), own: clients.filter((c) => c.internal).map((c) => c.id), gone: new Set(), keys: [] };
 }
 function isErased(r, now) {
   if (!now.marks.size || !PERSON[r.coll] || !r.doc) return false;
