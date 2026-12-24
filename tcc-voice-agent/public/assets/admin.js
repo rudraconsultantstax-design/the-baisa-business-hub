@@ -2,6 +2,7 @@
 import { h, client, gate, shell, head, kpis, table, tag, meter, columns, ranked, dialog, confirmDo, toast, fail, flag, copy, field, input, select, transcript, inr, num, dur, when, day, words, monthName,
   placeCallDialog, signedOut, KEY_GONE, istMonth, webLink, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
   phone, PHONE_HELP, followTag, followNotice, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
+import { practiceScreen } from '/assets/practice.js';
 
 const STORE = 'tcc_admin_key';
 // Once signed in, a key the server stops accepting sends every page and every button back to the sign-in gate.
@@ -310,6 +311,7 @@ async function clientView(id) {
   const place = (a) => placeCallDialog({ agents: [a], send: (body) => api('POST', '/api/v1/calls', body, as(id)), onPlaced: reload, notLive: NOT_LIVE });
   return [
     head(c.name, `${c.internal ? 'Your own account' : vLabel(c.vertical)}, ${tierName(c.tier)} plan`,
+      closed ? null : h('button', { class: 'btn small', type: 'button', text: 'Practice call', onclick: () => app.go('practice', c) }),
       h('button', { class: 'btn small quiet', type: 'button', text: 'Edit details', onclick: () => editClient(c, reload) }),
       // The new key is shown once the question has closed, and the page behind is redrawn so that it names the new key.
       h('button', { class: 'btn small quiet', type: 'button', text: 'Create new API key', onclick: () => confirmDo('Create a new API key?', 'The current key stops working straight away. The client must sign in again with the new one.', 'Create new key', async () => { const r = await api('POST', `/api/admin/clients/${id}/rotate-key`, {}); return () => { showKeys(r, 'New API key'); reload(); }; }) }),
@@ -660,6 +662,7 @@ function start(o) {
   month = o.month; signedIn = true;
   app = shell({ name: 'Reseller console', note: 'AI voice assistant', storage: STORE, nav: [
     { id: 'overview', label: 'Overview', view: overview }, { id: 'clients', label: 'Clients', view: clients }, { id: 'client', label: 'Client', hidden: true, view: clientView },
+    { id: 'practice', label: 'Practice call', hidden: true, view: (c) => practiceScreen({ call: (method, path, body) => api(method, path, body, as(c.id)), reseller: true, name: c.name, back: () => app.go('client', c.id) }) },
     { id: 'calls', label: 'Calls', view: calls }, { id: 'campaigns', label: 'Campaigns', view: campaigns }, { id: 'billing', label: 'Billing', view: billing },
     { id: 'enquiries', label: 'Website enquiries', view: enquiries }, { id: 'activity', label: 'Activity log', view: activity },
   ] });
