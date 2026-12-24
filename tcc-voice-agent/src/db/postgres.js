@@ -167,8 +167,15 @@ export async function createPgDb({ url, schema = 'voice', ssl }) {
         let batch = [], size = 0;
         const flush = async () => {
           if (!batch.length) return;
+          const rows = [0, 1, 2].map((k) => batch.map((b) => b[k]));
+          // Kept records step aside only for a later word on the same thing (saidAt in file.js).
+          if (batch.some((b) => keep.includes(b[0]))) {
+            const { rows: beaten } = await c.query(`delete from ${S}.docs o using (select t.c, t.i, t.d::jsonb as d from unnest($1::text[], $2::text[], $3::text[]) as t(c, i, d) where t.c = any($4::text[])) n where o.coll = n.c and o.id = n.i
+                                                      and coalesce(n.d->>'revokedAt', n.d->>'at', '') collate "C" > coalesce(o.data->>'revokedAt', o.data->>'at', '') collate "C" returning o.coll`, [...rows, keep]);
+            for (const { coll } of beaten) if (!--out.kept[coll]) delete out.kept[coll];
+          }
           const r = await c.query(`insert into ${S}.docs(coll, id, data) select t.c, t.i, t.d::jsonb from unnest($1::text[], $2::text[], $3::text[]) as t(c, i, d)
-                                   on conflict (coll, id) do nothing returning coll`, [0, 1, 2].map((k) => batch.map((b) => b[k])));
+                                   on conflict (coll, id) do nothing returning coll`, rows);
           for (const { coll } of r.rows) out.docs[coll] = (out.docs[coll] || 0) + 1;
           batch = []; size = 0;
         };

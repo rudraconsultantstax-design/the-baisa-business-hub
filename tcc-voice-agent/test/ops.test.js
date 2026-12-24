@@ -15,6 +15,7 @@ import * as setup from '../src/services/setup.js';
 import { ENGINES } from '../src/engines/index.js';
 import { notifyTeam, sent } from '../src/integrations/notify.js';
 import { runOnce } from '../src/services/scheduler.js';
+import { hasConsent, isSuppressed } from '../src/services/compliance.js';
 import { hmac } from '../src/util/ids.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -128,6 +129,40 @@ for (const kind of KINDS) {
     assert.deepEqual(await everything(), now);
   }));
 
+  test(`backup: put into an older ${kind} copy of the data, the later word on not being called counts, whichever side has it`, async (t) => withEnv({ BACKUP_KEY: KEY }, async () => {
+    const dir = scratch(t), file = path.join(dir, 'newer'), N = '+919812300009', later = '2026-12-20T00:00:00.000Z', early = '2026-12-01T00:00:00.000Z';
+    // The backup knows that consent was taken back; the copy it is put into still has it as given.
+    await fresh(t, kind);
+    await db.put('consent', 'cns_1', { clientId: 'tcc', number: N, purpose: 'marketing', at: '2026-12-05T00:00:00.000Z', revokedAt: later }); await db.put('consent', 'wd_1', { clientId: 'tcc', number: N, purpose: 'withdrawal', at: later, revokedAt: later });
+    await db.put('suppression', `tcc:${N}`, { clientId: 'tcc', number: N, at: later, reason: 'opt_out' }); await db.put('suppression', 'tcc:+919812300008', { clientId: 'tcc', number: '+919812300008', at: early, reason: 'opt_out' });
+    await backup.saveBackup(file); const newer = await everything();
+    await fresh(t, kind);
+    await db.put('consent', 'cns_1', { clientId: 'tcc', number: N, purpose: 'marketing', at: '2026-12-05T00:00:00.000Z' }); await db.put('consent', 'wd_1', { clientId: 'tcc', number: N, purpose: 'withdrawal', at: early, revokedAt: early });
+    await db.put('suppression', `tcc:${N}`, { clientId: 'tcc', number: N, at: early, expiresAt: '2026-12-08T00:00:00.000Z' }); await db.put('suppression', 'tcc:+919812300008', { clientId: 'tcc', number: '+919812300008', at: later, reason: 'asked again' });
+    const kept = { 'suppression/tcc:+919812300008': (await everything())['suppression/tcc:+919812300008'] };
+    const done = await backup.restoreBackup(file, { force: true });
+    assert.deepEqual(await everything(), { ...newer, ...kept });
+    assert.deepEqual([done.docs, done.kept], [{ consent: 2, suppression: 1 }, { suppression: 1 }], 'and the report counts each record once, where it came from');
+    assert.equal(await hasConsent('tcc', N), false); assert.equal(await isSuppressed('tcc', N), true);
+  }));
+
+  test(`backup: a campaign that was running comes back paused in a ${kind} store, because the backup does not know who was called since`, async (t) => withEnv({ BACKUP_KEY: KEY }, async () => {
+    const file = path.join(scratch(t), 'running');
+    await fresh(t, 'file'); for (const status of ['running', 'draft', 'completed', 'paused']) await db.put('campaigns', status, { id: status, clientId: 'tcc', name: `The ${status} one`, status });
+    await backup.saveBackup(file); const was = await everything();
+    await fresh(t, kind); const done = await backup.restoreBackup(file, { now: new Date('2026-12-24T05:00:00.000Z') });
+    assert.deepEqual(done.paused, ['The running one']);
+    assert.deepEqual(await everything(), { ...was, 'campaigns/running': { ...was['campaigns/running'], status: 'paused', pausedAt: '2026-12-24T05:00:00.000Z' } });
+  }));
+
+  test(`backup: text that an earlier version still let into its files does not stop a restore into a ${kind} store`, async (t) => withEnv({ BACKUP_KEY: KEY }, async () => {
+    const dir = scratch(t), file = path.join(dir, 'odd'), data = path.join(dir, 'data');
+    fs.mkdirSync(data); fs.writeFileSync(path.join(data, 'calls.jsonl'), '{"id":"c\\u0000 1","doc":{"clientId":"tcc","transcript":"a\\u0000b \\ud83d"}}\n');
+    await initDb({ kind: 'file', dir: data }); await backup.saveBackup(file);
+    await fresh(t, kind); await backup.restoreBackup(file);
+    assert.deepEqual(await everything(), { 'calls/c 1': { clientId: 'tcc', transcript: 'ab \ufffd' } });
+  }));
+
   test(`backup: numbers used on invoices are never given out again, even when the ${kind} counter in the backup is behind`, async (t) => withEnv({ BACKUP_KEY: KEY }, async () => {
     const file = path.join(scratch(t), 'behind');
     await fresh(t, 'file'); await db.put('invoices', 'a', { number: 'TCC/26-27/0041' }); await db.put('invoices', 'b', { number: 'TCC/25-26/0007' }); await db.counter('invoice:26-27');
@@ -214,6 +249,9 @@ test('backup on the command line: token, save, check and restore say in plain wo
   const back = cli(['backup:restore', file], { DATA_DIR: other }); assert.equal(back.code, 0, back.err); assert.match(back.out, /Put back the backup made on .*India time.*\n.*client accounts/s); assert.match(back.out, /restart it now/);
   assert.match(cli(['clients'], { DATA_DIR: other }).out, /^tcc /m);
   const forced = cli(['backup:restore', file, '--force'], { DATA_DIR: other }); assert.equal(forced.code, 0, forced.err); assert.match(forced.out, /was first saved to .*before-restore-/);
+  fs.mkdirSync(path.join(dir, 'c')); fs.writeFileSync(path.join(dir, 'c', 'campaigns.jsonl'), '{"id":"cmp1","doc":{"id":"cmp1","clientId":"tcc","name":"Diwali offer","status":"running"}}\n');
+  const run = path.join(dir, 'run.tccbackup'); assert.equal(cli(['backup:save', run], { DATA_DIR: path.join(dir, 'c') }).code, 0);
+  assert.match(cli(['backup:restore', run], { DATA_DIR: path.join(dir, 'd') }).out, /was running when the backup was made, and is paused now: "Diwali offer"\. .*rung again/);
   assert.equal(cli(['backup:restore']).code, 1);
 });
 
@@ -280,6 +318,32 @@ test('alerts: a channel that fails holds up no other, never throws, and no secre
   await withEnv({ ...LIVE, TELEGRAM_BOT_TOKEN: '1:x/../../evil?' }, () => outside(() => ({}), async (calls) => { const r = await notifyTeam('x'); assert.match(r.failed[0].error, /not a bot token/); assert.ok(!calls.some((c) => c.url.includes('telegram'))); }));
 });
 
+test('alerts: an address that only passes on to another one did not take the alert, and the sentence says which address to set', async (t) => {
+  const env = await boot(); t.after(env.close);
+  const got = [], server = http.createServer((q, r) => { q.resume().on('end', () => { got.push(`${q.method} ${q.url}`); const [, code] = /^\/(\d+)$/.exec(q.url) || []; r.writeHead(code ? Number(code) : 200, code ? { Location: '/elsewhere' } : {}); r.end(); }); }).listen(0);
+  await new Promise((ok) => server.once('listening', ok)); t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`, tell = (url) => withEnv({ ...LIVE, SLACK_WEBHOOK_URL: undefined, TELEGRAM_BOT_TOKEN: undefined, TEAM_ALERT_URL: url }, () => notifyTeam('look'));
+  for (const code of [301, 302, 303, 307, 308]) {
+    got.length = 0; const r = await tell(`${base}/${code}`);
+    assert.deepEqual([r.delivered, got], [[], [`POST /${code}`]], `${code}: the message and its key go to the address that was set, and nowhere else`);
+    assert.match(r.failed[0].error, /^Your alert address passes on to another address, and the message got lost on the way\. Set TEAM_ALERT_URL to the final address/);
+  }
+  assert.deepEqual((await tell(`${base}/ok`)).delivered, ['webhook']);
+  // Google's script addresses take the message first and answer with "the reply is over there".
+  await withEnv({ ...LIVE, SLACK_WEBHOOK_URL: undefined, TELEGRAM_BOT_TOKEN: undefined, TEAM_ALERT_URL: 'https://script.google.com/macros/s/abc/exec' }, () => outside(() => ({ status: 302 }), async (calls) => { assert.deepEqual((await notifyTeam('look')).delivered, ['webhook']); assert.equal(calls.length, 1); }));
+});
+
+test('alerts: a cut never goes through the middle of a character, and a key that cannot be sent is named', async (t) => {
+  const env = await boot(); t.after(env.close);
+  for (const n of [896, 897, 898, 899, 2496, 2497, 2498, 2499, 2500]) await withEnv({ ...LIVE, ESCALATION_WHATSAPP: '+919812300077', INTERAKT_TPL_TEAM_ALERT: 'team_alert', INTERAKT_API_KEY: 'ik' }, () => outside(() => ({}), async (calls) => {
+    await notifyTeam('x'.repeat(n) + '😀 and more', { name: 'n'.repeat(n % 5 + 115) + '😀😀😀', summary: 's'.repeat(n % 5 + 895) + '😀😀😀' });
+    assert.equal(calls.length, 4); for (const c of calls) assert.doesNotMatch(c.raw, /\\ud[89a-f]/i, `${n}: ${c.url}`);
+  }));
+  for (const key of ['कुंजी', 'one\ntwo']) await withEnv({ ...LIVE, TEAM_ALERT_KEY: key }, () => outside(() => ({}), async (calls) => {
+    const r = await notifyTeam('look'); assert.deepEqual(r.failed.map((f) => f.channel), ['webhook']); assert.match(r.failed[0].error, /TEAM_ALERT_KEY may hold only English letters, digits and signs, on one line/); assert.ok(!r.failed[0].error.includes(key)); assert.ok(!calls.some((c) => c.url.includes('hooks.example.in')));
+  }));
+});
+
 test('POST /api/admin/alerts/test: goes to every channel even in a dry run, and says for each whether it arrived', async (t) => {
   const env = await boot(); t.after(env.close); resetRateLimits();
   const post = (h = ADMIN) => { resetRateLimits(); return env.post('/api/admin/alerts/test', {}, h); };
@@ -342,6 +406,32 @@ test('the checklist follows the real state, entry by entry, up to all done', asy
   })));
 });
 
+test('the checklist never says more than is true: no engine key, a dry run, another engine, half a setting', async (t) => {
+  const env = await boot(); t.after(env.close);
+  const look = async () => Object.fromEntries((await setup.checklist()).items.map((i) => [i.key, i]));
+  // Without a key every call is simulated, whatever DRY_RUN says.
+  await withEnv({ DRY_RUN: 'false', BOLNA_API_KEY: undefined }, async () => { const { live } = await look(); assert.equal(live.state, 'waiting'); assert.match(live.detail, /only simulated.*Bolna is not connected yet/); assert.match(live.how, /Connect the voice service/); });
+  // In a dry run the engine is not asked, and its own account() says so: that is no reason to make a new key.
+  await withEnv({ DRY_RUN: 'true', BOLNA_API_KEY: 'bn' }, () => withAccount({ ok: false, dryRun: true, balanceUsd: null, maxCalls: null, error: 'This is a dry run (DRY_RUN is on), so Bolna was not asked.' }, async () => {
+    const { engine, live } = await look(); assert.equal(live.state, 'todo'); assert.equal(engine.state, 'waiting'); assert.match(engine.detail, /^The Bolna key is set\. Whether Bolna accepts it can be seen once real calls are switched on\.$/); assert.doesNotMatch(engine.how, /new API key/);
+  }));
+  // In a dry run only test alerts leave, so "they go to Telegram" is not the whole story.
+  await withEnv({ TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: '5' }, () => outside(() => ({}), async () => {
+    await notifyTeam('test', {}, { test: true });
+    await withEnv({ DRY_RUN: 'true' }, async () => { const { alerts } = await look(); assert.equal(alerts.state, 'done'); assert.match(alerts.detail, /As long as calls are only simulated, nothing but test alerts is sent\./); });
+    await withEnv({ DRY_RUN: 'false' }, async () => assert.doesNotMatch((await look()).alerts.detail, /simulated/));
+  }));
+  // ElevenLabs knows a number by an ID, which nobody can ring.
+  await db.patch('clients', 'tcc', { engine: 'elevenlabs', enginePhoneNumberId: 'phnum_01abc' });
+  await withEnv({ ELEVENLABS_API_KEY: 'el' }, async () => { const { number, first_call: first } = await look(); assert.equal(number.state, 'done'); assert.ok(!JSON.stringify([number, first]).includes('phnum_')); assert.match(first.how, /^Ring the number you connected in ElevenLabs/); });
+  await db.patch('clients', 'tcc', { engine: 'bolna', enginePhoneNumberId: null });
+  // Whoever does what the entry says must see it turn to done.
+  let { number } = await look(); assert.equal(number.state, 'todo'); assert.match(number.how, /BOLNA_FROM_NUMBER/);
+  await withEnv({ BOLNA_FROM_NUMBER: '+911414000000' }, async () => { ({ number } = await look()); assert.equal(number.state, 'done'); });
+  // An address without a key makes no practice call.
+  await withEnv({ AI_KEY: undefined, AI_URL: 'https://ai.example.in/v1/chat/completions' }, async () => assert.equal((await look()).practice.state, 'todo'));
+});
+
 test('the checklist asks the voice engine at most once a minute, and copes with every answer it can give', async (t) => {
   const env = await boot(); t.after(env.close);
   await withEnv({ BOLNA_API_KEY: 'bn-secret-key', DRY_RUN: 'false' }, async () => {
@@ -368,10 +458,10 @@ test('once a day the team hears about credit that runs out and a backup nobody f
   await withEnv({ BOLNA_API_KEY: 'bn', BACKUP_KEY: KEY, DRY_RUN: 'false' }, () => withAccount({ ok: true, balanceUsd: 1.4 }, async () => {
     let x = await told(start); assert.deepEqual(x.r, ['credit'], 'the 48 hours for a first backup have only begun'); assert.match(x.said[0], /Only \$1\.40 of credit is left in your Bolna account/);
     assert.deepEqual((await told(start + 3600000)).r, []);
-    x = await told(start + 2 * day + 3600000); assert.deepEqual(x.r, ['credit', 'backup']); assert.match(x.said[1], /none has been fetched yet/);
+    x = await told(start + 2 * day + 3600000); assert.deepEqual(x.r, ['credit', 'backup']); assert.match(x.said[1], /none has been fetched yet\. If this server broke today, everything would be lost\./);
     await backup.noteBackup({ at: new Date(start + 3 * day).toISOString(), bytes: 1, records: 1 }, new Date(start + 3 * day));
     assert.deepEqual((await told(start + 4 * day)).r, ['credit']);
-    x = await told(start + 6 * day); assert.deepEqual(x.r, ['credit', 'backup']); assert.match(x.said[1], /No backup has been fetched since/);
+    x = await told(start + 6 * day); assert.deepEqual(x.r, ['credit', 'backup']); assert.match(x.said[1], /No backup has been fetched since .*everything since then would be lost/);
   }));
   await withEnv({ BOLNA_API_KEY: 'bn', BACKUP_KEY: undefined, DRY_RUN: 'true' }, () => withAccount({ ok: true, balanceUsd: 0 }, async (asked) => { assert.deepEqual((await told(start + 9 * day)).r, []); assert.equal(asked(), 0, 'a dry run asks nobody'); }));
   // And it is part of the scheduler's hourly work.

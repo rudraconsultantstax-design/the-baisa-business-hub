@@ -71,6 +71,9 @@ const matches = (doc, f) => !f || (contains(doc, f.has) && f.lacks.every((k) => 
 // What a store holds, counted: { docs: { collection: how many }, counters: how many }. A restore goes into an empty
 // store only, unless it is told to replace what is there.
 export const isEmpty = (t) => !t.counters && !Object.keys(t.docs).length;
+// A restore keeps the collections in `keep`. Where both sides have the same record, the later word counts: the day it
+// was taken back, or else the day it was given.
+export const saidAt = (doc) => String(doc?.revokedAt ?? doc?.at ?? '');
 export const notEmpty = (tally) => Object.assign(new Error('storage is not empty'), { code: 'STORE_NOT_EMPTY', tally });
 
 // limit and offset often come straight from a query string. Both stores read them the same way: whole, never
@@ -541,7 +544,7 @@ export function createFileDb({ dir, log = appLog, beatMs = 1000, compactMin = 10
       use();
       const had = tally();
       if (!force && !isEmpty(had)) throw notEmpty(had);
-      const parts = new Map(), nums = { ...counters }, out = { docs: {}, counters: 0, kept: {}, replaced: had };
+      const parts = new Map(), beaten = new Set(), nums = { ...counters }, out = { docs: {}, counters: 0, kept: {}, replaced: had };
       const file = (name) => path.join(dir, `${name}.jsonl`), flush = (p) => { fs.writeFileSync(p.fd, p.chunk.join('')); p.chunk = []; p.size = 0; touch(lk); };
       const add = (name, id, doc) => {
         let p = parts.get(name);
@@ -553,10 +556,13 @@ export function createFileDb({ dir, log = appLog, beatMs = 1000, compactMin = 10
       try {
         for await (const r of records) {
           if (r.counter !== undefined) { nums[r.counter] = Math.max(nums[r.counter] || 0, r.value); out.counters++; continue; }
-          if (keep.includes(r.coll) && load(r.coll).map.has(r.id)) continue;
+          if (keep.includes(r.coll) && load(r.coll).map.has(r.id)) {
+            if (saidAt(r.doc) <= saidAt(load(r.coll).map.get(r.id))) continue;
+            beaten.add(`${r.coll}/${r.id}`);
+          }
           add(r.coll, r.id, r.doc); out.docs[r.coll] = (out.docs[r.coll] || 0) + 1;
         }
-        for (const name of keep) for (const [id, doc] of load(name).map) { add(name, id, doc); out.kept[name] = (out.kept[name] || 0) + 1; }
+        for (const name of keep) for (const [id, doc] of load(name).map) if (!beaten.has(`${name}/${id}`)) { add(name, id, doc); out.kept[name] = (out.kept[name] || 0) + 1; }
         for (const p of parts.values()) { flush(p); fs.fsyncSync(p.fd); fs.closeSync(p.fd); p.fd = null; }
         use();
       } catch (e) {

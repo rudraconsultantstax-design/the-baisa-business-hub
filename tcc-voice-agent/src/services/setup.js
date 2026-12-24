@@ -52,13 +52,15 @@ async function storage() {
   if (wrong.length) return item('storage', title, 'todo', wrong[0].message, 'Do what the sentence above says. No restart is needed.', 'us');
   return item('storage', title, 'done', db.kind === 'postgres' ? 'Everything is kept in a Postgres database.' : 'Everything is kept in files on this server.');
 }
-const engineOf = (own) => (own?.engine === 'elevenlabs' ? { name: 'elevenlabs', label: 'ElevenLabs', key: cfg.elevenKey, setting: 'ELEVENLABS_API_KEY', number: own.enginePhoneNumberId || cfg.elevenPhoneNumberId }
+// What is set for ElevenLabs is the ID of a number, which nobody can ring: so it is described, not shown.
+const engineOf = (own) => (own?.engine === 'elevenlabs' ? { name: 'elevenlabs', label: 'ElevenLabs', key: cfg.elevenKey, setting: 'ELEVENLABS_API_KEY', number: (own.enginePhoneNumberId || cfg.elevenPhoneNumberId) && 'the number you connected in ElevenLabs' }
   : { name: 'bolna', label: 'Bolna', key: cfg.bolnaKey, setting: 'BOLNA_API_KEY', number: own?.fromNumber || cfg.bolnaFrom });
 async function engineKey(e) {
   const title = 'Connect the voice service';
   if (!e.key) return item('engine', title, 'todo', `${e.label}, which speaks on the phone for you, is not connected yet.`, `${e.name === 'bolna' ? 'Open an account at bolna.ai (it starts with 5 dollars of free credit)' : 'Open an account at elevenlabs.io'}, make an API key there, and have it set on the server as ${e.setting}.`);
   const a = await engineAccount(e.name);
   if (!a) return item('engine', title, 'done', `The ${e.label} key is set. Its credit cannot be read from here, so look at it in your ${e.label} account from time to time.`);
+  if (a.dryRun) return item('engine', title, 'waiting', `The ${e.label} key is set. Whether ${e.label} accepts it can be seen once real calls are switched on.`, 'Do the step "Switch on real calls" when you are ready.');
   if (!a.ok) return item('engine', title, 'todo', `${e.label} did not confirm the key. ${secretFree(a.error)}`, `Press "Check again" in a minute. If it stays like this, make a new API key in your ${e.label} account and set it as ${e.setting}.`);
   const credit = typeof a.balanceUsd === 'number' && Number.isFinite(a.balanceUsd) ? a.balanceUsd : null;
   if (credit !== null && credit < LOW_USD) return item('engine', title, 'todo', `${e.label} is connected, but only ${usd(credit)} of credit is left. Calls stop when it is used up.`, `Add credit in your ${e.label} account.`);
@@ -77,20 +79,22 @@ async function assistants(own, e) {
 function phoneNumber(e) {
   const title = 'A phone number of your own', ok = !!e.number;
   return item('number', title, ok ? 'done' : 'todo', ok ? `Calls go out from ${e.number}.` : 'There is no number yet that customers can ring, or that your calls come from.',
-    e.name === 'bolna' ? 'Rent a +91 number in your Bolna account (about 5 dollars a month), or connect one you have with Plivo or Exotel, and attach it to the receptionist there. You can test before that: verify your own mobile once in Bolna, and calls to it work without a number.'
+    e.name === 'bolna' ? 'Rent a +91 number in your Bolna account (about 5 dollars a month), or connect one you have with Plivo or Exotel, attach it to the receptionist there, and have it set on the server as BOLNA_FROM_NUMBER. You can test before that: verify your own mobile once in Bolna, and calls to it work without a number.'
       : 'Connect a number in your ElevenLabs account and set its ID as ELEVENLABS_PHONE_NUMBER_ID.');
 }
-const realCalls = () => item('live', 'Switch on real calls', cfg.dryRun ? 'todo' : 'done', cfg.dryRun ? 'Calls are only simulated: nobody is rung and nothing is charged.' : 'Calls are really placed, and really charged.',
-  'When you are ready to ring real phones, set DRY_RUN to false and restart.', 'us');
+// Without a key every call is simulated as well, whatever DRY_RUN says (isDryRun in config/env.js).
+const realCalls = (e) => (!cfg.dryRun && !e.key ? item('live', 'Switch on real calls', 'waiting', `Calls are still only simulated, because ${e.label} is not connected yet.`, 'Do the step "Connect the voice service". Real calls are then on.', 'us')
+  : item('live', 'Switch on real calls', cfg.dryRun ? 'todo' : 'done', cfg.dryRun ? 'Calls are only simulated: nobody is rung and nothing is charged.' : 'Calls are really placed, and really charged.',
+  'When you are ready to ring real phones, set DRY_RUN to false and restart.', 'us'));
 async function alerts() {
   const title = 'Alerts to your team', on = channelsOn(), half = halfSet().join(' ');
   if (!on.length) return item('alerts', title, 'todo', `Nobody is told when a caller needs a person, or when something here needs attention.${half ? ` ${half}` : ''}`, 'The free way is Telegram: make a bot with @BotFather, press Start in the chat with it, and set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID. TEAM_ALERT_URL (n8n, Make), SLACK_WEBHOOK_URL and WhatsApp through Interakt work too.', 'us');
   const last = await lastDeliveries(), named = (k) => channelLabel(k).replace(/^Your/, 'your'), names = and(on.map(named)), failing = on.filter((k) => last[k]?.error), untried = on.filter((k) => !last[k]);
   if (failing.length) return item('alerts', title, 'todo', `The last alert did not arrive everywhere. ${failing.map((k) => last[k].error).join(' ')}`, 'Put that right, then press "Send a test alert".', 'us');
   if (untried.length) return item('alerts', title, 'todo', `They are set up for ${names}, but nothing has been delivered ${untried.length < on.length ? `through ${and(untried.map(named))} ` : ''}yet.${half ? ` ${half}` : ''}`, 'Press "Send a test alert" and see whether it reaches you.');
-  return item('alerts', title, 'done', `They go to ${names}. The last one arrived on ${when(on.map((k) => last[k].deliveredAt).sort().at(-1))}.${half ? ` ${half}` : ''}`);
+  return item('alerts', title, 'done', `They go to ${names}. The last one arrived on ${when(on.map((k) => last[k].deliveredAt).sort().at(-1))}.${cfg.dryRun ? ' As long as calls are only simulated, nothing but test alerts is sent.' : ''}${half ? ` ${half}` : ''}`);
 }
-const practice = () => (cfg.aiKey || cfg.aiUrl ? item('practice', 'Practice calls in the browser', 'done', 'You can talk to your assistants from this browser, free of call charges.')
+const practice = () => (cfg.aiKey ? item('practice', 'Practice calls in the browser', 'done', 'You can talk to your assistants from this browser, free of call charges.')
   : item('practice', 'Practice calls in the browser', 'todo', 'With a free key you can talk to your assistants from this browser before any real call is placed.', 'Make a free key at aistudio.google.com or console.groq.com, set it as AI_KEY and restart.', 'us'));
 async function backups(now) {
   const title = 'A daily backup away from this server', off = backupProblem();
@@ -146,7 +150,7 @@ export const ownAccount = async () => { const all = (await listClients()).filter
 export async function checklist({ now = Date.now() } = {}) {
   const own = await ownAccount(), e = engineOf(own), none = (key, title) => item(key, title, 'todo', 'No account here is marked as your own.', 'Add your business under Clients, then have it marked as your own account: PATCH /api/admin/clients/<id> with {"internal": true}.', 'us');
   const items = await Promise.all([
-    address(), storage(), engineKey(e), realCalls(),
+    address(), storage(), engineKey(e), realCalls(e),
     own ? assistants(own, e) : none('assistants', 'Set up your assistants on the voice service'), phoneNumber(e),
     own ? facts(own) : none('facts', 'What the assistant knows about your business'), practice(), alerts(), backups(now), gstin(),
     own ? sales(own) : none('sales', 'Sales calls'), own ? firstCall(own, e, now) : none('first_call', 'Your first real call'),
@@ -169,7 +173,7 @@ export async function dailyWarnings(now = new Date()) {
     const last = await lastBackup();
     if (!last) await db.insert('jobs', 'backup:since', { at });
     const since = last || (await db.get('jobs', 'backup:since'));
-    if (now - Date.parse(since.at) > STALE_MS) await tell('backup', `${last ? `No backup has been fetched since ${when(last.at)}` : 'Backups are switched on, but none has been fetched yet'}. If this server broke today, everything since then would be lost. Check whatever fetches GET /backup every night.`);
+    if (now - Date.parse(since.at) > STALE_MS) await tell('backup', `${last ? `No backup has been fetched since ${when(last.at)}. If this server broke today, everything since then would be lost.` : 'Backups are switched on, but none has been fetched yet. If this server broke today, everything would be lost.'} Check whatever fetches GET /backup every night.`);
   }
   return told;
 }

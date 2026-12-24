@@ -202,6 +202,7 @@ async function backupRestore() {
   if (r.before) out(`What was in storage before (${backup.total(r.replaced.docs)} records) was first saved to ${r.before}, and then replaced.\n`);
   out(`Put back the backup made on ${moment(r.at)}: ${backup.total(r.docs)} records and ${r.counters} counters.\n${contents(r.docs)}`);
   if (backup.total(r.kept)) out(`\nKept as they were, because a person who asked not to be called must not be called again after a restore: ${backup.listed(r.kept)}. An invoice number that was already used is not used again either.`);
+  if (r.paused.length) out(`\n${r.paused.length === 1 ? '1 campaign was' : `${r.paused.length} campaigns were`} running when the backup was made, and ${r.paused.length === 1 ? 'is' : 'are'} paused now: ${r.paused.map((n) => `"${n}"`).join(', ')}. The backup does not know who was called after it was made, and those people would be rung again. Look through the list of contacts before you start a campaign again.`);
   for (const [name, n] of Object.entries(r.raised)) out(`\nThe counter "${name}" was behind the invoices in this backup and was set to ${n}, so that no invoice number is given out twice.`);
   out(`\nAnything recorded after that backup was made is not in it: calls, invoices, and requests to erase somebody's data or not to be called. Go through those again by hand.\nIf the server is running, restart it now.`);
   return 0;

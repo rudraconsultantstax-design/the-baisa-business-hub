@@ -12,14 +12,17 @@ import { log } from '../util/log.js';
 export const sent = []; // last few alerts, visible in tests and on /api/admin/overview
 
 const WAIT_MS = 6000;
-// A repeated alert is harmless, a lost one is not: one more try when the first did not get through.
-const post = (url, label, body, headers) => httpJson(url, { method: 'POST', label, headers, body, timeoutMs: WAIT_MS, retries: 1, idempotent: true });
+// A repeated alert is harmless, a lost one is not: one more try when the first did not get through. It is never sent on
+// to another address: on the way there a POST turns into a GET without the message, and the answer still says OK.
+const post = (url, label, body, headers) => httpJson(url, { method: 'POST', label, headers, body, timeoutMs: WAIT_MS, retries: 1, idempotent: true, redirect: 'manual' });
 const plain = (message) => Object.assign(new Error(message), { plain: true });
 
+// Never through the middle of a character: half of an emoji makes the whole message invalid.
+const cut = (s, max) => (s.length > max ? `${s.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…` : s);
 // What a channel that has no layout of its own is sent: the message, who and what it is about, and where to look.
 export function alertText(message, { name, summary } = {}) {
-  const line = (label, v, max) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s ? `${label}: ${s.length > max ? `${s.slice(0, max - 1)}…` : s}` : ''; };
-  return [String(message).slice(0, 2500), line('Name', name, 120), line('Summary', summary, 900), `Console: ${cfg.publicBaseUrl}/admin`].filter(Boolean).join('\n');
+  const line = (label, v, max) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s ? `${label}: ${cut(s, max)}` : ''; };
+  return [cut(String(message), 2500), line('Name', name, 120), line('Summary', summary, 900), `Console: ${cfg.publicBaseUrl}/admin`].filter(Boolean).join('\n');
 }
 
 const waTemplate = () => envStr('INTERAKT_TPL_TEAM_ALERT').trim();
@@ -34,18 +37,25 @@ const CHANNELS = {
     label: 'WhatsApp', on: () => !!(cfg.escalationWhatsapp && waTemplate()),
     async send({ message, test }) {
       if (!cfg.interaktKey) throw plain('WhatsApp was not used: INTERAKT_API_KEY is not set.');
-      const r = await sendTemplate({ phone: cfg.escalationWhatsapp, templateName: waTemplate(), bodyValues: [String(message).slice(0, 900)], timeoutMs: WAIT_MS, evenInDryRun: test });
+      const r = await sendTemplate({ phone: cfg.escalationWhatsapp, templateName: waTemplate(), bodyValues: [cut(String(message), 900)], timeoutMs: WAIT_MS, evenInDryRun: test });
       if (r?.skipped) throw plain(`WhatsApp was not used: ${r.skipped}. Check ESCALATION_WHATSAPP.`);
     },
     hint: () => 'Check INTERAKT_API_KEY, and that the template named in INTERAKT_TPL_TEAM_ALERT is approved.',
   },
   webhook: {
     label: 'Your alert address', on: () => !!cfg.alertUrl,
-    send({ text, meta, at }) {
+    async send({ text, meta, at }) {
       if (!/^https?:\/\//i.test(cfg.alertUrl)) throw plain('Your alert address was not used: TEAM_ALERT_URL has to start with https://.');
+      if (/[^\x20-\x7e]/.test(cfg.alertKey)) throw plain('Your alert address was not used: TEAM_ALERT_KEY may hold only English letters, digits and signs, on one line. Set another key, the same on both sides.');
       const { clientId = null, callId = null, name = null, summary = null, practice = false } = meta;
       const body = JSON.stringify({ text, clientId, callId, name: name || null, summary: summary || null, practice: !!practice, at }); // signed exactly as it is sent
-      return post(cfg.alertUrl, 'alert address', body, cfg.alertKey ? { Authorization: `Bearer ${cfg.alertKey}`, 'X-TCC-Signature': `sha256=${hmac(cfg.alertKey, body)}` } : {});
+      try { await post(cfg.alertUrl, 'alert address', body, cfg.alertKey ? { Authorization: `Bearer ${cfg.alertKey}`, 'X-TCC-Signature': `sha256=${hmac(cfg.alertKey, body)}` } : {}); }
+      catch (e) {
+        if (!(e?.status >= 300 && e.status < 400)) throw e;
+        // "The reply is over there": Google's script addresses say this after they have taken the message.
+        if ([302, 303].includes(e.status) && /^https:/i.test(cfg.alertUrl)) return;
+        throw plain('Your alert address passes on to another address, and the message got lost on the way. Set TEAM_ALERT_URL to the final address, which usually begins with https://.');
+      }
     },
     hint: (s) => ([401, 403].includes(s) ? 'It did not accept TEAM_ALERT_KEY: use the same key on both sides.' : s === 404 ? 'Check TEAM_ALERT_URL, and that the workflow behind it is switched on.' : 'Look at the workflow behind that address.'),
   },

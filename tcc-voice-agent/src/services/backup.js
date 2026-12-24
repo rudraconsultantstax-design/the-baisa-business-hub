@@ -25,7 +25,7 @@ import zlib from 'node:zlib';
 import { pipeline } from 'node:stream/promises';
 import { cfg } from '../config/env.js';
 import { db } from '../db/index.js';
-import { NUMBERED } from '../db/file.js';
+import { NUMBERED, docId, stored } from '../db/file.js';
 import { VERSION } from '../version.js';
 
 const MAGIC = 'TCCBAK', LAYOUT = '01', HEAD = 28, TAG = 16;
@@ -144,7 +144,8 @@ export async function checkBackup(file) {
 
 // ---- putting one back ----
 // These outlive a restore. A person who asked after the backup was made not to be called, or took consent back,
-// must not be called because an older copy of the data is in place again.
+// must not be called because an older copy of the data is in place again. (Where the backup is the newer of the
+// two, its later word counts.)
 const KEEP = ['suppression', 'consent'];
 // A backup made while the file with the invoice numbers was missing or behind would have old numbers given out again.
 // The invoices in it show which were used, so no counter comes back lower than they say.
@@ -159,13 +160,24 @@ async function* withCounters(records, raised) {
   }
   for (const counter of [...top.keys()]) yield up(counter, 0);
 }
+// A campaign that was running would go on ringing at the next tick, also those people who were called after the
+// backup was made: it cannot know about them. So it waits for a person. And text that an earlier version still let
+// into its files is put right as on every write, or Postgres would refuse the whole restore.
+async function* safeToUse(records, paused, now) {
+  for await (const r of records) {
+    if (r.counter !== undefined) { yield r; continue; }
+    const doc = stored(r.doc), stop = r.coll === 'campaigns' && doc?.status === 'running';
+    if (stop) paused.push(String(doc.name || r.id));
+    yield { coll: r.coll, id: docId(r.id), doc: stop ? { ...doc, status: 'paused', pausedAt: now.toISOString() } : doc };
+  }
+}
 export const total = (docs) => Object.values(docs).reduce((s, n) => s + n, 0);
 
 // The whole file is opened and checked before storage is looked at, and storage changes in one step at the end: a
 // file that is wrong in any way leaves everything as it was. With `force` what is in storage now is saved to a
 // backup of its own first (beside the file, the same key), so that the wrong file is not the end of it.
 export async function restoreBackup(file, { force = false, now = new Date() } = {}) {
-  const info = await checkBackup(file), had = await db.tally(), raised = {};
+  const info = await checkBackup(file), had = await db.tally(), raised = {}, paused = [];
   const full = total(had.docs) || had.counters;
   if (full && !force) throw new BackupError(`Storage is not empty, so nothing was changed. It holds ${listed(had.docs) || 'counters only'}. A new installation creates your own account by itself on its first start, so this is normal there too. To replace what is there with the backup, run the same command again with --force: what is there now is saved to a file of its own first.`, { tally: had });
   let before = null;
@@ -174,9 +186,9 @@ export async function restoreBackup(file, { force = false, now = new Date() } = 
     try { await saveBackup(before, now); } catch (e) { throw new BackupError(`Nothing was changed, because what is in storage now could not be saved first. ${e.message}`); }
   }
   let done;
-  try { done = await db.restore(withCounters(readBackup(file), raised), { force, keep: KEEP }); }
+  try { done = await db.restore(withCounters(safeToUse(readBackup(file), paused, now), raised), { force, keep: KEEP }); }
   catch (e) { throw e instanceof BackupError ? e : new BackupError(`The backup could not be put back, and storage is as it was: ${DISK[e?.code] || (e?.code === 'STORE_NOT_EMPTY' ? 'something else wrote to it in the meantime' : e?.message || e)}.`); }
-  return { ...done, at: info.at, app: info.app, from: info.store, before, raised };
+  return { ...done, at: info.at, app: info.app, from: info.store, before, raised, paused };
 }
 export const NAMES = {
   clients: ['client account', 'client accounts'], agents: ['assistant', 'assistants'], calls: ['call', 'calls'], leads: ['lead', 'leads'], usage: ['usage record', 'usage records'], invoices: ['invoice', 'invoices'],
