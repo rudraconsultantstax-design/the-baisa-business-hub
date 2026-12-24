@@ -222,10 +222,12 @@ test('ElevenLabs gets the same Hindi, and the date and time', () => {
 // ---------------------------------------------------------------- the account and its phone numbers
 async function standIn() {
   const st = { agents: new Map(), numbers: [], seen: [], me: { wallet: 12.5, concurrency: { max: 10, current: 0 } }, fail: {} };
-  const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
+  const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', async () => {
     const { pathname: p } = new URL(req.url, 'http://x'), data = b ? JSON.parse(b) : null, send = (code, j) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); };
     st.seen.push({ method: req.method, path: p, body: data });
     if (st.fail[p]) return send(st.fail[p], { message: 'secret detail test-key' });
+    if (p.startsWith('/v2/agent') && data && st.refuse?.(data)) return send(500, {});
+    if (req.method === 'POST' && p === '/v2/agent' && st.pause) await st.pause();
     if (p === '/user/me') return send(200, st.me);
     if (p === '/phone-numbers/all') return send(200, st.numbers);
     if (p === '/inbound/setup' || p === '/inbound/unlink') { const x = st.numbers.find((y) => dashed(y.id) === data.phone_number_id); if (!x) return send(400, { message: 'no such number' }); x.agent_id = p === '/inbound/setup' ? data.agent_id : null; return send(200, { url: null, phone_number: x.phone_number, id: x.id }); }
@@ -377,4 +379,92 @@ test('assistants made by an earlier version, or before a change of the voice or 
       assert.deepEqual([(await db.get('clients', c.client.id)).assistantsNeedUpdateWhy, a.key], ['version', 'receptionist']);
     });
   } finally { await st.close(); }
+});
+
+test('two phone companies: a number no assistant can answer is refused, and a move that stops half-way is taken back', async () => {
+  const st = await standIn(); st.numbers = [num(1, { telephony_provider: 'vonage' }), num(2, { telephony_provider: 'Vobiz' }), num(3, { telephony_provider: 'exotel' })];
+  try {
+    await withEnv(st.live, async () => {
+      const c = await open({ name: 'Two Companies' }), on = (i) => env.post(`/api/admin/clients/${c.client.id}/phone`, { numberId: hex(i) }, ADMIN);
+      const lines = async () => new Set(await Promise.all((await clients.listAgents(c.client.id)).map(async (a) => st.agents.get(a.engineAgentId).agent_config.tasks[0].tools_config.input.provider)));
+      const no = await on(1);
+      assert.equal(no.status, 400); assert.match(no.json.error, /\+911415000001 is with another phone company \(vonage\).*Plivo, Vobiz, Exotel or Twilio.*Choose another number/);
+      assert.equal(st.sent('/inbound/setup').length, 0);
+      let left = 3; st.refuse = (b) => b.agent_config.tasks[0].tools_config.input.provider === 'exotel' && left-- <= 0;
+      const half = await on(3); assert.equal(half.status, 502); assert.match(half.json.error, /could not be prepared for \+911415000003, so it was not connected/);
+      st.refuse = null;
+      assert.deepEqual([...await lines()], ['plivo'], 'none is left behind on the other company');
+      assert.deepEqual([(await db.get('clients', c.client.id)).phoneLine ?? null, (await db.get('clients', c.client.id)).assistantsNeedUpdate ?? null], [null, null]);
+      assert.equal((await on(2)).status, 200); assert.deepEqual([...await lines()], ['vobiz'], 'however the name of the company is written');
+    });
+  } finally { await st.close(); }
+});
+
+test('a number let go while the receptionist is being made anew stays let go', async () => {
+  const st = await standIn(); st.numbers = [num(4)];
+  try {
+    await withEnv(st.live, async () => {
+      const c = await open({ name: 'Let Go' }); assert.equal((await env.post(`/api/admin/clients/${c.client.id}/phone`, { numberId: hex(4) }, ADMIN)).status, 200);
+      st.agents.delete((await clients.getAgent(c.client.id, 'receptionist')).engineAgentId); // deleted in the Bolna dashboard
+      const reached = new Promise((r) => { st.pause = () => { r(); return new Promise((go) => { st.resume = go; }); }; });
+      const run = clients.provisionAgents(c.client.id, { force: true }); await reached; st.pause = null;
+      assert.equal((await env.call('DELETE', `/api/admin/clients/${c.client.id}/phone`, { headers: ADMIN })).status, 200);
+      st.resume(); await run;
+      const rec = await db.get('clients', c.client.id);
+      assert.deepEqual([rec.phoneLine, rec.fromNumber, st.numbers[0].agent_id], [null, null, null]);
+    });
+  } finally { await st.close(); }
+});
+
+test('an answer that is not a list of numbers is a fault, not "there is no number"', async () => {
+  const st = await standIn(); st.numbers = [num(7)];
+  try {
+    await withEnv(st.live, async () => {
+      const c = await open({ name: 'Garbled' }); await env.post(`/api/admin/clients/${c.client.id}/phone`, { numberId: hex(7) }, ADMIN);
+      for (const odd of ['<html>back soon</html>', null, { items: null }]) {
+        st.numbers = odd;
+        const list = await env.get('/api/admin/phone-numbers', ADMIN); assert.equal(list.status, 502, JSON.stringify(odd)); assert.match(list.json.error, /could not be reached just now/);
+        assert.equal((await env.call('DELETE', `/api/admin/clients/${c.client.id}/phone`, { headers: ADMIN })).status, 502, 'and nothing is taken off the record because of it');
+      }
+      assert.equal((await db.get('clients', c.client.id)).phoneLine.number, '+911415000007');
+      st.numbers = []; assert.match((await env.get('/api/admin/phone-numbers', ADMIN)).json.note, /There is no phone number in the Bolna account yet/);
+    });
+  } finally { await st.close(); }
+});
+
+test('the number an assistant answers counts for hand-over and for the list, whatever number its calls go out from', async () => {
+  const st = await standIn(); st.numbers = [num(9)];
+  try {
+    await withEnv(st.live, async () => {
+      const first = await open({ name: 'Calls From It' }), c = await open({ name: 'Answers It' });
+      assert.equal((await env.post(`/api/admin/clients/${c.client.id}/phone`, { numberId: hex(9) }, ADMIN)).status, 200);
+      await env.patch(`/api/admin/clients/${c.client.id}`, { fromNumber: '01415000098' }, ADMIN);
+      const loop = await env.patch('/api/v1/me/profile', { transferPhone: '01415000009' }, c.h); assert.equal(loop.status, 400); assert.match(loop.json.error, /come straight back/);
+      await env.patch(`/api/admin/clients/${first.client.id}`, { fromNumber: '01415000009' }, ADMIN);
+      assert.equal((await env.get('/api/admin/phone-numbers', ADMIN)).json.numbers[0].client.name, 'Answers It');
+    });
+  } finally { await st.close(); }
+});
+
+test('a price or a list of documents is never shortened unseen: what does not fit is refused, and says which one', async () => {
+  const c = await open({ name: 'Long Facts' }), save = (p) => env.patch('/api/v1/me/profile', p, c.h), before = (await env.get('/api/v1/me', c.h)).json.client.profile;
+  const fee = 'Rs 9,000 to Rs 18,000 before GST, plus government fees of Rs 5,000 to Rs 15,000'; // 79 characters
+  for (const [p, why] of [
+    [{ prices: [{ item: 'Private limited company', price: fee }] }, /The price of "Private limited company" is 79 characters long and 60 fit\. Shorten it, or move part of it to the note, and save again\. Nothing was saved\./],
+    [{ prices: [{ item: 'ITR filing', price: '999', note: `${'x'.repeat(190)} plus the government fee` }] }, /The note on the price of "ITR filing" is 214 characters long and 200 fit/],
+    [{ documents: [{ for: 'Company registration', list: 'PAN, '.repeat(120) }] }, /The list of documents for "Company registration" is \d+ characters long and 500 fit/],
+    [{ faqs: [{ q: 'Refunds?', a: 'y'.repeat(501) }] }, /The answer to "Refunds\?" is 501 characters long and 500 fit/],
+    [{ services: Array.from({ length: 31 }, (_, i) => `Service ${i}`) }, /That is 31 services, and an assistant can hold 30/],
+    [{ languages: 'a,b,c,d,e,f,g,h,i' }, /That is 9 languages, and an assistant can hold 8/],
+  ]) { const r = await save(p); assert.equal(r.status, 400, JSON.stringify(p).slice(0, 60)); assert.match(r.json.error, why); }
+  assert.deepEqual((await env.get('/api/v1/me', c.h)).json.client.profile, before);
+  const ok = await save({ prices: [{ item: 'GSTR-1 | GSTR-3B', price: '60 '.repeat(20), note: 'n'.repeat(200) }] });
+  assert.equal(ok.status, 200, ok.text); assert.equal(ok.json.client.profile.prices[0].item, 'GSTR-1 / GSTR-3B', 'the form divides a line at "|", so the parts hold none');
+});
+
+test('the portal is told when the voice is the same for every business, so that it does not offer a choice that does nothing', async () => {
+  const c = await open(), shared = async () => (await env.get('/api/v1/me', c.h)).json.sharedVoice;
+  assert.equal(await shared(), false);
+  await withEnv({ BOLNA_VOICE_ID: 'kavya' }, async () => { assert.equal(await shared(), true); assert.doesNotMatch((await env.get('/api/v1/me', c.h)).text, /kavya/); });
+  await env.patch(`/api/admin/clients/${c.client.id}`, { engine: 'elevenlabs' }, ADMIN); assert.equal(await shared(), true);
 });

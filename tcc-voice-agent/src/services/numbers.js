@@ -24,7 +24,7 @@ const inTurn = (fn) => { const run = line.then(fn); line = run.catch(() => {}); 
 
 // The client a number belongs to: by our own records first, then by the assistant Bolna says answers it.
 async function holder(n, clients) {
-  const own = clients.find((c) => c.phoneLine?.id === n.id || c.fromNumber === n.number);
+  const own = clients.find((c) => c.phoneLine?.id === n.id) || clients.find((c) => c.fromNumber === n.number);
   if (own) return own;
   const agent = await findAgentByEngineId('bolna', n.agentId);
   return agent ? clients.find((c) => c.id === agent.clientId) || null : null;
@@ -59,6 +59,8 @@ export const connectNumber = (clientId, numberId, actor) => inTurn(async () => {
   if (other) return refuse(409, `${n.number} already belongs to ${other.name}. Disconnect it there first.`);
   const have = client.phoneLine;
   if (have && have.id !== n.id) return refuse(409, `${client.name} already answers ${have.number}. Disconnect that number first, then connect ${n.number}.`);
+  // Bolna also lists numbers of companies its assistants cannot be put on (Vonage): the two would never match.
+  if (n.provider && !bolna.LINES.includes(n.provider)) return refuse(400, `${n.number} is with another phone company (${n.provider}). The assistants can answer numbers from Plivo, Vobiz, Exotel or Twilio, so it was not connected. Choose another number.`);
   const loop = transferLoop(client.profile?.transferPhone, n.number);
   if (loop) return refuse(400, `${loop} It is set as the number to hand calls over to in the details of ${client.name}.`);
 
@@ -69,7 +71,10 @@ export const connectNumber = (clientId, numberId, actor) => inTurn(async () => {
   const put = async (value, why) => { await db.patch('clients', client.id, { phoneLine: value }); return moves ? syncAssistants(client.id, { actor, why }) : { ok: true }; };
   const moved = await put(phoneLine, `the number ${n.number} was being connected`);
   if (!moved.ok && !moved.partly) {
-    await db.patch('clients', client.id, { phoneLine: have || null });
+    // Some may have been moved before one failed, and those could not call from the number they still have. When not
+    // one was reached there is nothing to take back, and no point in asking Bolna again.
+    if (moved.failed.length < agentKeysFor(client).length) await put(have || null, `the number ${n.number} could not be connected`);
+    else await db.patch('clients', client.id, { phoneLine: have || null });
     return refuse(502, `The assistants of ${client.name} could not be prepared for ${n.number}, so it was not connected. Try again in a minute.`);
   }
   const { engineAgentId } = await getAgent(client.id, RECEPTIONIST); // moving may have had to make it anew

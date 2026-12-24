@@ -91,7 +91,7 @@ function validate(c, fresh = null) {
     }
   }
   for (const k of NUMERIC) if (c[k] != null && !(typeof c[k] === 'number' && Number.isFinite(c[k]) && c[k] >= 0)) bad(`${k} must be a number, 0 or more (or null to remove it).`);
-  if (isNew('profile') || isNew('fromNumber')) { const why = transferLoop(c.profile?.transferPhone, c.fromNumber); if (why) bad(why); }
+  if (isNew('profile') || isNew('fromNumber')) { const why = transferLoop(c.profile?.transferPhone, c.fromNumber, c.phoneLine?.number); if (why) bad(why); }
   if (c.setupBilledMonth != null && !(typeof c.setupBilledMonth === 'string' && MONTH_RE.test(c.setupBilledMonth))) bad('setupBilledMonth must be a month written as YYYY-MM, for example 2026-07 (or null for none).');
 }
 
@@ -193,6 +193,9 @@ export async function createClient(input, actor = 'admin') {
 // Business facts arrive from forms, CSV imports and other people's software, so they are coerced into
 // one shape here: short strings, a list of services, a list of complete question/answer pairs.
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+// Half a price or half a list of documents is worse than none: the assistant would say it as if it were all there is.
+const whole = (v, max, what, tip = 'Shorten it') => { const s = text(v, Infinity); return s.length > max ? bad(`${what} is ${s.length} characters long and ${max} fit. ${tip} and save again. Nothing was saved.`) : s; };
+const named = (v, max, what) => whole(String(v ?? '').replace(/\s*\|\s*/g, ' / '), max, what); // the forms divide a line at "|"
 const PROFILE_TEXT = { businessName: 120, persona: 40, language: 20, city: 80, address: 240, hours: 160, website: 160, escalationPhone: 20, policy: 1000, transferHours: 160 };
 // More than an assistant can hold is refused, never cut off unseen.
 const full = (list, k, what) => (list.length > LIMITS[k] ? bad(`That is ${list.length} ${what}, and an assistant can hold ${LIMITS[k]}. Remove the ones callers rarely ask about and save again. Nothing was saved.`) : list);
@@ -210,15 +213,18 @@ export function normalizeProfile(p = {}) {
     if (k in PROFILE_TEXT) out[k] = text(v, PROFILE_TEXT[k]);
     else if (k === 'services') {
       const list = Array.isArray(v) ? v : String(v ?? '').split(/[\n;,]+/);
-      out.services = list.map((s) => text(s, 80)).filter(Boolean).slice(0, 30);
+      out.services = full(list.map((s) => text(s, 80)).filter(Boolean), 'services', 'services');
     } else if (k === 'faqs') {
-      out.faqs = full((Array.isArray(v) ? v : []).map((f) => ({ q: text(f?.q, 200), a: text(f?.a, 500) })).filter((f) => f.q && f.a), 'faqs', 'questions');
+      out.faqs = full((Array.isArray(v) ? v : []).map((f) => ({ q: whole(f?.q, 200, `The question "${text(f?.q, 60)}..."`), a: whole(f?.a, 500, `The answer to "${text(f?.q, 60)}"`) })).filter((f) => f.q && f.a), 'faqs', 'questions');
     } else if (k === 'prices') {
-      out.prices = full((Array.isArray(v) ? v : []).map((x) => ({ item: text(x?.item, 120), price: rupees(text(x?.price, 60)), note: text(x?.note, 200) })).filter((x) => x.item && x.price), 'prices', 'prices');
+      out.prices = full((Array.isArray(v) ? v : []).map((x) => {
+        const of = text(x?.item, 60);
+        return { item: named(x?.item, 120, `The item "${of}..."`), price: rupees(whole(x?.price, 60, `The price of "${of}"`, 'Shorten it, or move part of it to the note,')), note: whole(x?.note, 200, `The note on the price of "${of}"`) };
+      }).filter((x) => x.item && x.price), 'prices', 'prices');
     } else if (k === 'documents') {
-      out.documents = full((Array.isArray(v) ? v : []).map((x) => ({ for: text(x?.for, 120), list: text(Array.isArray(x?.list) ? x.list.join(', ') : x?.list, 500) })).filter((x) => x.for && x.list), 'documents', 'lists of documents');
+      out.documents = full((Array.isArray(v) ? v : []).map((x) => ({ for: named(x?.for, 120, `The service "${text(x?.for, 60)}..."`), list: whole(Array.isArray(x?.list) ? x.list.join(', ') : x?.list, 500, `The list of documents for "${text(x?.for, 60)}"`) })).filter((x) => x.for && x.list), 'documents', 'lists of documents');
     } else if (k === 'languages') {
-      out.languages = [...new Set((Array.isArray(v) ? v : String(v ?? '').split(/[\n;,]+/)).map((l) => text(l, 30)).filter(Boolean))].slice(0, LIMITS.languages);
+      out.languages = full([...new Set((Array.isArray(v) ? v : String(v ?? '').split(/[\n;,]+/)).map((l) => text(l, 30)).filter(Boolean))], 'languages', 'languages');
     } else if (k === 'voice') {
       out.voice = text(v, 60).toLowerCase();
       const why = voiceProblem(out.voice); if (why) bad(why);
@@ -441,9 +447,11 @@ async function provisionNow(clientId, { only, force = false, actor = 'admin' } =
       if (incomplete) halfDone = true;
       // The client's phone number is tied to the receptionist's id. One that was made anew (deleted in the Bolna
       // dashboard, or back from another engine) has another id: the number is pointed at it, or nobody would answer.
-      if (key === 'receptionist' && client.phoneLine && client.phoneLine.agentId !== String(engineAgentId) && !dry && engine.attachNumber) {
-        await engine.attachNumber({ agentId: engineAgentId, phoneNumberId: client.phoneLine.id });
-        await db.patch('clients', clientId, { phoneLine: { ...client.phoneLine, agentId: String(engineAgentId) } });
+      // Read again: making it anew takes a while, and the number may have been let go or changed meanwhile.
+      const phoneLine = key === 'receptionist' && !dry && engine.attachNumber ? (await db.get('clients', clientId))?.phoneLine : null;
+      if (phoneLine && phoneLine.agentId !== String(engineAgentId)) {
+        await engine.attachNumber({ agentId: engineAgentId, phoneNumberId: phoneLine.id });
+        await db.patch('clients', clientId, { phoneLine: { ...phoneLine, agentId: String(engineAgentId) } });
       }
       out.push({ key, engineAgentId, action: incomplete ? 'error' : action, ...(incomplete ? { error: incomplete, incomplete: true } : {}), category: spec.category });
     } catch (e) {

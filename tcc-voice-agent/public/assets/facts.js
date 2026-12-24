@@ -18,8 +18,9 @@ export function parseRows(text, keys, need) {
 const asLines = (list, keys) => (list || []).map((x) => keys.map((k) => x[k]).filter(Boolean).join(' | ')).join('\n');
 
 // -> { voice, lists, handover: nodes for the form; read(): the values to save, or null when a line needs putting right }
-// `voices` are the single voices that can be chosen (the console offers them, the portal only a man's or a woman's).
-export function moreFacts(p, { voices = [], fixedVoice = null } = {}) {
+// `voices` are the single voices that can be chosen (the console offers them, the portal only a man's or a woman's);
+// `sharedVoice`: what the portal is told when the choice does not reach the callers.
+export function moreFacts(p, { voices = [], fixedVoice = null, sharedVoice = false } = {}) {
   const usual = [['', 'The usual voice of this assistant'], ['female', 'A woman\'s voice'], ['male', 'A man\'s voice']];
   const named = voices.map((v) => [v.id, `${v.name}, a ${v.gender === 'male' ? 'man' : 'woman'} (${v.suits})`]);
   const own = p.voice && ![...usual, ...named].some(([id]) => id === p.voice) ? [[p.voice, `The voice "${p.voice}"`]] : [];
@@ -35,7 +36,7 @@ export function moreFacts(p, { voices = [], fixedVoice = null } = {}) {
   };
   return {
     voice: h('div', { class: 'two' },
-      field('Voice', f.voice, fixedVoice ? `One voice ("${fixedVoice}") is set for every client in the server settings, so this choice is not used.` : 'The assistant speaks of itself as a man or a woman to match.'),
+      field('Voice', f.voice, fixedVoice ? `One voice ("${fixedVoice}") is set for every client in the server settings, so this choice is not used.` : sharedVoice ? 'All businesses on this service share one voice at the moment, so this does not change the voice callers hear.' : 'The assistant speaks of itself as a man or a woman to match.'),
       field('Languages your team speaks', f.languages, 'The assistant itself speaks Hindi and English. For another language it offers a call back.')),
     lists: [
       field('Prices, one per line', f.prices, 'Write each as: item | price | note. For example: ITR filing, salaried | Rs 1,499 | one Form 16. A price is said only when a caller asks, always with its note, and the assistant adds that the final fee is confirmed in writing.'),
@@ -45,7 +46,7 @@ export function moreFacts(p, { voices = [], fixedVoice = null } = {}) {
     handover: [
       h('div', { class: 'two' },
         field('Connect the caller to a person on this number', f.phone, 'Optional. Used only when a caller asks for a person or has an emergency. Empty: the assistant always takes a message.'),
-        field('Hours for that', f.hours, 'Empty: your opening hours. Outside them the assistant takes a message.')),
+        field('Hours for that', f.hours, 'Empty: your opening hours, or any time when those are empty too. Outside them the assistant takes a message.')),
     ],
     read() {
       const prices = need(f.prices, ['item', 'price', 'note'], ['item', 'price'], 'an item, then |, then its price'); if (!prices) return null;

@@ -163,7 +163,7 @@ async function facts() {
   const p = me.client.profile || {};
   const f = { name: input({ value: p.businessName || '' }), persona: input({ value: p.persona || '' }), language: select(['hinglish', 'hindi', 'english'], p.language || 'hinglish'), hours: input({ value: p.hours || '' }), city: input({ value: p.city || '' }), address: input({ value: p.address || '' }),
     website: input({ value: p.website || '' }), esc: input({ value: p.escalationPhone || '', type: 'tel' }), services: h('textarea', { value: (p.services || []).join('\n') }), faqs: h('textarea', { value: (p.faqs || []).map((x) => `${x.q} | ${x.a}`).join('\n'), style: 'min-height:140px' }), policy: h('textarea', { value: p.policy || '' }) };
-  const more = moreFacts(p), over = h('div', {}, leftOutNotice(me.client));
+  const more = moreFacts(p, { sharedVoice: me.sharedVoice }), over = h('div', {}, leftOutNotice(me.client));
   const save = h('button', { class: 'btn', type: 'submit', text: 'Save changes' });
   // What happened to the save is said by the service (saved and sent to the assistants, still being sent, saved
   // but not sent, nothing to change). It is several sentences at times, so it stays under the button until the next save.
@@ -192,7 +192,7 @@ async function facts() {
       me.client = r.client; over.replaceChildren(leftOutNotice(r.client) || '');
       // An older service sends no note: then all that is known is that the details were saved.
       say(r.note || 'Saved.', r.assistants === 'failed' || r.assistants === 'held');
-    } catch (ex) { fail(ex); }
+    } catch (ex) { if (ex.status === 400) say(ex.message, true); else fail(ex); } // what has to be put right stays too
     save.disabled = false;
   });
   return [head('What your assistant knows', 'Keep this current. The assistant will not make up an answer; if it is not here, it offers a callback.'), over, form];

@@ -174,7 +174,7 @@ function editClient(c, done) {
     services: h('textarea', { value: (p.services || []).join('\n') }), policy: h('textarea', { value: p.policy || '' }),
     faqs: h('textarea', { value: (p.faqs || []).map((x) => `${x.q} | ${x.a}`).join('\n') }),
   };
-  const more = moreFacts(p, { voices: cat.voices, fixedVoice: c.engine === 'bolna' ? cat.fixedVoice : null });
+  const more = moreFacts(p, c.engine === 'bolna' ? { voices: cat.voices, fixedVoice: cat.fixedVoice } : { sharedVoice: true });
   const state = statePicker(f.gstin, c.stateCode || '');
   const n = (el) => (el.value === '' ? null : Number(el.value));
   // A change of plan, special price, GSTIN or state normally applies from today: months before it are still
@@ -313,16 +313,21 @@ async function connectNumber(c, after) {
     async () => { const done = await api('POST', `/api/admin/clients/${c.id}/phone`, { numberId: pick.value }); return () => { numberSaid(done); after(); }; }, false, 'Not now');
 }
 const numberSaid = (r) => { const d = dialog(r.dryRun ? 'Nothing was changed' : r.connected ? 'The number is connected' : 'The number is disconnected', h('p', { text: r.note }), [h('button', { class: 'btn small', type: 'button', text: 'Close', onclick: () => d.close() })]); };
+// A number stays with the assistant it was given to until somebody takes it back, whatever happens to the client's account.
+const numberNow = (c) => (!c.phoneLine ? ' is the number calls to customers go out from. It was entered by hand, so connect it here if the receptionist should answer it.'
+  : c.engine !== 'bolna' ? ' is still answered by the assistant this client had on Bolna, which does not get changes to the details any more. Disconnect the number to stop that.'
+  : c.status === 'churned' ? ' is still answered by this client\'s receptionist, although the account is closed. Disconnect the number to stop that.'
+  : ` is answered by this client's receptionist. Calls to customers go out from ${c.fromNumber === c.phoneLine.number ? 'it too' : c.fromNumber || 'the number set for the whole service'}.`);
 function numberPanel(c, reload) {
   const number = c.phoneLine?.number || c.fromNumber;
   return [
     h('h2', { class: 'sub', text: 'Phone number' }),
     h('div', { class: 'panel' },
-      number ? h('p', {}, h('strong', { text: number }), c.phoneLine ? ' is answered by this client\'s receptionist. Calls to customers go out from it too.' : ' is the number calls to customers go out from. It was entered by hand, so connect it here if the receptionist should answer it.')
+      number ? h('p', {}, h('strong', { text: number }), numberNow(c))
         : h('p', { text: 'No phone number is connected. Until there is one, nobody can call this client\'s receptionist, and calls to customers go out from the number set for the whole service.' }),
       h('div', { class: 'row-actions', style: 'margin-top:12px' },
         c.phoneLine || c.engine !== 'bolna' || c.status === 'churned' ? null : h('button', { class: 'btn small', type: 'button', text: 'Connect a number', onclick: () => connectNumber(c, reload) }),
-        number ? h('button', { class: 'btn small quiet', type: 'button', text: 'Disconnect', onclick: () => confirmDo(`Disconnect ${number}?`, `Nobody will answer calls to ${number} until it is connected again. The number stays in your Bolna account and is still charged there.`, 'Disconnect', async () => { const r = await api('DELETE', `/api/admin/clients/${c.id}/phone`); return () => { numberSaid(r); reload(); }; }, true) }) : null),
+        number ? h('button', { class: 'btn small quiet', type: 'button', text: 'Disconnect', onclick: () => confirmDo(`Disconnect ${number}?`, c.phoneLine ? `Nobody will answer calls to ${number} until it is connected again. The number stays in your Bolna account and is still charged there.` : `Calls to this client's customers will no longer go out from ${number}. If one of this client's assistants on Bolna answers the number, it stops doing so.`, 'Disconnect', async () => { const r = await api('DELETE', `/api/admin/clients/${c.id}/phone`); return () => { numberSaid(r); reload(); }; }, true) }) : null),
       c.engine === 'bolna' ? null : h('p', { class: 'muted', style: 'margin-top:12px', text: 'This client\'s assistants run on another voice engine than Bolna. Numbers for it are connected in that engine\'s own dashboard.' })),
   ];
 }

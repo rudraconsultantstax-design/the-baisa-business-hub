@@ -14,6 +14,7 @@ import { clientStats } from '../services/stats.js';
 import { audit } from '../services/audit.js';
 import { inc } from '../util/metrics.js';
 import { normalizePhone, isValidE164 } from '../util/ids.js';
+import { fixedVoice } from '../engines/voices.js';
 
 export const tenantApi = Router();
 
@@ -48,7 +49,8 @@ const tenantView = (req, c) => { const p = publicClient(c); return req.isAdmin ?
 
 tenantApi.get('/me', wrap(async (req, res) => {
   const c = req.client;
-  res.json({ ok: true, client: tenantView(req, c), window: compliance.windowFor(c), agents: agentKeysFor(c).map((k) => ({ key: k, label: ARCHETYPES[k].label, category: ARCHETYPES[k].category, vars: ARCHETYPES[k].vars, required: ARCHETYPES[k].required })) });
+  // `sharedVoice`: callers of every business here hear the same voice, so the client's own choice does not change it.
+  res.json({ ok: true, client: tenantView(req, c), sharedVoice: c.engine !== 'bolna' || !!fixedVoice(), window: compliance.windowFor(c), agents: agentKeysFor(c).map((k) => ({ key: k, label: ARCHETYPES[k].label, category: ARCHETYPES[k].category, vars: ARCHETYPES[k].vars, required: ARCHETYPES[k].required })) });
 }));
 
 // Answers with what `work` gives, or with null after `ms` at the latest; the work carries on either way.

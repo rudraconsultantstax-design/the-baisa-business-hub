@@ -175,10 +175,12 @@ export async function account() {
 // The phone numbers of the account. WhatsApp numbers are in the same list and are left out: no phone call reaches them.
 export async function listNumbers() {
   if (isDry()) return [];
-  const got = await api('GET', '/phone-numbers/all', undefined, SCREEN);
-  return (Array.isArray(got) ? got : got?.items || got?.data || [])
-    .filter((n) => n?.id && n.phone_number && n.telephony_provider !== 'whatsapp')
-    .map((n) => { const number = normalizePhone(n.phone_number); return { id: String(n.id), number: isValidE164(number) ? number : String(n.phone_number), provider: n.telephony_provider || null, agentId: n.agent_id || null, price: n.price || null, renewsAt: n.renewal_at || null }; });
+  const got = await api('GET', '/phone-numbers/all', undefined, SCREEN), list = Array.isArray(got) ? got : got?.items ?? got?.data;
+  // A maintenance page is no empty account: read as one, it would tell people to buy a number they have.
+  if (!Array.isArray(list)) throw new Error('bolna: the answer is not a list of phone numbers');
+  const company = (n) => String(n.telephony_provider || '').trim().toLowerCase() || null;
+  return list.filter((n) => n?.id && n.phone_number && company(n) !== 'whatsapp')
+    .map((n) => { const number = normalizePhone(n.phone_number); return { id: String(n.id), number: isValidE164(number) ? number : String(n.phone_number), provider: company(n), agentId: n.agent_id || null, price: n.price || null, renewsAt: n.renewal_at || null }; });
 }
 // The list gives an id as 32 letters and digits, the two requests below want the same id with its dashes.
 const uuid = (id) => (/^[0-9a-f]{32}$/i.test(id) ? String(id).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5') : String(id));
