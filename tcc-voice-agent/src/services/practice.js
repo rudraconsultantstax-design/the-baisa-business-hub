@@ -136,6 +136,7 @@ export function spoken(raw, { persona = '', language = 'hinglish', turns = 1 } =
   if (!text) { if (!end) throw new AiError('AI_UNUSABLE', 'The AI gave no usable answer. Try again.'); text = language === 'english' ? GOODBYE.english : GOODBYE.other; }
   // A model may forget the mark. A goodbye at the very end ends the call, but not in the first answer ("Namaste!").
   if (!end && turns > 1 && FAREWELL.test(text) && !text.includes('?')) end = true;
+  if (end && turns > 0 && /\?$/.test(text)) end = false; // whoever has just asked something does not hang up
   return { text, end };
 }
 

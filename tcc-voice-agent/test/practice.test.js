@@ -145,6 +145,8 @@ test('practice reply: only the spoken words come back, and the end of the call i
   assert.equal(line('Namaste! Bataiye, kya madad karun?').end, false);
   assert.equal(line('Kya main bye bol sakta hoon?').end, false, 'a question never ends a call');
   assert.equal(line('Dhanyavaad, namaste.', { turns: 1 }).end, false, 'nor does the first answer of a call');
+  assert.equal(line('Kya main aapki koi aur madad kar sakti hoon? [END]').end, false, 'a question waits for its answer');
+  assert.equal(line('Koi aur sawaal? Dhanyavaad, namaste! [END]').end, true);
   const bye = line('[END]'); assert.ok(bye.end && bye.text.length > 5, 'a bare mark still says goodbye');
   assert.ok(line(`${'Yeh ek lamba vakya hai. '.repeat(60)}`).text.length <= 500);
   assert.throws(() => line('   '), AiError);
