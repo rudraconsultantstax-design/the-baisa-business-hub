@@ -1,36 +1,44 @@
 # TCC Voice Agent
 
-An AI phone assistant you can run for your own firm and resell to other businesses. It answers every call in Hinglish, Hindi or English, takes a message, places reminder and follow-up calls, and bills each client with a GST invoice at the end of the month.
+An AI phone assistant you can run for your own firm and resell to other businesses. It answers calls in Hinglish, Hindi or English, takes a message, places reminder and follow-up calls, and prepares a GST invoice for each client at the end of the month.
 
 One small Node service. No build step. Three runtime dependencies.
 
 | | |
 |---|---|
 | **Website** `/` | The page you send to prospects: what it does, trades served, prices, an enquiry form |
-| **Reseller console** `/admin` | Your side: clients, assistants, calls, campaigns, invoices, profit |
-| **Client portal** `/portal` | Your client's side: their calls, callbacks to make, leads, do-not-call list, invoices |
-| **API** `/api/v1` | Everything the portal does, for the client's own software |
+| **Reseller console** `/admin` | Your side: clients, assistants, calls, campaigns, invoices, margin |
+| **Client portal** `/portal` | Your client's side: their calls, calls to follow up, leads, campaigns, do-not-call list, invoices |
+| **API** `/api/v1` | What the portal does, for the client's own software |
 
 ## Try it in two minutes
 
 ```bash
 npm install
-DRY_RUN=true SEED_DEMO=true INTERNAL_API_KEY=local-dev-key-please-change-0000 npm start
-# in a second terminal, fill it with sample calls so the screens are not empty:
-DRY_RUN=true node src/cli.js demo-data
+export DRY_RUN=true SEED_DEMO=true INTERNAL_API_KEY=local-dev-key-please-change-0000 BOLNA_WEBHOOK_TOKEN=local-dev-webhook-token-0000
+node src/cli.js demo-data     # first: sample calls for every active client (here: three sample clients and your own account)
+npm start
 ```
 
-Open <http://localhost:3000>, then `/admin` and sign in with the key above. In dry run nothing is dialled and nobody is charged; every other part (rules, billing, invoices, campaigns) is the real thing.
+Open <http://localhost:3000>, then `/admin`, and sign in with the `INTERNAL_API_KEY` above.
+
+`demo-data` adds sample calls for the current month to **every** active client, your own account and real clients included: they appear in call lists, statistics and usage, and so on the next invoice. Use it on a trial installation, not on one with real clients. It says how many sample calls it stored. It needs `BOLNA_WEBHOOK_TOKEN` to be set (sample calls arrive through the same signed link as real ones) and at least one active client; without either it stores nothing, says why and ends with an error.
+
+Run `demo-data` before `npm start`, not beside it. This quick start keeps its data in files, and files can be open in only one program at a time: a command run while the server is up stops with a message that the data folder is in use. On Postgres (the Docker set-up below) commands can run beside the server.
+
+In dry run nothing is dialled, and no WhatsApp message, team alert or payment link is sent. The rules, the call log, billing, invoices and campaigns are the same code that runs live. A simulated call is logged but nobody answers it, so it has no conversation; the sample conversations come from `demo-data`.
 
 ## Put it on a server
 
 ```bash
-cp .env.example .env        # fill in the REQUIRED lines
+cp .env.example .env        # fill in the five REQUIRED lines (below)
 docker compose --profile https up -d --build
 docker compose exec app node src/cli.js doctor
 ```
 
-That starts the app, Postgres and automatic HTTPS. `doctor` prints what is still missing before real calls. Full steps, including a Hostinger VPS that already runs Traefik: [docs/DEPLOY.md](docs/DEPLOY.md). The switch from simulated to real calls: [docs/GO-LIVE.md](docs/GO-LIVE.md).
+The five lines: `PUBLIC_BASE_URL`, `SITE_HOST`, `POSTGRES_PASSWORD`, `INTERNAL_API_KEY`, `BOLNA_WEBHOOK_TOKEN`. In production mode the service does not start without the last two.
+
+That starts the app, Postgres and automatic HTTPS, with calls still simulated. `doctor` prints what is still missing before real calls. Set `SELLER_GSTIN` before your first month-end: no invoice is issued while it is missing or is not a valid GSTIN (drafts and statistics still work, and the invoices of every month that waited are issued by themselves once it is set). Full steps, including a Hostinger VPS that already runs Traefik: [docs/DEPLOY.md](docs/DEPLOY.md). The switch from simulated to real calls: [docs/GO-LIVE.md](docs/GO-LIVE.md).
 
 ## What a client gets
 
@@ -45,7 +53,11 @@ Each client is set up for its trade. A trade decides which assistants are availa
 | E-commerce / D2C / retail | Receptionist, COD order confirmation, failed-delivery (NDR) rescue, abandoned-cart recovery, feedback |
 | Coaching / schools / institutes | Receptionist, lead follow-up, appointment confirmation, fee reminder, feedback, win-back |
 
-Every assistant says it is an AI and that the call may be recorded, in its first sentence. Reminder calls about money confirm who is on the line before saying anything about a debt.
+Every assistant says it is an AI and that the call may be recorded, in its opening line. Payment and EMI reminders ask who is on the line before saying anything about money. Every script tells the assistant not to give legal, tax, medical or financial advice and to offer a call back from a person instead. These are instructions to an automated voice, not a guarantee of what it says on every call.
+
+A client edits its own business facts (hours, services, answers to common questions) in the portal. A saved change is sent to the voice engine straight away, and the portal says whether the assistants were updated. The same happens when you save a client's details in the console: the save itself sends them, and the console says what happened ("Saved. The assistants have been updated: calls from now on use the new details."). If the update fails, your team is alerted and the client's page in the console shows **Assistants need updating** until **Update assistants** has worked. While dry run is on, nothing is sent to an assistant that exists on the voice engine: the save says so, the account is marked in the same way (without an alert), and the change goes out with the next save once dry run is off. A client you rename is introduced by its new name on calls, unless its assistants were given a name of their own (**Business name** in its details); then the save says which name they still use.
+
+A campaign's contact list can be pasted straight from Excel or Google Sheets, or uploaded as a file separated by commas, semicolons or tabs. The first row is the column names; the phone and name columns may have Hindi headings (मोबाइल, फोन, नंबर, नाम). The first row and the row under it decide how the list is read: by tabs when both hold the same number of them; otherwise by semicolons when the first row has more of them than commas; otherwise by commas. So a comma inside a pasted heading or value ("Date, Day"), or a tab or a few semicolons that strayed into a comma file, does not change how it is read. A list in which no row has what the assistant speaks is refused, and the refusal ends with the columns that were found ("Columns found in the file: phone, naam.").
 
 ## Plans
 
@@ -55,43 +67,88 @@ Every assistant says it is an AI and that the call may be recorded, in its first
 | Growth | ₹16,000 | 1,500 | ₹12 | ₹30,000 | 7 |
 | Scale | ₹40,000 | 4,000 | ₹10 | ₹60,000 | All |
 
-Prices are before 18% GST. A trial account gets 100 free minutes. Change any of this in `src/config/tiers.js`, or override the fee per client in the console.
+Prices are before 18% GST. Change them in `src/config/tiers.js`, or set a custom fee for one client in the console (client's page > **Edit details**).
+
+**Trial.** A trial account gets 100 free minutes once, for the whole trial, not 100 a month. Minutes on calls it answers count too. When they are used up, outgoing calls stop until the account is made a paying one; incoming calls are still answered. A trial pays no plan fee and no extra-minute charge. The number of minutes is the `TRIAL_MINUTES` setting. A paused trial is resumed as a trial (**Resume trial** on the client's page); it becomes a paying account only when you set it to active.
+
+**Back on trial.** A paying client that you set back to trial (or that left and returns on a trial) starts a new trial with its own free minutes: what it used while it paid does not count against them. The months it paid for are still billed. The month it goes back on trial is free, also when it was paying for part of it, and the month it becomes active again is billed in full. Pausing and resuming that trial does not renew its minutes.
+
+**Changing a plan.** The plan decides how many assistants a client has. Moving up adds the trade's next assistants; moving down keeps the first ones that fit the smaller plan. The save tells the voice engine by itself, and a dialog, "Saved. The plan has changed", says what was added or is no longer included and whether the assistants were updated. Only if that update did not go through does it offer **Update assistants**, to try again. Assistants that are no longer on the plan cannot be used for calls here, but they are not deleted at the voice engine; remove them there if you want them gone.
+
+**What a month is billed at.** An invoice for a past month uses the plan, special prices, GSTIN and state the client had in that month, not today's. A client that left and came back is not billed for the months in between. The one-time setup fee is charged once, on the first invoice issued for the month you chose or for any later month.
+
+**A client GSTIN that cannot be right.** A GSTIN is checked when you enter it. One that was saved by an earlier version and fails its built-in check holds back that client's invoices, and only those, until you correct it or clear it (cleared, the client is invoiced as unregistered). The client's page, the overview and the month's drafts say so in a sentence, and everything else about the client keeps working.
+
+**Your own account** is never invoiced. Its calls and minutes are counted, and its portal says "This is your own account, so nothing is invoiced for it."
 
 ## The rules it enforces on every outgoing call
 
 A call that breaks a rule is not placed, and the reason is returned to whoever asked for it.
 
-- Calling hours: 9 am to 9 pm India time (8 am to 7 pm for loan recovery). A client can be narrower, never wider.
-- A number that said "do not call me" is blocked for 90 days, for that client. The block starts the moment the call ends.
-- Sales calls need recorded consent for that number and the client's DLT registration on file.
+- Calling hours: 9 am to 9 pm India time by default. For the loans trade (NBFC) the hours end at 7 pm, so with the default settings they are 9 am to 7 pm. A client can be narrower, never wider.
+- A person who clearly says "do not call me" is blocked for that client as soon as the call's result arrives. So is a number the assistant itself promises not to call again; a promise with a condition, a time limit or about somebody else ("if you pay today…", "…this week", "the doctor will not call you again"), a question ("shall we stop calling you?") or something it says it cannot promise does not count. The voice engine's own AI is asked the same question after every call, and its "yes" blocks the number too. The block does not end by itself. Only you can take a number off the list, from the client's page in the console, with a written reason that is kept in the activity log. (`OPTOUT_SUPPRESSION_DAYS` can give every block an end date; it is off by default, and the service warns at start-up, in `doctor` and in the console while it is set.)
+- When it is not clear what the person meant ("do not call me on Sundays", "don't call me for two days", "don't call me for offers, only for my appointments", "don't call my father", "kitni baar call karoge", "call karna band karoge?", an old number to be replaced by a new one, or a "no" about calls that no rule could read), nothing is blocked. The call goes on the list of calls to follow up for a person to check, your team gets one alert, and a campaign does not ring that contact again by itself.
+- Sales calls need recorded consent for that number. In production they also need the client's DLT entity ID and 140-series header on file.
 - At most three calls to one number in a day.
-- A trial account stops at its free minutes.
+- A trial account stops at its free minutes, and a client with a minute limit of its own stops at that limit. The minutes a call may use are set aside before it is dialled, so several calls placed at the same moment cannot pass the limit together.
+- A call that would leave a blank in the script (no date for an appointment, no amount for a reminder) is refused, with the names of the missing blanks.
+- A paused or closed account places no calls.
 
-Details and the law behind each: [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
+These rules cover outgoing calls. Incoming calls are answered by the voice engine whatever the account's state, until you detach the number there. While a paused or closed account, or a trial that has used its minutes, still receives calls, your team is reminded at most once a day.
+
+What each rule does, and what stays with you and your advocate: [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
 
 ## Voice engines
 
 | Engine | Use it for | You need |
 |---|---|---|
 | **Bolna** (default) | Indian +91 numbers, Sarvam voices | Bolna API key, a number connected in Bolna |
-| **ElevenLabs Agents** | Highest voice quality, browser demo link | ElevenLabs API key, a phone number in ElevenLabs |
+| **ElevenLabs Agents** | ElevenLabs voices | ElevenLabs API key, a phone number in ElevenLabs, the post-call webhook secret |
 
-Set per client. Both sit behind one adapter (`src/engines/`), so the rules, call log and billing are identical.
+The engine is set per client. The voice is set once per installation and engine (`BOLNA_VOICE_ID`, `ELEVENLABS_VOICE_ID`), not per client. Both engines sit behind one adapter (`src/engines/`), so the rules, call log and billing are the same code for both.
 
 ## Commands
 
 ```bash
 npm test            # unit and integration tests (file storage)
 npm run test:pg     # the same tests on a real Postgres
-npm run smoke       # starts the real server and walks sign-up -> calls -> invoice over HTTP
+npm run smoke       # starts the real server in dry run and walks a client from sign-up to invoice over HTTP
 
 node src/cli.js doctor                 # configuration check and go-live checklist
+node src/cli.js clients                # list clients
 node src/cli.js client:add --name="Demo Dental" --vertical=clinic --tier=growth
+node src/cli.js client:key <clientId>  # replace a client's API key
 node src/cli.js provision all          # create or update every assistant on its engine
 node src/cli.js webhooks <clientId>    # webhook links to paste into Bolna
-node src/cli.js invoices 2026-07 --finalize
-node src/cli.js demo-data              # sample calls (dry run only)
+node src/cli.js invoices               # preview the running month's invoices
+node src/cli.js invoices --finalize    # issue last month's invoices
+node src/cli.js demo-data              # sample calls for EVERY active client, real ones included (dry run only)
 ```
+
+With Docker Compose, put `docker compose exec app` in front of the `node src/cli.js` commands. With file storage, stop the service before you run one.
+
+`invoices --finalize` with no month issues the last finished month. A month that is still running is issued only with `--force` as well; a month that has not started is refused. While `SELLER_GSTIN` is missing or is not a valid GSTIN, nothing is issued: the command says what to set and stops. `invoices` also writes the month's figures to `invoices-<month>.csv` in the data folder. The file has one row for each invoice number that was taken and not used (status `not used`), and a last column, `note`, with the reason; the columns before it are where they were.
+
+## Known limits
+
+What the software does not do today. Read this before you promise a client something.
+
+- **Incoming calls to an inactive account are still answered.** Pausing or closing an account, or a trial running out, stops outgoing calls only. The voice engine goes on answering the number, and those calls are logged and counted, until you detach the number at the engine. The service reminds your team once a day; it does not detach the number for you. Calls a closed account receives after the month it left are counted but never invoiced.
+- **Nothing is removed at the voice engine.** Assistants that a smaller plan no longer includes stay there until you delete them. Recordings stay with the engine under its own retention: this service erases its own copy of the words and the link to the audio, not the audio file.
+- **You cannot hear the voice from this product.** In dry run nothing is spoken, and there is no preview of a voice or a script being read. Listen to a voice in the engine's own dashboard, or place a real test call after go-live.
+- **"Do not call" is recognised by an AI and by rules, and neither is perfect.** The voice engine's AI is asked after every call; the service then reads the person's words (English, Hindi, Hinglish) and the assistant's own confirmation by rules. Measured on 390 made-up sentences nobody had tuned for, with a small AI model standing in for the engine's: of 100 people who refused further calls in their own words, the rules alone caught 86, and both together all 100; of 50 who only made it plain without saying it, 18 and 48. Of 200 everyday replies none was blocked and 8 were put before a person. These were single sentences written for the test, not real calls, and the engine's own model may do better or worse. The engine's own AI has not been measured: that needs a live Bolna or ElevenLabs account. Look through the calls to follow up every day, and add a number by hand when someone tells your client "stop calling" by another route. A limit the person sets ("not on Sundays", "not at night", "not for two days", "only about my appointments") is not kept by the software: it is listed for a person, and the number can still be called in calling hours. A number the person offers instead ("call my other number") is not added anywhere automatically.
+- **Requests to see or erase data are flagged, not carried out.** When someone asks on a call what is held about them, or asks for it to be deleted, the call goes on the follow-up list and your team is alerted. A person has to answer the request with the portal's data-request tools; nothing is sent or erased automatically.
+- **A minute limit can be passed by one call.** The limit is checked before a call is dialled. The last call can still run past it by its own length, and incoming calls are never refused.
+- **Events to a client's own software are tried three times, then dropped.** A client that must not miss one should also read the calls API.
+- **Some things are stored, not verified.** A client's DLT entity ID and header are not checked with the operator, and a consent reference is taken as given. The national Do Not Disturb register is consulted only when you connect a scrub service (`DND_SCRUB_URL`).
+- **File storage is for one server and one program at a time.** A power cut can lose the last second of ordinary records (do-not-call requests, consent and invoices are written to disk before they are confirmed). A data file changed by another program while the service runs is not noticed. If the data folder is lost while the service runs, it stops with an error and relies on Docker's restart policy, or your own supervisor, to start it again. Rate limits are counted in memory, per running copy.
+- **An invoice number can be left unused.** No number is ever used twice, but if the service fails at the moment an invoice is being issued, a number can be taken and not used. Your team is told which one, the activity log keeps it with the reason, and the month's register (console > **Billing**) and the month's CSV list it as not used. The gap in the series stays.
+- **The month-end run comes back only for months it wrote down.** A month whose run ended with invoices waiting or failed is tried every hour until it is done. A month that was never on that list (one long past when this version was installed, or one you only ever issued by hand) is not issued by itself: issue it from the console or the command line.
+- **A trial that began before this version is dated from what the record says.** An account that is on trial today and had been active under an earlier version carried no note of when that trial began. The first time such a record is read, the date is taken from the activity log (the change of status to trial) or, failing that, from the last change of the record, and written down; the activity log says which. The last change can be later than the day the trial really began: check the months before you issue an old month by hand. A record that says neither is read as before: every month is a trial month (also after it is made active again), and every minute it ever used counts against the trial's minutes. If such a client has no minutes left, give it a minute limit of its own, higher than what it has used so far (**Edit details** > **Minute limit**), or make it active.
+- **A single call whose dial was not confirmed can appear twice.** When the engine's report of such a call arrives later, a campaign's call is matched to it and the "not confirmed" entry becomes the real call. For a call placed by hand or through the API, outside a campaign, the two entries stay side by side in the call list; nobody is rung twice.
+- **A flood of wrong keys can make a brand-new key wait a few seconds.** When one address has sent so many wrong keys that it has used up its look-ups, a key from that same address is checked against a list of all client keys that is read at most once every five seconds. A valid key gets in, however rarely it is used; one created or replaced within those few seconds can be answered `429` once, and works on the next try.
+- **The activity log names the key, not the person.** Everyone who signs in with the reseller key appears as `admin`.
+- **One voice per installation and engine**, not one per client. A client cannot take a number off its do-not-call list from the portal; it asks you.
 
 ## Where things are
 
@@ -109,15 +166,15 @@ public/                    website, console, portal (plain HTML, CSS and JS modu
 test/                      tests and the smoke test
 deploy/, docker-compose.yml, Dockerfile
 docs/                      deploy, go-live, compliance, client onboarding, API, reseller playbook, contract template
-n8n/                       two ready workflows that place calls from your own schedule or lead form
+n8n/                       two workflows that place calls from your own schedule or lead form
 ```
 
 ## Documents
 
 - [Deploy](docs/DEPLOY.md) and [go-live checklist](docs/GO-LIVE.md)
-- [Compliance](docs/COMPLIANCE.md): TRAI, DLT, DPDP, RBI
+- [Compliance](docs/COMPLIANCE.md): what the software enforces, and what stays with you
 - [Onboarding a client](docs/CLIENT-ONBOARDING.md)
 - [API reference](docs/API.md)
 - [Reseller playbook](docs/RESELLER-PLAYBOOK.md): who to sell to, what it costs you, the demo, the objections
-- [Service agreement template](docs/legal/SERVICE-AGREEMENT-TEMPLATE.md)
+- [Service agreement template](docs/legal/SERVICE-AGREEMENT-TEMPLATE.md): a draft for your advocate to review
 - [Changelog](CHANGELOG.md)

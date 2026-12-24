@@ -4,15 +4,23 @@
 #
 # Nothing is built on the server: the app container downloads one pinned release of the code and
 # starts it, so this file can be pasted into hPanel > VPS > Docker Manager > Compose as it is.
+# The first start of a release needs to reach GitHub and the npm registry; later restarts of the
+# same release do not.
 #
-# Project environment (Docker Manager "Environment" box, or a .env file beside this file):
+# Project environment (Docker Manager "Environment" box, or a .env file beside this file).
+# These five are required; the stack does not start without them:
 #   VOICE_HOST=voice.example.in            the DNS name; its A record must point at this server
 #   VOICE_RELEASE=<git commit or tag>      which release of the code to run
 #   POSTGRES_PASSWORD=<letters and digits>
-#   INTERNAL_API_KEY=<long random>         your console sign-in key
-#   BOLNA_WEBHOOK_TOKEN=<long random>      signs every webhook link
-#   plus any other setting from .env.example (engine keys, seller GSTIN and state, Razorpay, …):
-#   every one of them is named under `environment:` below and reaches the app once you set it here.
+#   INTERNAL_API_KEY=<long random>         your console sign-in key (16 characters or more)
+#   BOLNA_WEBHOOK_TOKEN=<long random>      signs every webhook link (16 characters or more)
+# Optional: any other setting from .env.example (engine keys, Razorpay, ...). Each one is
+# named under `environment:` below and reaches the app once you set it here. Left out, the app uses its
+# built-in default; DRY_RUN is the exception: left out, this file sets it to true (calls are simulated).
+# Set SELLER_GSTIN before your first month-end: no invoice is issued without a valid one.
+# Fixed by this file, so setting them here changes nothing: NODE_ENV, PORT, DATA_DIR, TRUST_PROXY,
+# DATABASE_URL (the bundled Postgres) and PUBLIC_BASE_URL (always https://<VOICE_HOST>).
+# Not handed to the app on this install: HOST, ALLOW_INSECURE_DEV and SITE_HOST.
 name: tcc-voice
 services:
   app:
@@ -37,6 +45,11 @@ services:
       # it is set in the project environment; when it is not, the app uses its built-in default.
       DB_SCHEMA:
       PG_POOL_MAX:
+      PGSSLMODE:
+      PGSSLROOTCERT:
+      PGSSL:
+      SHUTDOWN_GRACE_MS:
+      WEBHOOK_SECRET:
       RATE_LIMIT_PER_MIN:
       INVOICE_LINK_SECRET:
       INVOICE_LINK_DAYS:
@@ -49,6 +62,7 @@ services:
       BOLNA_LLM_MODEL:
       BOLNA_VOICE_ID:
       ELEVENLABS_API_KEY:
+      ELEVENLABS_BASE_URL:
       ELEVENLABS_PHONE_NUMBER_ID:
       ELEVENLABS_TELEPHONY:
       ELEVENLABS_WEBHOOK_SECRET:
@@ -84,8 +98,12 @@ services:
       RAZORPAY_WEBHOOK_SECRET:
       SLACK_WEBHOOK_URL:
       INTERAKT_API_KEY:
+      INTERAKT_BASE_URL:
       ESCALATION_WHATSAPP:
       INTERAKT_TPL_TEAM_ALERT:
+      INTERAKT_TPL_WELCOME:
+      INTERAKT_TPL_PAYMENT:
+      INTERAKT_TPL_GST:
       ZOHO_CLIENT_ID:
       ZOHO_CLIENT_SECRET:
       ZOHO_REFRESH_TOKEN:
@@ -121,6 +139,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # On a stop or redeploy the app finishes the call it is placing and sends the results still waiting
+    # before it exits. It allows itself 45 seconds (SHUTDOWN_GRACE_MS); Docker must wait longer than that.
+    stop_grace_period: 60s
     volumes:
       - appcode:/srv/app
       - appdata:/srv/data

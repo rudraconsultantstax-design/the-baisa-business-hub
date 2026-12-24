@@ -1,6 +1,8 @@
 # AI Voice Assistant Service Agreement (template)
 
-> **This is a starting draft, not legal advice.** Have an advocate review it for your business and state before you send it to a client. Replace everything in [square brackets].
+> **This is a starting draft, not legal advice.** It is a template. Have an advocate review it for your business, your clients and your state before you send it to anyone, and again when the rules for telephone calls or personal data change. Replace everything in [square brackets].
+>
+> Some clauses describe what the software does today (calling hours, do-not-call, consent, retention). They are listed in "Notes for the Provider" at the end, with the setting behind each. If you change a setting, change the clause. Whether what the software does is enough for a particular Client is a question for your advocate, not something this template settles. Delete this box and the notes before sending.
 
 **Between** [Your legal name], [address], GSTIN [GSTIN] ("**Provider**")
 **and** [Client legal name], [address], GSTIN [GSTIN or "unregistered"] ("**Client**").
@@ -11,11 +13,11 @@
 
 1.1 The Provider will set up and run an AI voice assistant that answers and places telephone calls for the Client, as described in the Order Form in Schedule 1 (the "**Service**").
 
-1.2 The assistant identifies itself as an AI assistant and states that the call may be recorded at the start of every call. The Client agrees to this wording.
+1.2 The assistant is set up to say, in its opening line on every call, that it is an AI assistant and that the call may be recorded. The Client agrees to this wording.
 
-1.3 The assistant answers only from the business facts the Client supplies. The Client is responsible for keeping those facts correct.
+1.3 The assistant is instructed to answer only from the business facts the Client supplies, and to say that the Client's team will confirm anything else. The Client is responsible for keeping those facts correct. A change the Client makes to its facts in the portal is sent to the assistant when it is saved, and the portal tells the Client whether the assistant was updated. If the update does not go through, calls continue to use the earlier facts until it does; the Provider's system alerts the Provider, who will complete the update within [one working day].
 
-1.4 The Provider gives the Client access to an online portal showing its calls, callbacks, leads, do-not-call list and invoices.
+1.4 The Provider gives the Client access to an online portal showing its calls, the calls to follow up, leads, do-not-call list and invoices.
 
 ## 2. Term
 
@@ -29,9 +31,9 @@
 
 3.1 The Client pays the one-time setup fee and the monthly fee in the Order Form. The setup fee and the first month are payable in advance.
 
-3.2 Each month includes the number of call minutes in the Order Form. Minutes beyond that are charged at the extra-minute rate. Minutes are counted per call, from connection to hang-up.
+3.2 Each month includes the number of call minutes in the Order Form. Minutes beyond that are charged at the extra-minute rate. Minutes are the total length of the Client's calls in the month, incoming and outgoing, as reported by the voice engine and counted to the second. A free trial, if the Order Form gives one, is a single allowance for the whole trial and not for each month; during the trial no monthly fee and no extra-minute charge is made.
 
-3.3 The Provider issues a tax invoice on the 1st of each month for the month before. Invoices are payable within **7 days**. GST is added at the rate in force.
+3.3 The Provider issues a tax invoice on or after the 1st of each month for the month before. Invoices are payable within **[7] days**. GST is added at the rate in force. The month in which paid service starts, and the month in which it ends, are each charged as a full month.
 
 3.4 If an invoice is unpaid 15 days after its date, the Provider may suspend the Service until it is paid. Fees continue during suspension.
 
@@ -41,21 +43,23 @@
 
 4.1 **Lists.** The Client confirms that it has the right to call every number it gives the Provider, and that each list is accurate.
 
-4.2 **Consent for sales calls.** For any call that promotes or offers goods or services, the Client confirms that it holds the recipient's consent, can produce a record of it, and is registered as a principal entity on a telecom operator's DLT platform. The Provider's system refuses sales calls without these and the Client will not attempt to get round that.
+4.2 **Consent for sales calls.** For any call that promotes or offers goods or services, the Client confirms that it holds the recipient's consent, can produce a record of it, and holds the registrations it needs to make such calls [including registration as a principal entity on a telecom operator's DLT platform]. The Provider's system refuses a sales call when no consent is recorded for the number and none is sent with the call, or when the Client's DLT entity ID and header have not been entered. The system cannot check that a consent or a registration is genuine; that remains the Client's responsibility. The Client will not attempt to get round these checks.
 
 4.3 **Lawful use.** The Client will not use the Service for unlawful, misleading, threatening or harassing calls, or to collect passwords, OTPs, card numbers or PINs.
 
-4.4 **Callbacks.** The Client will act on callbacks and messages shown in the portal. The Provider is not responsible for business lost because a callback was not made.
+4.4 **Calls to follow up.** The Client will act on the calls listed for follow-up in the portal: callbacks and messages, calls marked for checking because the person may have asked not to be called, and requests about personal data. The Provider is not responsible for business lost because a callback was not made.
 
 4.5 **Telephone numbers.** Where the Client supplies its own number or forwards calls from it, the Client is responsible for that number and its operator charges.
+
+4.6 **Requests made outside a call.** If a person tells the Client by any other route that they do not want to be called, the Client will add that number to the do-not-call list in the portal the same day.
 
 ## 5. What the Provider is responsible for
 
 5.1 Running the Service with reasonable skill and care.
 
-5.2 Enforcing, through its system: calling hours of 9 am to 9 pm India time (8 am to 7 pm for loan recovery); a do-not-call block of at least 90 days for any person who asks not to be called; a limit on repeat calls to one number in a day.
+5.2 Applying, through its system, to outgoing calls: calling hours of [9 am to 9 pm] India time [and, where the Client is a lender, no call after 7 pm]; a do-not-call block, with no end date, for any number whose user asks on a call not to be called again or which the Client adds to the list; and a limit of [three] calls to one number in a day. The system recognises a do-not-call request from the words used on the call and may miss an unusual phrasing. Where it is not clear whether a person asked not to be called, or the person only limited when or whom to call, the system blocks nothing and lists the call in the portal for the Client to check; the Client will listen to it and add the number to the do-not-call list where the person wants no more calls. A number is taken off the do-not-call list only by the Provider, on the Client's written request stating that the person has asked to be called again; that does not restore any consent the person withdrew. The parties have each taken their own advice on whether these limits meet the rules that apply to the Client's calls.
 
-5.3 Keeping a record of each call (time, number, result, transcript) available to the Client in the portal for the retention period in Schedule 2.
+5.3 Keeping a record of each call available to the Client in the portal: the time, number and result, and, for the retention period in Schedule 2, the transcript and summary.
 
 5.4 Telling the Client without undue delay if the Provider learns of unauthorised access to the Client's data.
 
@@ -91,9 +95,9 @@ The Provider owns the software, scripts and methods of the Service. The Client o
 
 ## 11. When it ends
 
-11.1 The Service stops on the end date. The Client pays all fees up to that date, and, if it ends the Agreement before the Minimum term is over without cause, the monthly fees for the rest of the Minimum term.
+11.1 Outgoing calls and the Client's access to the portal stop on the end date. Incoming calls stop being answered when the Client's number is detached from the assistant, which the Provider will do [on the end date]. The Client pays all fees up to the end date, including the full monthly fee for the month in which it falls, and, if it ends the Agreement before the Minimum term is over without cause, the monthly fees for the rest of the Minimum term.
 
-11.2 For 30 days after the end date the Client may ask for an export of its call records. After that, the Provider erases the Client's personal data on its normal schedule, except invoices and records it must keep by law, and the do-not-call list, which is kept so that those people are not called again.
+11.2 For 30 days after the end date the Client may ask the Provider for an export of its call records. Transcripts, summaries and the other items in Schedule 2, paragraph 4(a) continue to be erased on the schedule there. Telephone numbers, call times and results, consent records and the do-not-call list are kept after the end date unless the Client asks in writing for the records of particular numbers to be erased; the Provider will then erase them within [30] days, except invoices and records it must keep by law, and the do-not-call entries, which are kept so that those people are not called again. [Advocate: confirm how long each kind of record may or must be kept.]
 
 ## 12. General
 
@@ -120,7 +124,7 @@ The Provider owns the software, scripts and methods of the Service. The Client o
 | Minutes included each month | [number] |
 | Extra-minute rate | ₹[amount] plus GST |
 | One-time setup fee | ₹[amount] plus GST |
-| Free trial | [100 minutes / none] |
+| Free trial | [100 minutes in all, for the whole trial / none] |
 | Assistants switched on | [Receptionist, appointment reminders, …] |
 | Languages | [Hinglish / Hindi / English] |
 | Client's callback contact | [name, mobile] |
@@ -131,20 +135,54 @@ The Provider owns the software, scripts and methods of the Service. The Client o
 
 **1. Subject and purpose.** The Provider processes personal data only to deliver the Service to the Client and on the Client's documented instructions, which include this Agreement and the settings the Client makes in the portal.
 
-**2. Kinds of data.** Telephone numbers; names and details that callers say on a call; call recordings and transcripts; call times and results; records of consent and of do-not-call requests.
+**2. Kinds of data.** Telephone numbers; names and details that callers say on a call; call recordings (held by the voice engine named in paragraph 6) and transcripts; call times and results; contact lists the Client uploads for campaigns; records of consent and of do-not-call requests.
 
 **3. People concerned.** The Client's customers, prospects and callers.
 
-**4. Retention.** Call recordings, transcripts and captured details: **90 days** from the call, then erased. Usage totals and invoices: as long as tax law requires. Do-not-call entries: at least 90 days, and for as long as needed to honour the request.
+**4. Retention.**
 
-**5. Security.** Access to the Client's data is limited to the Client's own key and to the Provider's authorised staff; data is carried over encrypted connections; changes are logged with who made them and when.
+(a) Transcripts, call summaries, names given on a call, captured details, callback notes, the link to the recording, and the values uploaded for a finished campaign row: erased by the Provider's system **[90] days** after the call.
+
+(b) Call recordings (the audio): held by the voice engine, not by the Provider's system. The Provider will set the voice engine to keep them for no longer than **[period]** and will tell the Client the period in force.
+
+(c) Telephone numbers, call times, lengths and results, consent records and website enquiries: kept until the Client asks for a person's records to be erased, or as clause 11.2 provides.
+
+(d) Do-not-call entries and the note that a person withdrew consent: kept without an end date, including after an erasure request, so that the person is not called again.
+
+(e) Usage totals and invoices: as long as tax law requires.
+
+**5. Security.** Access to the Client's data is limited to the Client's own key and to the Provider's authorised staff; the portal and the API are reached over encrypted (HTTPS) connections; the Provider's system keeps a log of the main actions (accounts added or changed, keys replaced, calls placed by hand or through the API, campaigns, do-not-call entries, consent recorded, invoices, data exports and erasures) with the time and the key that was used. The log shows whether the Provider's key or the Client's key was used; it does not name an individual.
 
 **6. Sub-processors.** The Client agrees to the Provider using: [voice engine: Bolna / ElevenLabs]; [telephony provider]; the speech and language-model providers used by the voice engine; [hosting provider]; [WhatsApp provider, CRM, payment gateway, if used]. The Provider will tell the Client before adding or replacing one, and the Client may object on reasonable grounds.
 
-**7. Requests from individuals.** If a person asks to see, correct or erase their data, the Provider will help the Client respond, and will act on an erasure or do-not-call request made to the assistant on a call without waiting for instructions.
+**7. Requests from individuals.** A request not to be called again that a person makes to the assistant on a call is acted on by the Provider's system without waiting for instructions. Where a person asks on a call what data is held about them, or asks for it to be deleted, the Provider's system notes the request and lists the call in the portal for follow-up; it may miss an unusual phrasing. Nothing is sent or erased automatically. The Client will answer each such request, and any request to see, correct or erase data that reaches it by another route, using the portal's own export and erase functions or by passing it to the Provider, and the Provider will help the Client respond within [number] days of being asked.
 
 **8. Breach.** The Provider will tell the Client without undue delay after becoming aware of a personal data breach affecting the Client's data, with the facts it has, so that the Client can meet its own duties to notify.
 
 **9. Return and erasure.** As set out in clause 11.2.
 
 **10. Checks.** Once a year, on reasonable notice, the Provider will answer the Client's written questions about how it meets this Annex.
+
+---
+
+## Notes for the Provider (delete before sending)
+
+These clauses repeat what the software does in version 2.0. Check each against your own installation before you sign, and ask your advocate whether it is enough for the Client in question.
+
+| Clause | What the software does | Setting |
+|---|---|---|
+| 1.2 | The AI and recording line is the opening line of every assistant's script. It is an instruction to an automated voice. | none |
+| 3.2 | A trial is 100 minutes for the whole trial. Trial months carry no plan fee and no extra-minute charge. | `TRIAL_MINUTES` |
+| 1.3 | A change saved in the portal is sent to the voice engine at once. If that fails, your team is alerted and the account is marked "Assistants need updating" until you update the assistants. The time you promise for that is yours to choose. | none |
+| 3.1 | The setup fee is charged once, on the first invoice issued for the month you choose or for any later month. Payment in advance is not enforced. | none |
+| 3.3 | Invoices are issued from the 1st for the month before, due 7 days later. The first paying month and the month an account is closed are billed in full; a client that left and came back is not billed for the months in between. A past month is billed with the plan, prices, GSTIN and state of that month. No invoice is issued until your own GSTIN is set and valid. | `INVOICE_DUE_DAYS`, `AUTO_INVOICE`, `SELLER_GSTIN` |
+| 3.4 | Nothing is suspended automatically. You pause the account yourself; a paused paying account is still invoiced. | none |
+| 4.2 | A sales call is refused without a consent record or reference, and, in production, without both DLT details. Neither is verified. | `REQUIRE_DLT_FOR_PROMO` |
+| 4.4 | The follow-up list shows what each call needs: ring back, message, check the call, data request. Nothing makes the Client act on it. | none |
+| 5.2 | Outgoing calls 9:00 to 21:00 India time; a lender's calls end at 19:00. Do-not-call entries have no end date. A clear request blocks the number; an unclear one blocks nothing and is listed for a person, with one alert to your team. Only you can take a number off the list, in the console, with a written reason; the note that consent was withdrawn stays. Three calls to one number in a day. | `CALL_WINDOW_START`, `CALL_WINDOW_END`, `OPTOUT_SUPPRESSION_DAYS`, `MAX_CALLS_PER_NUMBER_PER_DAY` |
+| 11.1 | Closing an account stops outgoing calls and the Client's key. Incoming calls are answered, and counted, until you detach the number at the voice engine; the software reminds your team once a day but does not detach it. | none |
+| 11.2, Schedule 2 para 4 | After the retention period the words of a call are erased; numbers, results, consent records and the do-not-call list are kept. Recordings are held by the voice engine, which has its own retention setting. Erasing one number's records is done on request. | `RETENTION_DAYS` |
+| Schedule 2 para 5 | The activity log records the key used (yours or the Client's), not a named person. HTTPS depends on how you deployed the service. | none |
+| Schedule 2 para 7 | "Do not call me" is acted on from a call. A request to see or erase data made on a call is noticed, listed for follow-up and alerted to your team; export and erasure are done by a person, in the portal or through the API. | none |
+
+Not in the software at all, so yours to keep: the minimum term, payment in advance, the availability target in clause 6.1, breach notices, and the yearly answers in Schedule 2 paragraph 10.

@@ -1,7 +1,7 @@
 {
   "name": "tcc-voice-agent",
   "version": "2.0.0",
-  "description": "TCC AI Voice Agent — multi-tenant, white-label AI voice calling platform for Indian SMBs: vertical agent packs, Bolna + ElevenLabs engines, TRAI/DLT/DPDP/RBI guardrails, campaigns, GST billing, reseller console and client portal.",
+  "description": "TCC AI Voice Agent — multi-tenant, white-label AI voice calling platform for Indian SMBs: vertical agent packs, Bolna + ElevenLabs engines, calling-hours, consent and do-not-call checks, campaigns, GST invoicing, reseller console and client portal.",
   "type": "module",
   "main": "src/server.js",
   "scripts": {

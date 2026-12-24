@@ -1,6 +1,7 @@
 # TCC Voice Agent — the whole product on one server: app + Postgres (+ automatic HTTPS).
 #
-#   cp .env.example .env            # fill in the lines marked REQUIRED
+#   cp .env.example .env            # fill in the five REQUIRED lines: PUBLIC_BASE_URL, SITE_HOST,
+#                                   # POSTGRES_PASSWORD, INTERNAL_API_KEY, BOLNA_WEBHOOK_TOKEN
 #   docker compose --profile https up -d --build     # a fresh server: Caddy gets the certificate
 #   docker compose up -d --build                     # a server that already has a reverse proxy
 #
@@ -21,6 +22,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # On a stop or restart the app finishes the call it is placing and sends the results still waiting
+    # before it exits. It allows itself 45 seconds (SHUTDOWN_GRACE_MS); Docker must wait longer than that.
+    stop_grace_period: 60s
     read_only: true
     tmpfs:
       - /tmp

@@ -14,7 +14,22 @@ create schema if not exists voice;
 
 -- One table of JSON documents. "coll" is the kind of record:
 --   clients, client_secrets, agents, calls, usage, leads, suppression, consent,
---   campaigns, campaign_contacts, invoices, site_leads, alerts, jobs, audit, settings
+--   campaigns, campaign_contacts, invoices, invoice_claims, site_leads, alerts, jobs,
+--   audit, settings, dial_slots, demo_slots, minute_holds, dial_claims, followup_marks
+-- The last three are short-lived markers that let two requests at the same moment agree:
+-- minute_holds (the minutes a call may use, set aside before it is dialled), dial_claims
+-- (one dial per campaign contact and attempt) and followup_marks (a follow-up is marked once).
+-- A new kind of record needs no change to this table: it is one more value of "coll"
+-- (lower-case letters, digits and "_" only). New fields - such as the markers the
+-- scheduler and the call webhooks keep on records that already exist - are just more
+-- keys inside "data". The app never stores U+0000 or half a surrogate pair (jsonb cannot
+-- hold them): they are dropped or replaced on the way in, in ids, keys and values alike.
+-- Lists are ordered by the TEXT of one field in plain code-point order (collate "C"),
+-- records without that field last.
+-- The month-end run keeps its own notes as rows of "jobs": invoice-run:<month> (that month is
+-- done), invoice-open:<month> (its run ended with invoices waiting or failed, so it is tried
+-- again every hour) and invoice-wait-gstin:<day> (the team was told that day). A client put
+-- back on trial after it had paid carries trialAgainAt, and trials for such trials that ended.
 create table if not exists voice.docs (
   coll        text        not null,
   id          text        not null,

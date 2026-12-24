@@ -86,6 +86,15 @@ table.t{width:100%;border-collapse:collapse;font-size:15px}
 .form .two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s4)}
 .form .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--s4)}
 .row-actions{display:flex;flex-wrap:wrap;gap:var(--s2)}
+/* a problem with one field, written under it */
+.field .problem{font-size:14px;font-weight:600;color:var(--crit)}
+.field [aria-invalid=true]{border-color:var(--crit)}
+/* a field with its buttons beside it: the buttons line up with the box, wherever a problem is written */
+.inline{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:flex-start}
+.inline > .btn{margin-top:29px;min-height:44px}
+ul.plain{margin:0;padding-left:1.2em;display:grid;gap:6px}
+label.check{display:grid;grid-template-columns:22px 1fr;gap:var(--s3);align-items:start;font-weight:600}
+label.check input{width:20px;height:20px;margin-top:2px}
 .kv{display:grid;grid-template-columns:170px 1fr;gap:6px var(--s4);margin:0}
 .kv dt{color:var(--ink-2)}.kv dd{margin:0;font-weight:500;overflow-wrap:anywhere}
 pre.code,.secret{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13.5px;background:var(--glaze);border:1px solid var(--line);border-radius:4px;padding:var(--s3);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
@@ -93,6 +102,14 @@ pre.code,.secret{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospac
 .transcript p{display:grid;grid-template-columns:78px 1fr;gap:var(--s3)}
 .transcript b{font-size:13.5px;color:var(--ink-2)}
 .transcript .a b{color:var(--cobalt)}
+/* everything held about one phone number: labelled records, grouped by what they are */
+.held-all{display:grid;gap:var(--s5)}
+.held h3{font-size:16px;margin:0 0 var(--s3)}
+.held-item{border:1.5px solid var(--line);border-radius:6px;padding:var(--s3) var(--s4);display:grid;gap:var(--s3)}
+.held-item + .held-item{margin-top:var(--s3)}
+.held summary{cursor:pointer;font-weight:600;color:var(--cobalt);padding:4px 0}
+.held summary:focus-visible{outline:3px solid var(--marigold);outline-offset:2px;border-radius:2px}
+.held details[open] summary{margin-bottom:var(--s3)}
 
 dialog{border:1.5px solid var(--ink);border-radius:6px;padding:0;width:min(720px,94vw);color:var(--ink);background:var(--paper)}
 dialog::backdrop{background:rgba(20,32,63,.45)}
@@ -101,6 +118,8 @@ dialog header h2{font-size:20px}
 dialog .body{padding:var(--s5);display:grid;gap:var(--s4);max-height:72vh;overflow:auto}
 dialog footer{display:flex;justify-content:flex-end;gap:var(--s3);padding:var(--s4) var(--s5);border-top:1.5px solid var(--line)}
 .x{all:unset;cursor:pointer;font-weight:600;color:var(--cobalt);text-decoration:underline;padding:4px}
+/* all:unset also removes the focus ring, so it is put back */
+.x:focus-visible{outline:3px solid var(--marigold);outline-offset:2px;border-radius:2px}
 .toast{position:fixed;left:50%;bottom:var(--s5);transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:4px;font-weight:500;z-index:50;max-width:90vw}
 .toast.bad{background:var(--crit)}
 

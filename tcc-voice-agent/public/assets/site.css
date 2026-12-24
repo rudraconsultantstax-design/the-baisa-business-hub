@@ -1,5 +1,6 @@
 .wrap{max-width:1120px;margin:0 auto;padding:0 var(--s5)}
-.top{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);padding:var(--s4) 0}
+/* .top and .hero are also .wrap: they set only their top and bottom padding, so the side padding of .wrap stays and nothing touches the edge of a phone screen */
+.top{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);padding-top:var(--s4);padding-bottom:var(--s4)}
 .brand{font-weight:800;font-stretch:120%;font-size:19px;color:var(--ink);text-decoration:none}
 .top nav{display:flex;gap:var(--s5);align-items:center}
 .top nav a{color:var(--ink);text-decoration:none;font-weight:500;font-size:16px}
@@ -7,7 +8,7 @@
 .top nav a.signin{color:var(--cobalt)}
 
 /* ---- hero: the call, then the slip ---- */
-.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:var(--s8);align-items:start;padding:var(--s7) 0 var(--s9)}
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:var(--s8);align-items:start;padding-top:var(--s7);padding-bottom:var(--s9)}
 .hero h1{font-size:clamp(33px,4.75vw,60px);font-stretch:122%;font-weight:800;line-height:1.04;letter-spacing:-.02em}
 .hero h1 span{display:block}
 .hero .lede{font-size:21px;line-height:1.5;max-width:34em;margin-top:var(--s5);color:var(--ink)}
@@ -33,9 +34,9 @@
 /* the message slip — the one loud thing on the page */
 .slip{margin:var(--s5) 0 0 var(--s6);background:var(--rose);border:1.5px solid var(--ink);padding:var(--s4) var(--s5) var(--s5);transform:rotate(-1.4deg);max-width:420px;position:relative;opacity:0;transition:opacity .5s ease .1s}
 .slip.on{opacity:1}
-.slip h3{font-size:15px;font-stretch:125%;letter-spacing:.04em;font-weight:800;color:var(--rose-d);margin-bottom:var(--s3)}
+.slip h3{font-size:15px;font-stretch:125%;letter-spacing:.04em;font-weight:800;color:var(--rose-text);margin-bottom:var(--s3)}
 .slip dl{margin:0;display:grid;grid-template-columns:86px 1fr;row-gap:7px;font-size:16px}
-.slip dt{color:var(--rose-d);font-size:14px;padding-top:2px}
+.slip dt{color:var(--rose-text);font-size:14px;padding-top:2px}
 .slip dd{margin:0;border-bottom:1px solid rgba(194,87,75,.45);padding-bottom:3px;font-weight:600}
 .slip ul{list-style:none;margin:var(--s4) 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px var(--s4);font-size:15px;font-weight:600}
 .slip li{display:flex;align-items:center;gap:7px}
@@ -91,15 +92,15 @@ section.band{background:var(--paper);border-top:1.5px solid var(--line);border-b
 .ask .consent input{width:20px;height:20px;margin-top:2px}
 .ask .hp{position:absolute;left:-9999px}
 .ask [role=status]{font-weight:600;min-height:1.5em}
-.ask [role=status].ok{color:var(--turq)}
-.ask [role=status].err{color:var(--rose-d)}
+.ask [role=status].ok{color:var(--turq-text)}
+.ask [role=status].err{color:var(--rose-text)}
 
 footer{padding:var(--s6) 0 var(--s7);font-size:15px;color:var(--ink-2)}
 footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s4)}
 
 @media (max-width:900px){
   .hero,.ask,.trades{grid-template-columns:1fr;gap:var(--s6)}
-  .hero{padding:var(--s5) 0 var(--s8)}
+  .hero{padding-top:var(--s5);padding-bottom:var(--s8)}
   .steps{grid-template-columns:1fr 1fr}
   .rules{grid-template-columns:1fr}
   .trades [role=tablist]{grid-template-columns:1fr 1fr}

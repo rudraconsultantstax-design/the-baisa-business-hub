@@ -3,7 +3,7 @@
 //   POST  /v1/convai/{twilio|sip-trunk|exotel}/outbound-call
 // Auth: xi-api-key.  Post-call webhooks are workspace-level and HMAC-signed:
 //   ElevenLabs-Signature: t=<unix>,v0=<hex hmac-sha256(secret, "<t>.<rawBody>")>
-import { cfg, isDryRun } from '../config/env.js';
+import { cfg, isDryRun, envStr } from '../config/env.js';
 import { httpJson } from '../util/http.js';
 import { hmac, safeEqual } from '../util/ids.js';
 
@@ -11,7 +11,7 @@ const LANG = { hinglish: 'hi', hindi: 'hi', english: 'en' };
 const PATH = { twilio: 'twilio', sip: 'sip-trunk', 'sip-trunk': 'sip-trunk', exotel: 'exotel' };
 
 export const isDry = () => isDryRun(cfg.elevenKey);
-const api = (method, path, body) => httpJson(cfg.elevenBase + path, { method, body, label: 'elevenlabs', headers: { 'xi-api-key': cfg.elevenKey } });
+const api = (method, path, body, opts = {}) => httpJson(cfg.elevenBase + path, { method, body, label: 'elevenlabs', headers: { 'xi-api-key': cfg.elevenKey }, ...opts });
 
 // Our templates use {var}; ElevenLabs dynamic variables are {{var}}.
 export const toDynamic = (s) => String(s ?? '').replace(/\{([a-z_][a-z0-9_]*)\}/gi, '{{$1}}');
@@ -21,8 +21,10 @@ export function buildBody(spec) {
   const language = LANG[spec.language] || 'hi';
   const tts = {};
   if (cfg.elevenVoiceId) tts.voice_id = cfg.elevenVoiceId;
-  if (language !== 'en') tts.model_id = process.env.ELEVENLABS_TTS_MODEL || 'eleven_flash_v2_5'; // non-English needs a multilingual model
-  const data_collection = Object.fromEntries((spec.extract || []).slice(0, 25).map((k) => [k, { type: 'string', description: `Value of "${k}" from the conversation. Leave empty if not stated.` }]));
+  if (language !== 'en') tts.model_id = envStr('ELEVENLABS_TTS_MODEL', 'eleven_flash_v2_5').trim(); // non-English needs a multilingual model
+  // The same questions Bolna is asked (verticals/questions.js); here the possible answers are part of the description.
+  const describe = (q) => (q.kind === 'choice' ? `${q.ask} Answer with exactly one word. ${q.options.map((o) => `"${o.value}": ${o.when}.`).join(' ')}` : q.ask);
+  const data_collection = Object.fromEntries((spec.questions || []).slice(0, 25).map((q) => [q.key, { type: 'string', description: describe(q) }]));
   return {
     name: spec.name,
     conversation_config: {
@@ -43,21 +45,27 @@ export async function createAgent(spec, ctx) {
 }
 export async function updateAgent(agentId, spec) {
   if (isDry() || String(agentId).startsWith('dry-')) return { agentId, dryRun: true };
-  await api('PATCH', `/v1/convai/agents/${encodeURIComponent(agentId)}`, buildBody(spec));
+  await api('PATCH', `/v1/convai/agents/${encodeURIComponent(agentId)}`, buildBody(spec), { idempotent: true }); // the same settings twice change nothing
   return { agentId };
 }
 
+// The outbound-call POST is sent exactly once (the http helper never repeats a POST).
+// Errors marked notDialled are certain refusals: nothing rang.
 export async function placeCall({ agentId, to, vars, phoneNumberId, telephony }) {
   if (isDry()) return { callId: `dry-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, status: 'queued', dryRun: true };
   const pn = phoneNumberId || cfg.elevenPhoneNumberId;
-  if (!pn) throw new Error('ELEVENLABS_PHONE_NUMBER_ID is not set — import a phone number in ElevenLabs first');
+  if (!pn) throw Object.assign(new Error('ELEVENLABS_PHONE_NUMBER_ID is not set — import a phone number in ElevenLabs first'), { notDialled: true });
   const seg = PATH[telephony || cfg.elevenTelephony] || 'twilio';
   const r = await api('POST', `/v1/convai/${seg}/outbound-call`, {
     agent_id: agentId, agent_phone_number_id: pn, to_number: to,
     conversation_initiation_client_data: { dynamic_variables: vars || {} },
   });
-  if (r.success === false) throw new Error(`ElevenLabs outbound call rejected: ${r.message || 'unknown'}`);
-  return { callId: r.conversation_id || r.callSid || r.sip_call_id, status: 'queued' };
+  if (r.success === false) throw Object.assign(new Error(`ElevenLabs outbound call rejected: ${r.message || 'unknown'}`), { notDialled: true });
+  // The post-call webhook names a call by its conversation id and by nothing else, so that is the only id a
+  // dial record may be stored under. A telephony id (callSid / sip_call_id) would never be matched: the call
+  // would stay "queued" for ever and a campaign would ring the person again. Without a conversation id the
+  // call may still have started, so it is handed back as "cannot tell" with the telephony id for the log.
+  return { callId: r.conversation_id || null, ref: r.callSid || r.sip_call_id || null, status: 'queued' };
 }
 
 export function verifySignature(rawBody, header, secret, nowMs = Date.now()) {
@@ -102,7 +110,9 @@ export function parseWebhook({ body, rawBody, headers }) {
       fromNumber: pc ? (pc.direction === 'inbound' ? pc.external_number : pc.agent_number) : null,
       toNumber: pc ? (pc.direction === 'inbound' ? pc.agent_number : pc.external_number) : null,
       recordingUrl: null, // audio is fetched on demand: GET /v1/convai/conversations/:id/audio
-      transcript: turns.filter((t) => t?.message).map((t) => `${t.role === 'agent' ? 'assistant' : 'user'}: ${t.message}`).join('\n'),
+      // One line per turn. A turn that itself contains a line break is flattened, otherwise its second line
+      // loses the "user:" label and the customer's words drop out of opt-out and outcome detection.
+      transcript: turns.filter((t) => t?.message).map((t) => `${t.role === 'agent' ? 'assistant' : 'user'}: ${String(t.message).replace(/\s*[\r\n]+\s*/g, ' ').trim()}`).join('\n'),
       summary: d.analysis?.transcript_summary || null,
       extracted: flatten(d.analysis?.data_collection_results),
       costEstimate: null, failureReason: null,

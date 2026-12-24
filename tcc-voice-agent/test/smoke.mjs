@@ -18,20 +18,36 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const ADMIN_KEY = 'smoke-' + randomBytes(16).toString('hex');
 const HOOK_SECRET = 'smoke-' + randomBytes(16).toString('hex');
 const dataDir = mkdtempSync(path.join(tmpdir(), 'tcc-smoke-'));
+const schema = 'smoke_' + randomBytes(4).toString('hex'); // on Postgres the run gets a schema of its own, dropped at the end
 
 const server = spawn(process.execPath, ['src/server.js'], {
   cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
   env: {
     ...process.env, PORT: String(PORT), NODE_ENV: 'production', DRY_RUN: 'true', SEED_DEMO: 'false', LOG_LEVEL: 'silent',
-    INTERNAL_API_KEY: ADMIN_KEY, BOLNA_WEBHOOK_TOKEN: HOOK_SECRET, DATA_DIR: dataDir, DB_SCHEMA: 'smoke_' + randomBytes(4).toString('hex'),
+    INTERNAL_API_KEY: ADMIN_KEY, BOLNA_WEBHOOK_TOKEN: HOOK_SECRET, DATA_DIR: dataDir, DB_SCHEMA: schema,
     CALL_WINDOW_START: '0', CALL_WINDOW_END: '24', SCHEDULER_ENABLED: 'false', PUBLIC_BASE_URL: 'https://voice.example.in',
-    SELLER_GSTIN: '08AAAAA0000A1Z5', SELLER_STATE_CODE: '08', COGS_PER_MIN: '5.5',
+    SELLER_GSTIN: '08AAAAA0000A1Z2', SELLER_STATE_CODE: '08', COGS_PER_MIN: '5.5',
   },
 });
 let log = '';
 server.stdout.on('data', (d) => { log += d; });
 server.stderr.on('data', (d) => { log += d; });
-const stop = () => { server.kill('SIGTERM'); rmSync(dataDir, { recursive: true, force: true }); };
+// Leaves nothing behind: the server is stopped, its data folder removed and, on Postgres, its schema dropped.
+const stop = async () => {
+  const gone = server.exitCode != null || server.signalCode != null ? Promise.resolve() : new Promise((r) => server.once('exit', r));
+  server.kill('SIGTERM');
+  await Promise.race([gone, new Promise((r) => setTimeout(r, 15000).unref())]);
+  if (server.exitCode == null && server.signalCode == null) server.kill('SIGKILL');
+  rmSync(dataDir, { recursive: true, force: true });
+  if (!process.env.DATABASE_URL) return;
+  try {
+    const [{ default: pg }, { pgSsl }] = await Promise.all([import('pg'), import('../src/db/postgres.js')]);
+    const t = pgSsl(process.env.DATABASE_URL);
+    const c = new pg.Client({ connectionString: t.connectionString, ssl: t.ssl });
+    await c.connect();
+    try { await c.query(`drop schema if exists ${schema} cascade`); } finally { await c.end(); }
+  } catch (e) { console.error(`The test schema "${schema}" could not be removed: ${e.message}`); process.exitCode = 1; }
+};
 
 const call = async (method, p, { body, headers = {} } = {}) => {
   const res = await fetch(BASE + p, { method, headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -79,12 +95,12 @@ try {
 
   let clinic; let clinicKey; let other;
   await step('sign a client: account, API key and assistants in one call', async () => {
-    const r = await call('POST', '/api/admin/clients', { headers: admin, body: { name: 'Smoke Dental Clinic', vertical: 'clinic', tier: 'growth', status: 'active', gstin: '08ABCDE1234F1Z5', contact: 'Dr Meena', setupFee: 0 } });
+    const r = await call('POST', '/api/admin/clients', { headers: admin, body: { name: 'Smoke Dental Clinic', vertical: 'clinic', tier: 'growth', status: 'active', gstin: '08ABCDE1234F1Z0', contact: 'Dr Meena', setupFee: 0 } });
     assert.equal(r.status, 201, r.text);
     clinic = r.json.client.id; clinicKey = { 'x-api-key': r.json.apiKey };
     assert.match(r.json.apiKey, /^tcck_/); assert.ok(r.json.provisioned.length >= 4);
     assert.ok(r.json.provisioned.every((p) => p.action !== 'error'));
-    const o = await call('POST', '/api/admin/clients', { headers: admin, body: { name: 'Smoke Realty', vertical: 'real_estate', tier: 'reception', status: 'active', gstin: '27ABCDE1234F1Z2' } });
+    const o = await call('POST', '/api/admin/clients', { headers: admin, body: { name: 'Smoke Realty', vertical: 'real_estate', tier: 'reception', status: 'active', gstin: '27ABCDE1234F1Z0' } });
     other = { id: o.json.client.id, key: { 'x-api-key': o.json.apiKey } };
   });
 
@@ -113,7 +129,7 @@ try {
 
   let placed;
   await step('a service call goes out; a sales call without consent is refused', async () => {
-    const ok = await call('POST', '/api/v1/calls', { headers: clinicKey, body: { agent: 'appointment', to_number: '9812300011', variables: { customer_name: 'Sunita', appointment_time: 'kal 11 baje' } } });
+    const ok = await call('POST', '/api/v1/calls', { headers: clinicKey, body: { agent: 'appointment', to_number: '9812300011', variables: { customer_name: 'Sunita', expert: 'Dr. Gupta', date: 'kal', time: '11' } } });
     assert.equal(ok.status, 200, ok.text); assert.equal(ok.json.dryRun, true); placed = ok.json.callId;
     const no = await call('POST', '/api/v1/calls', { headers: clinicKey, body: { agent: 'reactivation', to_number: '9812300044' } });
     assert.equal(no.json.ok, false); assert.equal(no.json.blocked, true); assert.ok(['NO_CONSENT', 'DLT_REQUIRED'].includes(no.json.code), no.text);
@@ -130,7 +146,7 @@ try {
   });
 
   await step('a calling list is uploaded as a campaign', async () => {
-    const r = await call('POST', '/api/v1/campaigns', { headers: clinicKey, body: { name: 'Smoke recall list', agent: 'recall_reminder', csv: 'phone,customer_name\n9812300021,Asha\n9812300022,Vikram\n9812300011,Sunita\n', start: false } });
+    const r = await call('POST', '/api/v1/campaigns', { headers: clinicKey, body: { name: 'Smoke recall list', agent: 'recall_reminder', csv: 'phone,customer_name,reason\n9812300021,Asha,dental check-up\n9812300022,Vikram,dental check-up\n9812300011,Sunita,dental check-up\n', start: false } });
     assert.equal(r.status, 201, r.text); assert.equal(r.json.campaign.total, 3);
   });
 
@@ -144,7 +160,7 @@ try {
     assert.match(a.number, /^TCC\/\d\d-\d\d\/\d{4}$/); assert.equal(a.taxType, 'CGST+SGST'); assert.equal(a.total, 18880);
     assert.equal(b.taxType, 'IGST', 'a client in another state is charged IGST'); assert.notEqual(a.number, b.number);
     const page = await call('GET', a.url.replace(/^https?:\/\/[^/]+/, ''));
-    assert.equal(page.status, 200); assert.match(page.text, /Tax invoice/i); assert.match(page.text, /08ABCDE1234F1Z5/);
+    assert.equal(page.status, 200); assert.match(page.text, /Tax invoice/i); assert.match(page.text, /08ABCDE1234F1Z0/);
     assert.equal((await call('GET', `/invoice/${clinic}/${month}?t=forged`)).status, 404, 'a forged link reveals nothing');
     const mine = (await call('GET', '/api/v1/invoices', { headers: clinicKey })).json.invoices;
     assert.equal(mine[0].economics, undefined, 'a client never sees your margin');
@@ -171,10 +187,10 @@ try {
   });
 
   console.log(`\nSmoke test passed: ${n} steps.\n`);
-  stop();
+  await stop();
 } catch (e) {
   console.error(`\nSmoke test FAILED at step ${n + 1}:\n`, e);
   if (log.trim()) console.error('\n--- server output ---\n' + log.slice(-3000));
-  stop();
+  await stop();
   process.exitCode = 1;
 }

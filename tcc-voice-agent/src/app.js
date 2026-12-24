@@ -2,16 +2,17 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cfg } from './config/env.js';
-import { securityHeaders, accessLog, rateLimit, adminOnly, tenant, errorHandler, wrap } from './middleware.js';
+import { securityHeaders, accessLog, rateLimit, keyRateLimit, adminOnly, tenant, errorHandler, wrap } from './middleware.js';
 import { publicApi } from './routes/public.js';
 import { webhooks } from './routes/webhooks.js';
 import { adminApi } from './routes/admin.js';
-import { tenantApi } from './routes/tenant.js';
+import { tenantApi, phoneFrom, subject, NEED_PHONE } from './routes/tenant.js';
 import { placeCall } from './services/calls.js';
 import * as compliance from './services/compliance.js';
 import * as billing from './services/billing.js';
 import { getClient } from './services/clients.js';
 import { db } from './db/index.js';
+import { audit } from './services/audit.js';
 import { inc, render as renderMetrics } from './util/metrics.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -27,29 +28,38 @@ export function createApp() {
 
   app.use(publicApi);
   app.use('/webhooks', rateLimit({ bucket: 'webhook', perMin: 600 }), webhooks);
-  app.use('/api/admin', rateLimit({ bucket: 'admin' }), adminOnly, adminApi);
-  app.use('/api/v1', rateLimit({ bucket: 'tenant' }), tenant, tenantApi);
-  app.get('/metrics', adminOnly, wrap(async (_req, res) => res.type('text/plain').send(renderMetrics({ clients: await db.count('clients'), calls_stored: await db.count('calls') }))));
+  // The signed-in APIs are limited per API key (see keyRateLimit); webhooks and the public form stay per address.
+  app.use('/api/admin', keyRateLimit({ bucket: 'admin' }), adminOnly, adminApi);
+  app.use('/api/v1', keyRateLimit({ bucket: 'tenant' }), tenant, tenantApi);
+  app.get('/metrics', keyRateLimit({ bucket: 'metrics' }), adminOnly, wrap(async (_req, res) => res.type('text/plain').send(renderMetrics({ clients: await db.count('clients'), calls_stored: await db.count('calls') }))));
 
   // ---- v1.x endpoints, kept so existing n8n workflows and scripts keep working unchanged ----
-  const legacy = rateLimit({ bucket: 'legacy' });
+  const legacy = keyRateLimit({ bucket: 'legacy' });
   app.post('/calls/outbound', legacy, tenant, wrap(async (req, res) => {
     const { agent, to_number, variables = {}, consent_ref } = req.body || {};
     if (!agent) return res.status(400).json({ ok: false, error: 'agent is required' });
     if (!to_number) return res.status(400).json({ ok: false, error: 'valid to_number required (E.164)' });
     const r = await placeCall({ client: req.client, agentKey: agent, to: to_number, vars: variables, consentRef: consent_ref, source: 'api' });
     inc('calls_total', { result: r.ok ? 'placed' : r.blocked ? `blocked_${r.code}` : 'error' });
+    if (r.ok) await audit(req.actor, 'call.place', `${req.client.id}:${r.engine}:${r.callId}`, { agent, source: 'api' });
     res.status(r.ok || r.blocked ? 200 : r.status || 500).json(r);
   }));
   app.post('/optout', legacy, tenant, wrap(async (req, res) => {
-    if (!req.body?.number) return res.status(400).json({ ok: false, error: 'number required' });
-    res.json({ ok: true, suppressed: await compliance.addSuppression(req.client.id, req.body.number, req.body.reason || 'manual') });
+    // Anything that is not a phone number cannot be blocked: say so, rather than answer "ok" with nothing done.
+    const number = phoneFrom(req.body?.number);
+    if (!number) return res.status(400).json({ ok: false, error: NEED_PHONE });
+    const reason = String(req.body.reason || 'manual').slice(0, 60);
+    const suppressed = await compliance.addSuppression(req.client.id, number, reason);
+    await audit(req.actor, 'suppression.add', subject(req.client.id, number), { reason, via: '/optout' });
+    res.json({ ok: true, suppressed });
   }));
-  app.get('/billing', legacy, adminOnly, wrap(async (req, res) => res.json(await billing.portfolio(billing.isMonth(req.query.month) ? req.query.month : undefined))));
+  // The version 1 objects, exactly as they were, with `ok` added so these answer like every other endpoint.
+  app.get('/billing', legacy, adminOnly, wrap(async (req, res) => res.json({ ok: true, ...(await billing.portfolio(billing.isMonth(req.query.month) ? req.query.month : undefined)) })));
   app.get('/billing/:clientId', legacy, adminOnly, wrap(async (req, res) => {
-    if (!(await getClient(req.params.clientId))) return res.status(404).json({ error: `unknown client ${req.params.clientId}` });
+    if (!(await getClient(req.params.clientId))) return res.status(404).json({ ok: false, error: `unknown client ${req.params.clientId}` });
     const m = billing.isMonth(req.query.month) ? req.query.month : billing.monthKey();
-    res.json((await billing.getInvoice(req.params.clientId, m)) || (await billing.computeInvoice(req.params.clientId, m)));
+    const inv = (await billing.getInvoice(req.params.clientId, m)) || (await billing.computeInvoice(req.params.clientId, m));
+    res.json({ ok: !inv.error, ...inv });
   }));
 
   // ---- web UIs: marketing site, reseller console, client portal ----

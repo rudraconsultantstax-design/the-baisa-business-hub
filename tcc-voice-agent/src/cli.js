@@ -3,17 +3,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cfg } from './config/env.js';
+import { cfg, billingConfigProblems, sellerGstinProblem, suppressionWarning, envStr } from './config/env.js';
 import { initDb, db } from './db/index.js';
 import * as clients from './services/clients.js';
 import * as billing from './services/billing.js';
 import { processCallEvent } from './services/events.js';
-import { placeCall } from './services/calls.js';
+import { placeCall, callDocId } from './services/calls.js';
 import { engineStatus } from './engines/index.js';
 import * as bolna from './engines/bolna.js';
 import { agentKeysFor, VERTICALS } from './verticals/index.js';
 import { TIERS } from './config/tiers.js';
-import { inr } from './util/money.js';
+import { inr, prevMonth, monthLabel, stateLabel } from './util/money.js';
 import { VERSION } from './version.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,28 +30,44 @@ const HELP = `TCC Voice Agent v${VERSION}
   client:key <clientId>           Replace a client's API key
   provision <clientId|all>        Create or update the client's assistants on its voice engine
   webhooks <clientId>             Print the Bolna webhook link for each assistant
-  invoices [YYYY-MM] [--finalize] Print the month's invoices; --finalize issues numbered invoices
-  demo-data                       Fill the demo clients with sample calls (dry run only)
+  invoices [YYYY-MM]              Preview a month's invoices (the running month if none is given)
+  invoices [YYYY-MM] --finalize   Issue numbered invoices: for last month if none is given. A month that is
+                                  still running needs --force as well; a month that has not started is refused
+  demo-data                       Add sample calls for this month to EVERY active client, your own account and
+                                  real clients included: they appear in call lists, statistics and usage, and so
+                                  on the next invoice. For showing the product on a trial installation (dry run only)
 
 Verticals: ${Object.keys(VERTICALS).join(', ')}    Tiers: ${Object.keys(TIERS).join(', ')}`;
 
 async function doctor() {
   const e = engineStatus();
   let dbOk = false; try { await db.ping(); dbOk = true; } catch { /* reported below */ }
+  // What storage itself says a person has to put right (a counters file that is missing or behind the invoices).
+  let storeProblems = []; try { storeProblems = (await db.problems()).map((p) => p.message); } catch { /* storage is not reachable: said above */ }
   const s = cfg.seller;
+  const numberProblem = billing.invoiceNumberProblem();
+  const gstinProblem = sellerGstinProblem(), optOutExpiry = suppressionWarning();
+  const sellerProblems = billingConfigProblems().filter((p) => p !== numberProblem && p !== gstinProblem);
+  // [what, ok, note, must be right before going live]
+  let outdated = []; try { outdated = await clients.findOutdatedAssistants({ mark: false }); } catch { /* storage is not reachable: said above */ }
   const checks = [
-    ['Storage reachable', dbOk, `${db.kind}${db.kind === 'file' ? ' — fine for one server; set DATABASE_URL for Postgres' : ''}`],
-    ['INTERNAL_API_KEY set (20+ characters)', cfg.adminKey.length >= 20, 'admin console and API'],
-    ['BOLNA_WEBHOOK_TOKEN set (20+ characters)', cfg.webhookSecret.length >= 20, 'signs every webhook link'],
-    ['PUBLIC_BASE_URL is https', /^https:\/\//.test(cfg.publicBaseUrl), cfg.publicBaseUrl],
-    ['A voice engine is connected', Object.values(e).includes('live'), `bolna=${e.bolna}, elevenlabs=${e.elevenlabs}${cfg.dryRun ? ' (DRY_RUN=true)' : ''}`],
+    ['Storage reachable', dbOk, `${db.kind}${db.kind === 'file' ? ' — fine for one server; set DATABASE_URL for Postgres' : ''}`, true],
+    ['Invoice numbers can be given out', !storeProblems.length, storeProblems.join(' ') || 'the stored counter agrees with the invoices already issued', true],
+    ['INTERNAL_API_KEY set (20+ characters)', cfg.adminKey.length >= 20, 'admin console and API', true],
+    ['BOLNA_WEBHOOK_TOKEN set (20+ characters)', cfg.webhookSecret.length >= 20, 'signs every webhook link', true],
+    ['PUBLIC_BASE_URL is https', /^https:\/\//.test(cfg.publicBaseUrl), cfg.publicBaseUrl, true],
+    ['A voice engine is connected', Object.values(e).includes('live'), `bolna=${e.bolna}, elevenlabs=${e.elevenlabs}${cfg.dryRun ? ' (DRY_RUN=true)' : ''}`, true],
+    ['Assistants on the engine are up to date', !outdated.length, outdated.length ? `behind this version: ${outdated.slice(0, 5).map((c) => c.id).join(', ')}${outdated.length > 5 ? ` and ${outdated.length - 5} more` : ''}. Run "node src/cli.js provision all"` : 'they hold the current scripts and questions'],
     ['ElevenLabs webhook secret set', e.elevenlabs !== 'live' || !!cfg.elevenWebhookSecret, 'only needed when ElevenLabs is used'],
-    ['Seller GSTIN set', !!s.gstin, 'printed on tax invoices'],
+    ['Seller GSTIN set and valid', !gstinProblem, gstinProblem || 'printed on every tax invoice; no invoice is issued without it'],
+    ['Seller state agrees with the GSTIN', !sellerProblems.length, sellerProblems[0] || `invoices are issued from ${stateLabel(s.stateCode, s.state)}`],
+    ['Invoice numbers fit the GST limit', !numberProblem, numberProblem || `${s.invoicePrefix}/26-27/0001 is ${s.invoicePrefix.length + 11} of 16 characters`, true],
     ['Seller bank or UPI details set', !!(s.bank || s.upi), 'printed on invoices'],
     ['Razorpay connected', !!(cfg.razorpayKeyId && cfg.razorpayKeySecret), 'optional — adds a Pay link to invoices'],
-    ['Team alerts configured', !!(cfg.slackWebhook || (cfg.escalationWhatsapp && process.env.INTERAKT_TPL_TEAM_ALERT)), 'Slack webhook, or WhatsApp template + number'],
+    ['Team alerts configured', !!(cfg.slackWebhook || (cfg.escalationWhatsapp && envStr('INTERAKT_TPL_TEAM_ALERT'))), 'Slack webhook, or WhatsApp template + number'],
     ['DND scrub service connected', !!cfg.dndScrubUrl, 'optional layer for sales calls (consent is always required)'],
     ['DLT enforced for sales calls', cfg.requireDltForPromo, 'automatic in production'],
+    ['Do-not-call requests are kept for good', !optOutExpiry, optOutExpiry || 'a number stays blocked until your team removes it'],
   ];
   out(`\nTCC Voice Agent v${VERSION} — configuration check\n`);
   for (const [name, ok, note] of checks) out(`  ${ok ? '✓' : '✗'} ${name.padEnd(40)} ${note}`);
@@ -60,32 +76,50 @@ async function doctor() {
   for (const c of all) {
     const ag = await clients.listAgents(c.id);
     const want = agentKeysFor(c).length;
-    out(`    ${c.id.padEnd(22)} ${c.engine.padEnd(11)} assistants ${ag.filter((a) => !a.dryRun).length}/${want} live${ag.some((a) => a.dryRun) ? ` (${ag.filter((a) => a.dryRun).length} simulated)` : ''}`);
+    // Simulated is decided by the made-up id, not by the stored flag: older versions cleared the flag and kept the id.
+    const simulated = ag.filter(clients.isSimulated).length;
+    out(`    ${c.id.padEnd(22)} ${c.engine.padEnd(11)} assistants ${ag.length - simulated}/${want} live${simulated ? ` (${simulated} simulated)` : ''}`);
   }
-  const must = checks.slice(0, 5).filter(([, ok]) => !ok).length;
+  const must = checks.filter(([, ok, , required]) => required && !ok).length;
   out(must ? `\n  ${must} required item(s) missing — see docs/GO-LIVE.md\n` : '\n  Ready to take real calls.\n');
   return must ? 1 : 0;
 }
 
 async function invoices() {
-  const month = args[0] || billing.monthKey();
-  if (!billing.isMonth(month)) { out('Month must look like 2026-07'); return 1; }
-  const rows = flags.finalize ? await billing.finalizeAll(month, { actor: 'cli' }) : (await billing.portfolio(month)).invoices;
-  out(`\nInvoices for ${month}${flags.finalize ? ' (issued)' : ' (preview — add --finalize to issue)'}\n`);
+  const running = billing.monthKey();
+  const issue = !!flags.finalize;
+  // Issuing is final. With no month given it is the last finished month, never the one still running.
+  const month = args[0] || (issue ? prevMonth(running) : running);
+  if (!billing.isMonth(month)) { out('The month must look like 2026-07.'); return 1; }
+  if (issue) {
+    if (month > running) { out(`${monthLabel(month)} has not started yet, so there is nothing to invoice.`); return 1; }
+    if (month === running && !flags.force) { out(`${monthLabel(month)} is not over yet. Invoices are issued once a month has ended.\nTo issue the running month early on purpose, run the command again with --force.`); return 1; }
+    if (billing.issuingProblem()) { out(billing.issuingProblem()); return 1; } // a prefix that cannot be filed, or no valid seller GSTIN
+  }
+  const rows = issue ? await billing.finalizeAll(month, { actor: 'cli' }) : (await billing.portfolio(month)).invoices;
+  out(`\nInvoices for ${monthLabel(month)}${issue ? ' (issued)' : ' (preview — add --finalize to issue)'}\n`);
+  let failed = 0;
   for (const i of rows) {
-    if (i.error) { out(`  ! ${i.error}`); continue; }
-    out(`  ${(i.number || 'draft').padEnd(16)} ${i.client.slice(0, 28).padEnd(28)} ${i.tier.padEnd(10)} ${String(i.minutes).padStart(8)} min  ${inr(i.total).padStart(11)}  ${i.taxType.padEnd(9)} margin ${i.economics.marginPct}%${i.economics.lowMargin ? '  LOW' : ''}`);
+    if (i.error) { failed++; out(`  ! ${i.error}`); continue; }
+    if (i.skipped) { out(`  ${'-'.padEnd(16)} ${String(i.client).slice(0, 28).padEnd(28)} not invoiced: ${i.notBillable || i.skipped}`); continue; }
+    out(`  ${(i.number || 'draft').padEnd(16)} ${String(i.client).slice(0, 28).padEnd(28)} ${i.tier.padEnd(10)} ${String(i.monthMinutes ?? i.minutes).padStart(8)} min  ${inr(i.total).padStart(11)}  ${i.taxType.padEnd(9)} margin ${i.economics.marginPct}%${i.economics.lowMargin ? '  LOW' : ''}`);
+    if (!i.number) for (const w of i.warnings || []) out(`      check: ${w}`);
   }
   const p = await billing.portfolio(month);
-  out(`\n  ${p.clients} clients · MRR ${inr(p.mrr)} · billed ${inr(p.billed)} · profit ${inr(p.monthlyProfit)} · awaiting payment ${inr(p.outstanding)}\n`);
+  // Numbers taken from the series that are on no invoice, so a gap in the list above explains itself.
+  for (const u of p.unusedNumbers) out(`  ${String(u.number).padEnd(16)} ${String(u.client || u.clientId || '').slice(0, 28).padEnd(28)} not used: ${u.why}`);
+  out(`\n  ${p.clients} clients · MRR ${inr(p.mrr)} · issued ${inr(p.issuedTotal)} · still in draft ${inr(p.draftTotal)} · profit ${inr(p.monthlyProfit)} · awaiting payment ${inr(p.outstanding)}\n`);
   const dir = cfg.dataDir || path.join(__dirname, '..', 'data');
   fs.mkdirSync(dir, { recursive: true });
-  const csv = [['invoice', 'client', 'tier', 'month', 'minutes', 'base', 'overage', 'setup', 'taxable', 'cgst', 'sgst', 'igst', 'total', 'status', 'cost', 'profit', 'margin_pct'],
-    ...p.invoices.map((i) => [i.number || '', `"${i.client.replace(/"/g, '""')}"`, i.tier, i.month, i.minutes, i.lineItems.base, i.lineItems.overage, i.lineItems.setup, i.subtotal, i.cgst, i.sgst, i.igst, i.total, i.status, i.economics.cost, i.economics.profit, i.economics.marginPct])];
+  const quoted = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  // One row per invoice, then one per number that was taken and is on no invoice (status "not used", the reason in `note`).
+  const csv = [['invoice', 'client', 'tier', 'month', 'minutes', 'base', 'overage', 'setup', 'taxable', 'cgst', 'sgst', 'igst', 'total', 'status', 'cost', 'profit', 'margin_pct', 'invoice_date', 'place_of_supply', 'note'],
+    ...p.invoices.map((i) => [i.number || '', quoted(i.client), i.tier, i.month, i.monthMinutes ?? i.minutes, i.lineItems.base, i.lineItems.overage, i.lineItems.setup, i.subtotal, i.cgst, i.sgst, i.igst, i.total, i.status, i.economics.cost, i.economics.profit, i.economics.marginPct, i.invoiceDate || '', i.placeOfSupply, '']),
+    ...p.unusedNumbers.map((u) => [u.number, quoted(u.client || u.clientId), '', u.month, '', '', '', '', '', '', '', '', '', 'not used', '', '', '', String(u.at || '').slice(0, 10), '', quoted(u.why)])];
   const file = path.join(dir, `invoices-${month}.csv`);
   fs.writeFileSync(file, csv.map((r) => r.join(',')).join('\n') + '\n');
   out(`  Wrote ${file}\n`);
-  return 0;
+  return failed ? 1 : 0;
 }
 
 // Realistic sample traffic so the console and portal can be shown to a prospect before go-live.
@@ -97,7 +131,7 @@ async function demoData() {
     ['user: 5. service bahut acchi thi, dhanyavad', {}, 40], ['user: mujhe manager se baat karni hai, galat charge laga hai', {}, 95], ['user: price kitna hai, whatsapp par bhej do', { name: 'Pooja' }, 110],
     ['', {}, 3], ['user: 2. bahut wait karna pada', {}, 38],
   ];
-  let n = 0;
+  let stored = 0, already = 0, refused = 0, unsigned = false;
   const now = Date.now();
   for (const c of (await clients.listClients()).filter((x) => x.status === 'active')) {
     const keys = agentKeysFor(c);
@@ -110,16 +144,26 @@ async function demoData() {
       const inbound = key === 'receptionist';
       const failed = !inbound && i % 9 === 4;
       const id = `demo-${c.id}-${i}`;
-      await processCallEvent(bolna.parseWebhook({
+      if (await db.get('calls', callDocId('bolna', id))) { already++; continue; } // from an earlier run: left as it is
+      const evt = bolna.parseWebhook({
         body: failed ? { id, status: 'no-answer', telephony_data: { to_number: to } }
           : { id, status: 'completed', conversation_duration: sec + (i % 5) * 9, transcript: t ? `assistant: Namaste, main ${c.profile?.persona || 'AI assistant'} bol raha hoon.\n${t}\nassistant: Dhanyavaad, aapka din shubh ho.` : '', extracted_data: ex,
             telephony_data: inbound ? { call_type: 'inbound', from_number: to, to_number: '+911414000000' } : { call_type: 'outbound', to_number: to } },
         query: { client_id: c.id, agent: key, token: bolna.webhookToken(c.id, key) },
-      }), { now: at });
-      n++;
+      });
+      // Sample calls go through the same signed link as real ones, so they are counted by what was really stored.
+      if (evt.unauthorized) { unsigned = true; refused++; continue; }
+      const r = await processCallEvent(evt, { now: at });
+      if (!r?.ok || r.ignored) refused++; else if (r.duplicate) already++; else stored++;
     }
   }
-  out(`Created ${n} sample calls across the active clients.`);
+  if (!stored && !already) {
+    out(unsigned ? 'No sample calls could be stored, because BOLNA_WEBHOOK_TOKEN is not set: sample calls arrive through the same signed link as real calls. Set BOLNA_WEBHOOK_TOKEN (for example with: openssl rand -hex 24) and run this command again.'
+      : refused ? `No sample calls could be stored: all ${refused} were refused. Run "doctor" to check the configuration.`
+        : 'No sample calls were stored, because there is no active client to make them for. Add a client with status active first (client:add --status=active).');
+    return 1;
+  }
+  out(`Stored ${stored} sample call${stored === 1 ? '' : 's'} across the active clients.${already ? ` ${already} from an earlier run were already there and were left as they are.` : ''}${refused ? ` ${refused} could not be stored.` : ''}`);
   return 0;
 }
 
@@ -152,9 +196,17 @@ const run = {
   webhooks: async () => { const c = await clients.getClient(args[0] || 'tcc'); if (!c) { out('Unknown client'); return 1; } for (const k of agentKeysFor(c)) out(`${k.padEnd(18)} ${bolna.webhookUrl(c.id, k)}`); out(`\nElevenLabs (workspace-level, all clients): ${cfg.publicBaseUrl}/webhooks/elevenlabs`); return 0; },
 };
 
-await initDb();
-await clients.seed();
 let code = 1;
-try { code = await (run[cmd] || run.help)(); } catch (e) { console.error('Error:', e.message); }
-await db.close();
+try {
+  await initDb();
+  await clients.seed();
+  code = await (run[cmd] || run.help)();
+} catch (e) {
+  // With file storage only one program can have the data open. When the service is running this tool is
+  // told so in plain words (STORE_LOCKED); so is a data folder that cannot be written to, a DATABASE_URL that is
+  // not a database address, and a counters file that is missing, behind the invoices or cannot be read.
+  // Those sentences are shown as they are, without a stack trace, and nothing is changed.
+  console.error(['STORE_LOCKED', 'STORE_UNUSABLE', 'STORE_LOCK_LOST', 'DATABASE_URL_BAD', 'COUNTERS_UNREADABLE', 'COUNTERS_MISSING', 'COUNTERS_BEHIND'].includes(e?.code) ? e.message : `Error: ${e?.message || e}`);
+}
+await db.close().catch(() => {});
 process.exit(code);

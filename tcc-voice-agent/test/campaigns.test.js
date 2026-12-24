@@ -32,7 +32,7 @@ test('CSV upload: validates, de-duplicates, maps columns to script variables', a
 });
 
 test('dialer paces calls, retries no-answers, and completes', async () => {
-  const list = Array.from({ length: 5 }, (_, i) => ({ to: `98292000${String(i).padStart(2, '0')}`, vars: { customer_name: `C${i}` } }));
+  const list = Array.from({ length: 5 }, (_, i) => ({ to: `98292000${String(i).padStart(2, '0')}`, vars: { customer_name: `C${i}`, return_type: 'GSTR-3B', due_date: '20 Aug' } }));
   const c = await campaigns.createCampaign({ clientId: 'tcc', name: 'Paced', agentKey: 'gst_reminder', contacts: list, ratePerMin: 4, maxAttempts: 2, retryMinutes: 60, startAt: T0 });
   assert.deepEqual(await tick(at(0)), { campaigns: 0, dialed: 0, blocked: 0, retried: 0, completed: 0 }, 'drafts are not dialed');
   await campaigns.setCampaignStatus(c.id, 'start');
@@ -71,7 +71,7 @@ test('dialer paces calls, retries no-answers, and completes', async () => {
 });
 
 test('"call me tomorrow" is honoured: the contact is rung again the next day', async () => {
-  const c = await campaigns.createCampaign({ clientId: 'demo-realtors', name: 'Later', agentKey: 'site_visit', contacts: [{ to: '9829700001' }, { to: '9829700002' }], ratePerMin: 60, maxAttempts: 2, startAt: T0, start: true });
+  const c = await campaigns.createCampaign({ clientId: 'demo-realtors', name: 'Later', agentKey: 'site_visit', contacts: [{ to: '9829700001' }, { to: '9829700002' }], defaultVars: { project: 'Demo Residency', date: 'Sunday', time: '4' }, ratePerMin: 60, maxAttempts: 2, startAt: T0, start: true });
   await tick(at(0));
   let rows = await contacts(c.id);
   await finish('demo-realtors', 'site_visit', rows[0].callId, { transcript: 'user: abhi busy hoon, kal subah call karna' });
@@ -89,7 +89,7 @@ test('"call me tomorrow" is honoured: the contact is rung again the next day', a
 
 test('large lists are dialed in upload order', async () => {
   const list = Array.from({ length: 12 }, (_, i) => ({ to: `98296000${String(i).padStart(2, '0')}` }));
-  const c = await campaigns.createCampaign({ clientId: 'demo-realtors', name: 'Order', agentKey: 'site_visit', contacts: list, ratePerMin: 60, startAt: T0, start: true });
+  const c = await campaigns.createCampaign({ clientId: 'demo-realtors', name: 'Order', agentKey: 'site_visit', contacts: list, defaultVars: { project: 'Demo Residency', date: 'Sunday', time: '4' }, ratePerMin: 60, startAt: T0, start: true });
   assert.equal((await tick(at(0))).dialed, 12);
   const rows = await contacts(c.id);
   assert.deepEqual(rows.map((r) => r.to), list.map((l) => '+91' + l.to));
@@ -101,7 +101,7 @@ test('campaigns respect the calling window, consent and suppression', async () =
   process.env.CALL_WINDOW_START = '9'; process.env.CALL_WINDOW_END = '21';
   try {
     const night = new Date('2026-07-15T17:00:00Z'); // 22:30 IST
-    const c = await campaigns.createCampaign({ clientId: 'tcc', name: 'Promo', agentKey: 'reactivation', start: true, ratePerMin: 60, startAt: T0,
+    const c = await campaigns.createCampaign({ clientId: 'tcc', name: 'Promo', agentKey: 'reactivation', defaultVars: { service: 'GST filing' }, start: true, ratePerMin: 60, startAt: T0,
       contacts: [{ to: '9829300001', consentRef: 'form-1' }, { to: '9829300002' }, { to: '9829300003', consentRef: 'form-3' }] });
     assert.equal((await tick(night)).dialed, 0, 'nothing is dialed at night');
     assert.ok((await contacts(c.id)).every((r) => r.status === 'queued'), 'contacts stay queued for the morning');
@@ -149,6 +149,7 @@ test('scheduler: retention purge and month-end invoicing run once', async () => 
   assert.equal((await db.get('calls', 'bolna:new-1')).transcript, 'recent talk');
   assert.equal((await purgeExpired()).purged, 0);
 
+  for (const c of await db.list('clients', { where: { status: 'active' } })) await db.patch('clients', c.id, { createdAt: '2026-04-01T00:00:00.000Z', activatedAt: '2026-04-01T00:00:00.000Z' }); // paying clients since April, so August is billed
   await billing.recordUsage({ clientId: 'demo-dental', callId: 'aug-1', seconds: 600, now: new Date('2026-08-10T06:00:00Z') });
   const first = await runOnce(new Date('2026-09-01T02:00:00Z')); // 1 Sep, 07:30 IST
   assert.ok(first.invoiced >= 3);

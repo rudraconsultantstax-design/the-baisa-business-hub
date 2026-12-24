@@ -13,7 +13,7 @@
       "typeVersion": 1.1,
       "position": [240, 300],
       "webhookId": "d2e3f4a5-b2c3-4d01-8e01-2000000000c1",
-      "notes": "Point your website lead form OR a Zoho CRM 'lead created' automation/webhook here. Expects POST JSON { name, phone, source, interest }. URL after import: https://<your-n8n>/webhook/tcc-new-lead (use /webhook-test/ while building). Default responseMode replies immediately, then the flow fires the call.",
+      "notes": "Point your website lead form OR a Zoho CRM 'lead created' automation/webhook here. Expects POST JSON { name, phone, interest, consent_ref }. interest is what the person enquired about (the assistant says it); consent_ref is your record of their permission to be called. URL after import: https://<your-n8n>/webhook/tcc-new-lead (use /webhook-test/ while building). Default responseMode replies immediately, then the flow asks for the call.",
       "notesInFlow": true
     },
     {
@@ -44,6 +44,16 @@
                 "operation": "notEmpty",
                 "singleValue": true
               }
+            },
+            {
+              "id": "wf2-cond-interest",
+              "leftValue": "={{ $json.body.interest }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
             }
           ],
           "combinator": "and"
@@ -51,11 +61,11 @@
         "options": {}
       },
       "id": "d2e3f4a5-b2c3-4d01-8e01-2000000000b2",
-      "name": "Phone Present?",
+      "name": "Phone, Consent and Interest Present?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [460, 300],
-      "notes": "Guard: continue only if BOTH phone AND consent_ref are present (enforced below). Lead qualification is a PROMOTIONAL call - only leads who captured consent proceed. The 'true' output goes to the call; 'false' goes to Skipped.",
+      "notes": "Guard: continue only if phone, consent_ref AND interest are all present. Lead qualification is a sales call: the voice service refuses it without recorded consent, and refuses any call whose script would have an empty blank (interest). The 'true' output goes to the call; 'false' goes to Skipped.",
       "notesInFlow": true
     },
     {
@@ -76,7 +86,7 @@
             },
             {
               "id": "wf2-set-name",
-              "name": "lead_name",
+              "name": "customer_name",
               "value": "={{ $json.body.name }}",
               "type": "string"
             },
@@ -84,12 +94,6 @@
               "id": "wf2-set-interest",
               "name": "interest",
               "value": "={{ $json.body.interest }}",
-              "type": "string"
-            },
-            {
-              "id": "wf2-set-source",
-              "name": "source",
-              "value": "={{ $json.body.source }}",
               "type": "string"
             },
             {
@@ -107,7 +111,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.3,
       "position": [680, 200],
-      "notes": "Thin mapping. Builds payload: agent=lead_qualify, to_number=phone, variables name/interest/source, consent_ref=web_form. consent_ref should reference where/when consent was captured.",
+      "notes": "Thin mapping. Builds the call: agent=lead_qualify, to_number=phone, the blanks of that assistant's script (customer_name, optional; interest, required) and consent_ref. consent_ref should point to where and when consent was captured, such as a form submission id.",
       "notesInFlow": true
     },
     {
@@ -123,7 +127,7 @@
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ client_id: 'tcc', agent: $json.agent, to_number: $json.to_number, variables: { name: $json.lead_name, interest: $json.interest, source: $json.source }, consent_ref: $json.consent_ref, check_dnd: true }) }}",
+        "jsonBody": "={{ JSON.stringify({ client_id: $env.TCC_CLIENT_ID || undefined, agent: $json.agent, to_number: $json.to_number, variables: { customer_name: $json.customer_name, interest: $json.interest }, consent_ref: $json.consent_ref }) }}",
         "options": {}
       },
       "id": "d2e3f4a5-b2c3-4d01-8e01-2000000000b4",
@@ -131,7 +135,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
       "position": [900, 200],
-      "notes": "Calls the backend middleware, which enforces consent + DND + the 9am-9pm window - n8n only triggers. IMPORTANT: promotional calls require prior consent and DND scrubbing; make sure the middleware holds a valid consent record for this number (check_dnd=true asks it to verify). Base URL http://tcc-voice-backend:3000 is a docker-compose placeholder - change here or use env ={{ $env.TCC_BACKEND_URL }}/calls/outbound.",
+      "notes": "Asks the voice service to place the call; the service applies its calling rules - n8n only triggers. Env vars: TCC_VOICE_URL (the service address), TCC_API_KEY (a client API key, or your admin key) and, with the admin key only, TCC_CLIENT_ID (the client the calls are for; empty = your own account tcc). With a client key leave TCC_CLIENT_ID empty. This is a sales call: in production the service also asks for the client's DLT entity ID and 140-series header, and it looks at the Do Not Disturb register only if a scrub service is connected to it (DND_SCRUB_URL). A call stopped by a rule is answered HTTP 200 with ok:false, a code such as NO_CONSENT or OUTSIDE_WINDOW, and a reason. The consent_ref is taken on trust: sending it is your statement that this person agreed to be called.",
       "notesInFlow": true
     },
     {
@@ -141,17 +145,17 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [1120, 200],
-      "notes": "Lead qualification call queued with the backend.",
+      "notes": "The request was sent. Look at ok in the answer: true means the call was placed; false means a calling rule stopped it, and reason says which.",
       "notesInFlow": true
     },
     {
       "parameters": {},
       "id": "d2e3f4a5-b2c3-4d01-8e01-2000000000b6",
-      "name": "Skipped - No Phone",
+      "name": "Skipped - Incomplete Lead",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [680, 420],
-      "notes": "Skipped: no phone number on the lead, nothing sent to the backend.",
+      "notes": "Skipped: the lead has no phone number, no consent reference or no interest, so nothing was sent to the voice service.",
       "notesInFlow": true
     }
   ],
@@ -160,14 +164,14 @@
       "main": [
         [
           {
-            "node": "Phone Present?",
+            "node": "Phone, Consent and Interest Present?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Phone Present?": {
+    "Phone, Consent and Interest Present?": {
       "main": [
         [
           {
@@ -178,7 +182,7 @@
         ],
         [
           {
-            "node": "Skipped - No Phone",
+            "node": "Skipped - Incomplete Lead",
             "type": "main",
             "index": 0
           }

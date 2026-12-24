@@ -4,6 +4,8 @@
   --glaze:#F7F9FB; --paper:#FFFFFF; --ink:#14203F; --ink-2:#4A5677; --line:#D9DFEC;
   --cobalt:#1E3A9F; --cobalt-d:#152B78; --cobalt-t:#E8EDFB;
   --turq:#12978F; --turq-t:#DDF3F1; --marigold:#F2B01E; --marigold-t:#FDF1CF; --rose:#FBE6E3; --rose-d:#C2574B;
+  /* Text steps of turquoise and rose: the fills and rules above are too light to read as words (measured, 4.5:1 or better on paper, glaze and rose). */
+  --turq-text:#0E7872; --rose-text:#A8443A;
   --font:"Anek Latin","Noto Sans Devanagari","Nirmala UI","Kohinoor Devanagari",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:48px; --s8:72px; --s9:112px;
 }
@@ -20,14 +22,18 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn.quiet{background:transparent;color:var(--cobalt)}
 .btn.quiet:hover{background:var(--cobalt-t)}
 .btn.small{min-height:34px;padding:0 var(--s3);font-size:15px}
-.btn.danger{background:transparent;border-color:var(--rose-d);color:var(--rose-d)}
+.btn.danger{background:transparent;border-color:var(--rose-d);color:var(--rose-text)}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
-.field{display:grid;gap:6px}
+.field{display:grid;gap:6px;align-content:start}
 .field label,.field .lab{font-weight:600;font-size:15px}
 .field input,.field select,.field textarea{min-height:44px;padding:10px 12px;border:1.5px solid #B9C2D8;border-radius:4px;background:var(--paper);width:100%}
 .field textarea{min-height:96px;resize:vertical}
 .field .hint{font-size:14px;color:var(--ink-2)}
+/* A locked box still has to be read: the browser's own grey is too faint. */
+.field select:disabled,.field input:disabled,.field textarea:disabled{opacity:1;color:var(--ink-2);background:var(--glaze);cursor:not-allowed}
 .num{font-variant-numeric:tabular-nums}
 .muted{color:var(--ink-2)}
+/* Components set their own display, which would otherwise beat the hidden attribute. */
+[hidden]{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}

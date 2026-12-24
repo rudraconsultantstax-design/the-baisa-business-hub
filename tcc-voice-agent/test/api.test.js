@@ -33,7 +33,7 @@ test('admin API requires the admin key', async () => {
 });
 
 test('onboarding a client returns a one-time API key and provisions its agents', async () => {
-  const r = await env.post('/api/admin/clients', { name: 'Gulab Sarees', vertical: 'ecommerce', tier: 'growth', gstin: '08ABCDE1234F1Z5', phone: '98290 00001' }, ADMIN);
+  const r = await env.post('/api/admin/clients', { name: 'Gulab Sarees', vertical: 'ecommerce', tier: 'growth', gstin: '08ABCDE1234F1Z0', phone: '98290 00001' }, ADMIN);
   assert.equal(r.status, 201); assert.match(r.json.apiKey, /^tcck_/); assert.match(r.json.eventSecret, /^whsec_/);
   assert.equal(r.json.client.id, 'gulab-sarees'); assert.equal(r.json.client.status, 'trial'); assert.equal(r.json.client.phone, '+919829000001');
   assert.equal(r.json.client.apiKeyHash, undefined, 'hash never leaves the server'); assert.equal(r.json.client.eventSecret, undefined);
@@ -134,7 +134,7 @@ test('webhook security and robustness', async () => {
   const bad = await env.call('POST', `/webhooks/bolna?client_id=tcc&agent=receptionist&token=whsec-test`, { raw: '{not json', headers: { 'content-type': 'application/json' } });
   assert.equal(bad.status, 200); assert.equal(bad.json.ok, false);
   assert.equal((await hook('ghost', 'receptionist', bolnaEvent())).json.ok, false);
-  const failed = await env.post('/api/v1/calls', { agent: 'cod_confirm', to_number: '+919829033333' }, A.h);
+  const failed = await env.post('/api/v1/calls', { agent: 'cod_confirm', to_number: '+919829033333', variables: { order_id: 'GS-1043', amount: '499', city: 'Jaipur' } }, A.h);
   const f = await hook(A.id, 'cod_confirm', { id: failed.json.callId, status: 'no-answer', telephony_data: { to_number: '+919829033333' } });
   assert.ok(f.json.failed);
   assert.equal((await env.get(`/api/v1/calls/bolna/${failed.json.callId}`, A.h)).json.call.status, 'failed');
@@ -148,10 +148,10 @@ test('opt-out on a call suppresses the number for that client only', async () =>
   assert.ok(w.json.optOut && w.json.suppressed); assert.equal(w.json.whatsapp, undefined);
   const again = await env.post('/api/v1/calls', { agent: 'feedback', to_number: n }, A.h);
   assert.ok(again.json.blocked); assert.equal(again.json.code, 'SUPPRESSED');
-  assert.ok((await env.post('/api/v1/calls', { agent: 'appointment', to_number: n }, B.h)).json.ok, 'other tenants unaffected');
+  assert.ok((await env.post('/api/v1/calls', { agent: 'appointment', to_number: n, variables: { expert: 'Dr. Rao', date: 'Monday', time: '11' } }, B.h)).json.ok, 'other tenants unaffected');
   assert.equal((await env.post('/api/v1/calls', { agent: 'feedback', to_number: n }, B.h)).status, 400, 'Reception tier does not include the feedback agent');
   assert.equal((await env.get('/api/v1/suppression', A.h)).json.suppression.length, 1);
-  assert.ok((await env.post('/api/v1/optout', { number: '9829055555' }, A.h)).json.suppressed.until);
+  assert.equal((await env.post('/api/v1/optout', { number: '9829055555' }, A.h)).json.suppressed.until, null, 'a do-not-call request does not expire');
   assert.equal((await env.post('/api/v1/calls', { agent: 'feedback', to_number: '9829055555' }, A.h)).json.code, 'SUPPRESSED');
 });
 
@@ -172,7 +172,7 @@ test('v1.x endpoints keep working for existing n8n workflows', async () => {
   assert.ok(r.json.ok); assert.ok(r.json.execution_id); assert.equal(r.json.client_id, 'tcc');
   assert.equal((await env.post('/calls/outbound', { agent: 'gst_reminder', to_number: '+919829077777' })).status, 401);
   assert.equal((await env.post('/calls/outbound', { client_id: 'tcc', agent: 'lead_qualify', to_number: '+919829088888' }, ADMIN)).json.code, 'NO_CONSENT');
-  assert.ok((await env.post('/calls/outbound', { client_id: 'tcc', agent: 'lead_qualify', to_number: '+919829088888', consent_ref: 'web-1' }, ADMIN)).json.ok);
+  assert.ok((await env.post('/calls/outbound', { client_id: 'tcc', agent: 'lead_qualify', to_number: '+919829088888', consent_ref: 'web-1', variables: { interest: 'GST registration' } }, ADMIN)).json.ok);
   assert.ok((await env.post('/optout', { number: '+919829099999' }, ADMIN)).json.ok);
   assert.equal((await env.get('/billing', ADMIN)).json.mrr, 62000 + 16000 + 6000, 'three seeded clients + Gulab (Growth) + Demo Coaching (Reception)');
   assert.equal((await env.get('/billing/demo-dental', ADMIN)).json.tier, 'Reception');
@@ -227,7 +227,7 @@ test('clients can maintain their own facts; edits flow into the script on re-pro
   const prev = await env.get('/api/v1/agents/receptionist/preview', A.h);
   assert.match(prev.json.spec.systemPrompt, /7-day easy returns/);
   const res = await env.post(`/api/admin/clients/${A.id}/provision`, {}, ADMIN);
-  assert.ok(res.json.results.every((r) => r.action === 'updated'));
+  assert.equal(p.json.assistants, 'updated'); assert.ok(res.json.results.every((r) => r.action === 'unchanged'), 'saving the profile had already sent the change to the assistants');
   assert.ok((await env.post(`/api/admin/clients/${A.id}/provision`, {}, ADMIN)).json.results.every((r) => r.action === 'unchanged'));
 });
 
@@ -242,7 +242,7 @@ test('invoices: finalise, signed public link, razorpay webhook marks paid', asyn
   assert.equal((await env.get(inv.url.replace(/t=.*/, 't=forged'))).status, 404);
   assert.equal((await env.get(inv.url.replace(A.id, 'demo-dental'))).status, 404, 'token is bound to the client');
   process.env.RAZORPAY_WEBHOOK_SECRET = 'rzp-secret';
-  const body = JSON.stringify({ event: 'payment_link.paid', payload: { payment_link: { entity: { id: 'plink_1', reference_id: inv.number } }, payment: { entity: { id: 'pay_9' } } } });
+  const body = JSON.stringify({ event: 'payment_link.paid', payload: { payment_link: { entity: { id: 'plink_1', reference_id: inv.number, amount_paid: inv.total * 100 } }, payment: { entity: { id: 'pay_9' } } } });
   assert.equal((await env.call('POST', '/webhooks/razorpay', { raw: body, headers: { 'content-type': 'application/json', 'x-razorpay-signature': 'bad' } })).status, 401);
   const paid = await env.call('POST', '/webhooks/razorpay', { raw: body, headers: { 'content-type': 'application/json', 'x-razorpay-signature': hmac('rzp-secret', body) } });
   assert.ok(paid.json.paid);
@@ -299,7 +299,7 @@ test('production fails closed when secrets are missing', async () => {
 
 test("a call event cannot be pinned on another client", async () => {
   // B places a call; A, holding only its own webhook link, reports that call as finished with a huge duration.
-  const placed = await env.post('/api/v1/calls', { agent: 'appointment', to_number: '+919829077701', variables: { customer_name: 'Om' } }, B.h);
+  const placed = await env.post('/api/v1/calls', { agent: 'appointment', to_number: '+919829077701', variables: { customer_name: 'Om', expert: 'Dr. Rao', date: 'Monday', time: '11' } }, B.h);
   assert.equal(placed.status, 200, placed.text);
   const before = (await env.get('/api/v1/usage', B.h)).json.usage;
   const forged = await hook(A.id, 'feedback', bolnaEvent({ id: placed.json.callId, conversation_duration: 6000, telephony_data: { call_type: 'outbound', to_number: '+919829077701', duration: 6000 } }));

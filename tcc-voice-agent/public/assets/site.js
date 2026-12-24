@@ -71,9 +71,23 @@ fetch('/api/public/catalog').then((r) => r.json()).then((c) => {
   });
   if (c.verticals[0]) showTrade(c.verticals[0], agents);
   plans(c.tiers);
-  if (c.window && c.window.end - c.window.start < 24) $('#rule-window').textContent = `Outgoing calls are made between ${hour(c.window.start)} and ${hour(c.window.end)}, and loan reminders only between 8 am and 7 pm.`;
-  if (c.suppressionDays) $('#rule-stop').textContent = `If someone asks not to be called, their number is blocked at once and stays blocked for ${c.suppressionDays} days.`;
-  if (c.retentionDays) $('#rule-retain').textContent = `Recordings and transcripts are deleted after ${c.retentionDays} days. You can export or erase everything held about any phone number.`;
+  // Calling hours as the software applies them, read from the catalogue: the general hours, and for loan reminders
+  // the narrower of those and the hours kept for lenders (the trade that has the EMI reminder). No hour is written
+  // here as a number of its own, so the page cannot say one thing while the dialer does another.
+  const w = c.window;
+  if (w && Number.isFinite(w.start) && Number.isFinite(w.end)) {
+    const lender = c.verticals.find((v) => v.callWindow && v.agents.includes('emi_reminder'));
+    const from = lender ? Math.max(w.start, lender.callWindow.start) : w.start, to = lender ? Math.min(w.end, lender.callWindow.end) : w.end;
+    const allDay = w.end - w.start >= 24, shorter = to > from && (from !== w.start || to !== w.end);
+    $('#rule-window').textContent = (allDay ? 'On this service outgoing calls can be placed at any hour' : `Outgoing calls are made between ${hour(w.start)} and ${hour(w.end)}`)
+      + (shorter ? `${allDay ? ', but' : ', and'} loan reminders only between ${hour(from)} and ${hour(to)}` : '') + ', India time.';
+  }
+  // A do-not-call request stays until the person asks for it to be removed (the text already on the page).
+  // A number of days is promised only when the server is set to one. The block itself is made when the call's
+  // result arrives, a moment after the call ends: the page says that, not "at once".
+  if (!c.suppressionNeverExpires && Number(c.suppressionDays) > 0) $('#rule-stop').textContent = `If someone asks not to be called, the assistant ends the call. Their number is blocked as soon as the call's result reaches us, a moment after the call ends, and stays blocked for ${c.suppressionDays} days.`;
+  // What the software itself erases, and what it does not hold: the audio stays with the voice provider.
+  if (c.retentionDays) $('#rule-retain').textContent = `After ${c.retentionDays} days the service erases its transcript and summary of each call and its link to the recording. The recording itself is held by the voice provider, under that provider's own retention setting. You can see or erase everything this service holds about any phone number.`;
   if (c.consentText) $('#consent-text').textContent = c.consentText;
   if (c.seller?.name) { $('#brand').textContent = c.seller.name; $('#foot-name').textContent = [c.seller.name, c.seller.phone, c.seller.email].filter(Boolean).join(', '); }
 }).catch(() => { $('#panel').replaceChildren(el('p', { className: 'muted', textContent: 'Examples could not be loaded. Request a demo and we will show you a live call.' })); });

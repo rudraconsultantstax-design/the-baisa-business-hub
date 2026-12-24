@@ -10,9 +10,10 @@ process.env.SEED_DEMO = 'true';
 process.env.SCHEDULER_ENABLED = 'false';
 process.env.RATE_LIMIT_PER_MIN = '100000';
 process.env.SELLER_STATE_CODE = '08';
-process.env.SELLER_GSTIN = '08AAAAA0000A1Z5';
+process.env.SELLER_GSTIN = '08AAAAA0000A1Z2'; // a GSTIN whose check character is right
 delete process.env.DATABASE_URL;
 
+const fs = await import('node:fs');
 const { initDb, db, tmpDir } = await import('../src/db/index.js');
 const { seed } = await import('../src/services/clients.js');
 const { createApp } = await import('../src/app.js');
@@ -20,9 +21,27 @@ const { createApp } = await import('../src/app.js');
 export { db };
 export const ADMIN = { 'x-api-key': 'admin-test-key' };
 
+// Postgres test runs get a schema of their own, named after the run (test/run.mjs sets TEST_RUN_ID and, at the
+// end, drops whatever a crashed test left under that name). Nothing else in the database is ever touched.
+const PG_URL = process.env.TEST_DATABASE_URL;
+export const testSchema = (tag = '') => `vt_${process.env.TEST_RUN_ID || 'solo'}_${tag}${Math.random().toString(36).slice(2, 10)}`;
+async function pgQuery(sql, params) {
+  const [{ default: pg }, { pgSsl }] = await Promise.all([import('pg'), import('../src/db/postgres.js')]);
+  const t = pgSsl(PG_URL);
+  const c = new pg.Client({ connectionString: t.connectionString, ssl: t.ssl });
+  await c.connect();
+  try { return (await c.query(sql, params)).rows; } finally { await c.end(); }
+}
+export const schemaExists = async (name) => (await pgQuery('select 1 from pg_namespace where nspname = $1', [name])).length === 1;
+export async function dropSchema(name) {
+  if (!PG_URL || !/^vt_[a-z0-9_]+$/.test(name)) return; // only ever a schema these tests made
+  await pgQuery(`drop schema if exists ${name} cascade`);
+}
+
 export async function boot({ seedData = true } = {}) {
-  if (process.env.TEST_DATABASE_URL) await initDb({ kind: 'postgres', url: process.env.TEST_DATABASE_URL, schema: 'vt_' + Math.random().toString(36).slice(2, 10) });
-  else await initDb({ kind: 'file', dir: tmpDir() });
+  const storage = PG_URL ? { kind: 'postgres', schema: testSchema() } : { kind: 'file', dir: tmpDir() };
+  if (PG_URL) await initDb({ kind: 'postgres', url: PG_URL, schema: storage.schema });
+  else await initDb({ kind: 'file', dir: storage.dir });
   if (seedData) await seed();
   const server = createApp().listen(0);
   await new Promise((r) => server.once('listening', r));
@@ -34,11 +53,15 @@ export async function boot({ seedData = true } = {}) {
     return { status: res.status, json, text, headers: res.headers };
   };
   return {
-    base, call,
+    base, call, storage,
     get: (p, h) => call('GET', p, { headers: h }),
     post: (p, body, h) => call('POST', p, { body, headers: h }),
     patch: (p, body, h) => call('PATCH', p, { body, headers: h }),
-    close: async () => { await new Promise((r) => server.close(r)); await db.close(); },
+    // Leaves nothing behind: the Postgres schema is dropped, the temporary data folder removed.
+    close: async () => {
+      await new Promise((r) => server.close(r)); await db.close();
+      if (storage.kind === 'postgres') await dropSchema(storage.schema); else fs.rmSync(storage.dir, { recursive: true, force: true });
+    },
   };
 }
 

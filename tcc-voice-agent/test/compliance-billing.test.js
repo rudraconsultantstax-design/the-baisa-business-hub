@@ -9,6 +9,7 @@ import { sent as alerts } from '../src/integrations/notify.js';
 
 const env = await boot();
 test.after(() => env.close());
+for (const c of await db.list('clients')) await db.patch('clients', c.id, { createdAt: '2026-04-01T00:00:00.000Z', activatedAt: '2026-04-01T00:00:00.000Z' }); // paying clients since April: these tests bill July 2026, and nobody is billed for a month before that
 const JULY = new Date('2026-07-15T06:00:00Z'); // 11:30 IST
 const withEnv = async (vars, fn) => { const old = {}; for (const k in vars) { old[k] = process.env[k]; if (vars[k] == null) delete process.env[k]; else process.env[k] = vars[k]; } try { return await fn(); } finally { for (const k in old) { if (old[k] == null) delete process.env[k]; else process.env[k] = old[k]; } } };
 
@@ -74,7 +75,7 @@ test('DND scrub blocks registered numbers and fails closed when the service is d
       const c = await getClient('demo-realtors');
       const n = '+919811100030';
       mode = 'clear'; assert.ok((await compliance.screenOutbound({ client: c, agentKey: 'lead_qualify', toNumber: n, consentRef: 'r', now: JULY })).ok);
-      mode = 'dnd'; assert.ok((await compliance.screenOutbound({ client: c, agentKey: 'lead_qualify', toNumber: n, consentRef: 'r', now: JULY })).ok, 'explicit consent overrides a DND preference');
+      mode = 'dnd'; assert.equal((await compliance.screenOutbound({ client: c, agentKey: 'lead_qualify', toNumber: n, consentRef: 'r', now: JULY })).code, 'DND_BLOCKED', 'a bare reference is not enough for a number on the register');
       mode = 'down'; const r = await compliance.screenOutbound({ client: c, agentKey: 'lead_qualify', toNumber: n, consentRef: 'r', now: JULY });
       assert.equal(r.code, 'DND_UNAVAILABLE'); assert.ok(r.retryable);
       mode = 'down'; assert.ok((await compliance.screenOutbound({ client: c, agentKey: 'appointment', toNumber: n, now: JULY })).ok, 'service calls are not scrubbed');
@@ -116,13 +117,13 @@ test('invoice maths: the Demo Dental worked example (intra-state CGST+SGST)', as
   assert.equal(i.total, 27435); assert.equal(i.amountInWords, 'Rupees Twenty Seven Thousand Four Hundred Thirty Five Only');
   assert.equal(i.economics.cost, 3575); assert.equal(i.economics.profit, 4675); assert.equal(i.economics.marginPct, 56.7);
   assert.equal(i.lines.length, 3);
-  assert.equal((await billing.computeInvoice('demo-dental', '2026-08')).lineItems.setup, 0, 'setup fee billed once');
+  assert.equal((await billing.computeInvoice('demo-dental', '2026-06')).lineItems.setup, 0, 'no setup fee before its month');
   assert.ok((await billing.computeInvoice('nope', '2026-07')).error);
   assert.ok((await billing.computeInvoice('demo-dental', '2026-7')).error);
 });
 
 test('inter-state clients are charged IGST; overrides and low-margin flag', async () => {
-  await updateClient('demo-finance', { gstin: '27ABCDE1234F1Z5' }); // Maharashtra
+  await updateClient('demo-finance', { gstin: '27ABCDE1234F1Z0' }); // Maharashtra
   await billing.recordUsage({ clientId: 'demo-finance', callId: 'mf-1', seconds: 6000 * 60, now: JULY });
   const i = await billing.computeInvoice('demo-finance', '2026-07');
   assert.equal(i.placeOfSupply, '27'); assert.equal(i.taxType, 'IGST');
@@ -134,7 +135,7 @@ test('inter-state clients are charged IGST; overrides and low-margin flag', asyn
 
 test('finalising issues sequential invoice numbers per financial year, once', async () => {
   const a = await billing.finalizeInvoice('demo-dental', '2026-07', { now: new Date('2026-08-01T04:00:00Z') });
-  const b = await billing.finalizeInvoice('demo-finance', '2026-07');
+  const b = await billing.finalizeInvoice('demo-finance', '2026-07', { now: new Date('2026-08-01T05:00:00Z') }); // the series follows the invoice date
   assert.equal(a.number, 'TCC/26-27/0001'); assert.equal(b.number, 'TCC/26-27/0002');
   assert.equal(a.status, 'issued'); assert.equal(a.dueAt.slice(0, 10), '2026-08-08');
   const again = await billing.finalizeInvoice('demo-dental', '2026-07');

@@ -17,7 +17,7 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.1,
       "position": [240, 300],
-      "notes": "Runs daily at 10:00 (cron 0 10 * * *), well inside the 9am-9pm calling window the backend enforces. Set the instance/workflow timezone so 10:00 = IST. Change the cron for a different time.",
+      "notes": "Runs daily at 10:00 (cron 0 10 * * *), inside the default calling hours of the service (9 am to 9 pm India time). Set the instance/workflow timezone so 10:00 = IST. Change the cron for a different time. Outside calling hours the service answers ok:false with code OUTSIDE_WINDOW and places no call.",
       "notesInFlow": true
     },
     {
@@ -31,7 +31,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
       "position": [460, 300],
-      "notes": "PLACEHOLDER data source. Set env var TCC_DUE_LIST_URL to an endpoint returning a JSON array like [{ 'name': 'Acme Traders', 'phone': '+919812345678', 'return_type': 'GSTR-3B', 'due_date': '2026-08-11' }] for clients whose compliance deadline is in the next few days. REPLACE with an n8n Zoho CRM node running a COQL query, or a Google Sheets 'Get Rows' node, or keep HTTP if your backend exposes a due-list endpoint. n8n emits one item per array element; if your source wraps the list (e.g. { data: [...] }) extract the array before the loop.",
+      "notes": "PLACEHOLDER data source: the voice service has no due-list endpoint of its own. Set env var TCC_DUE_LIST_URL to an address of yours returning a JSON array like [{ 'name': 'Acme Traders', 'phone': '+919812345678', 'return_type': 'GSTR-3B', 'due_date': '11 August' }] for clients whose compliance deadline is in the next few days. Every row needs phone, return_type and due_date; name is optional. due_date is spoken as it is written, so write it the way it should be said. Or REPLACE this node with a Zoho CRM node or a Google Sheets 'Get Rows' node. n8n emits one item per array element; if your source wraps the list (e.g. { data: [...] }) extract the array before the loop.",
       "notesInFlow": true
     },
     {
@@ -65,7 +65,7 @@
             },
             {
               "id": "wf1-set-client",
-              "name": "client_name",
+              "name": "customer_name",
               "value": "={{ $json.name }}",
               "type": "string"
             },
@@ -90,7 +90,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.3,
       "position": [900, 400],
-      "notes": "Thin mapping only. Maps each client row to the outbound payload fields: agent=gst_reminder, to_number=phone, and the variables client_name/return_type/due_date. Use agent=payment_reminder instead for overdue-payment campaigns.",
+      "notes": "Thin mapping only. Maps each row to the fields of the call: agent=gst_reminder, to_number=phone, and the blanks of that assistant's script: customer_name (optional), return_type and due_date (both required). Another assistant needs other blanks: payment_reminder needs customer_name, invoice_no, amount and due_date. The full list is in docs/API.md.",
       "notesInFlow": true
     },
     {
@@ -106,7 +106,7 @@
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ client_id: 'tcc', agent: $json.agent, to_number: $json.to_number, variables: { client_name: $json.client_name, return_type: $json.return_type, due_date: $json.due_date }, check_dnd: true }) }}",
+        "jsonBody": "={{ JSON.stringify({ client_id: $env.TCC_CLIENT_ID || undefined, agent: $json.agent, to_number: $json.to_number, variables: { customer_name: $json.customer_name, return_type: $json.return_type, due_date: $json.due_date } }) }}",
         "options": {}
       },
       "id": "c1d2e3f4-a1b2-4c01-8d01-1000000000a5",
@@ -114,7 +114,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
       "position": [1120, 400],
-      "notes": "Calls the backend middleware, which enforces the 9am-9pm window, suppression/DND and consent - n8n only triggers. Base URL http://tcc-voice-backend:3000 is a docker-compose placeholder; change it here or set env TCC_BACKEND_URL and use ={{ $env.TCC_BACKEND_URL }}/calls/outbound.",
+      "notes": "Asks the voice service to place the call; the service applies its calling rules (hours, do-not-call list, daily limit) - n8n only triggers. Env vars: TCC_VOICE_URL (the service address), TCC_API_KEY (a client API key, or your admin key) and, with the admin key only, TCC_CLIENT_ID (the client the calls are for; empty = your own account tcc). With a client key leave TCC_CLIENT_ID empty. A call stopped by a rule is answered HTTP 200 with ok:false and a reason, so the loop carries on. A row with an empty return_type or due_date is answered HTTP 400 (MISSING_VARIABLES) and stops the run, unless you set this node to continue on error. gst_reminder must be on the client's plan (CA and tax trade).",
       "notesInFlow": true
     },
     {
@@ -124,7 +124,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [900, 180],
-      "notes": "End of run. All due clients have been queued with the backend.",
+      "notes": "End of run. Every row was sent to the voice service. Rows it answered with ok:false were not called; the reason is in that row's output.",
       "notesInFlow": true
     }
   ],

@@ -1,24 +1,59 @@
 // Postgres / Supabase adapter. One generic jsonb document table + an atomic counters table,
 // auto-created on first boot. Safe to run alongside other schemas in a shared Supabase project.
+// What is kept, how filters match, how rows are ordered and paged are the file store's own rules (imported from
+// file.js), so both stores answer the same.
+import fs from 'node:fs';
+import { log } from '../util/log.js';
+import { SORT_RE, asDoc, cleanText, collName, docId, filterOf, pageNum, patchOf } from './file.js';
+
 const IDENT = /^[a-z_][a-z0-9_]*$/;          // schema names
-const FIELD = /^[A-Za-z_][A-Za-z0-9_]*$/;     // json field names used for sorting (interpolated, so strictly alphanumeric)
+
+// Which TLS to use for a database URL. Returns the URL without the settings read here (the driver's own parsing
+// would otherwise overrule ours), the `ssl` option for the driver, and a warning to show when nothing checks who
+// answers. The modes mean what they mean for psql:
+//   disable       no TLS — only for a database on a private network (the bundled Docker Compose Postgres)
+//   (none given)  TLS on for any remote host, off for this machine; the certificate is NOT checked
+//   require       TLS, certificate not checked          no-verify   the same, chosen on purpose (no warning)
+//   verify-ca     TLS, certificate checked              verify-full TLS, certificate and host name checked
+// Checking cannot be the default: Supabase's poolers, Amazon RDS, Heroku and others present certificates signed
+// by the provider's own CA, which Node does not trust until that CA file is supplied — the documented connection
+// strings would stop working. So the default stays "encrypted, not checked", says so at start-up, and checking is
+// one setting away: ?sslmode=verify-full (or PGSSLMODE), plus sslrootcert=<file> / PGSSLROOTCERT for a provider CA.
+// Giving a CA file on its own switches certificate checking on.
+export function pgSsl(url, env = process.env) {
+  // Said without repeating the value: it holds the database password.
+  const bad = (why) => Object.assign(new Error(`DATABASE_URL is not a database address (${why}). It should look like postgres://user:password@host:5432/database.`), { code: 'DATABASE_URL_BAD' });
+  let u;
+  try { u = new URL(String(url).trim()); } catch { throw bad('it cannot be read as an address'); }
+  if (!/^(postgres(ql)?|socket):$/.test(u.protocol)) throw bad(`it starts with "${u.protocol}//", which is another kind of database or service`);
+  const take = (k) => { const v = u.searchParams.get(k); u.searchParams.delete(k); return v; };
+  const set = (v) => String(v ?? '').trim(); // a setting left empty or holding only spaces is not set
+  const mode = set(take('sslmode')) || set(env.PGSSLMODE);
+  const caFile = set(take('sslrootcert')) || set(env.PGSSLROOTCERT);
+  const local = ['', 'localhost', '127.0.0.1', '::1', '[::1]'].includes(u.hostname);
+  const connectionString = u.toString();
+  if (mode === 'disable' || set(env.PGSSL) === 'false' || (local && !mode)) return { connectionString, ssl: false, warning: '' };
+  const ca = caFile ? fs.readFileSync(caFile, 'utf8') : '';
+  const check = mode === 'verify-full' ? 'full' : mode === 'verify-ca' || (ca && mode !== 'no-verify') ? 'ca' : '';
+  if (check) return { connectionString, ssl: { rejectUnauthorized: true, ...(ca ? { ca } : {}), ...(check === 'ca' ? { checkServerIdentity: () => undefined } : {}) }, warning: '' };
+  const warning = local || mode === 'no-verify' ? '' : `The connection to the database at ${u.hostname} is encrypted, but the app is not checking that the server is the real one. To check it, add ?sslmode=verify-full to DATABASE_URL; if your provider signs its certificates itself (Supabase, Amazon RDS), also set PGSSLROOTCERT to the CA certificate file it gives you. To keep things as they are and hide this message, add ?sslmode=no-verify.`;
+  return { connectionString, ssl: { rejectUnauthorized: false }, warning };
+}
+// PG_POOL_MAX left empty, or not a whole number of 1 or more, means the default: a pool of 0 could never connect.
+export const poolMax = (v) => { const n = Math.trunc(Number(String(v ?? '').trim() || 10)); return Number.isFinite(n) && n >= 1 ? n : 10; };
+const warned = new Set(); // one reminder per database host, not one per connection pool
 
 export async function createPgDb({ url, schema = 'voice', ssl }) {
   if (!IDENT.test(schema)) throw new Error(`bad schema name "${schema}"`);
   const { default: pg } = await import('pg');
-  // TLS is on for any remote host (Supabase, RDS, …) and off for this machine. `?sslmode=disable` turns it
-  // off for a database on a private network (the bundled Docker Compose Postgres); `?sslmode=verify-full`
-  // also checks the server certificate. The parameter is consumed here so the driver's own parsing cannot disagree.
-  const u = new URL(url);
-  const mode = u.searchParams.get('sslmode'); u.searchParams.delete('sslmode');
-  const local = ['', 'localhost', '127.0.0.1', '::1', '[::1]'].includes(u.hostname);
-  const off = mode === 'disable' || process.env.PGSSL === 'false' || (local && !mode);
+  const tls = pgSsl(url);
+  if (ssl === undefined && tls.warning && !warned.has(tls.warning)) { warned.add(tls.warning); log.warn('db', tls.warning); }
   const pool = new pg.Pool({
-    connectionString: u.toString(),
-    max: Number(process.env.PG_POOL_MAX || 10),
+    connectionString: tls.connectionString,
+    max: poolMax(process.env.PG_POOL_MAX),
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,
-    ssl: ssl ?? (off ? false : { rejectUnauthorized: mode === 'verify-full' }),
+    ssl: ssl ?? tls.ssl,
   });
   pool.on('error', (e) => console.error('[pg] idle client error', e.message));
   const S = schema;
@@ -36,50 +71,60 @@ export async function createPgDb({ url, schema = 'voice', ssl }) {
   await q(`alter table ${S}.counters enable row level security`);
 
   const row = (r) => ({ id: r.id, ...r.data });
+  // The SQL for a filter (see filterOf in file.js), appended after "coll=$1".
+  const cond = (where, params) => {
+    const f = filterOf(where);
+    let sql = '';
+    if (f && Object.keys(f.has).length) { params.push(JSON.stringify(f.has)); sql += ` and data @> $${params.length}::jsonb`; }
+    for (const k of f?.lacks ?? []) { params.push(k); sql += ` and not (data ? $${params.length}::text)`; }
+    return sql;
+  };
 
   return {
     kind: 'postgres',
-    async get(coll, id) { const r = await q(`select data from ${S}.docs where coll=$1 and id=$2`, [coll, String(id)]); return r.rows[0]?.data ?? null; },
+    async get(coll, id) { const r = await q(`select data from ${S}.docs where coll=$1 and id=$2`, [collName(coll), docId(id)]); return r.rows[0]?.data ?? null; },
     async put(coll, id, doc) {
+      const d = asDoc(doc);
       await q(`insert into ${S}.docs(coll,id,data) values($1,$2,$3::jsonb)
-               on conflict (coll,id) do update set data=excluded.data, updated_at=now()`, [coll, String(id), JSON.stringify(doc)]);
-      return doc;
+               on conflict (coll,id) do update set data=excluded.data, updated_at=now()`, [collName(coll), docId(id), JSON.stringify(d)]);
+      return d;
     },
     async insert(coll, id, doc) {
-      const r = await q(`insert into ${S}.docs(coll,id,data) values($1,$2,$3::jsonb) on conflict do nothing`, [coll, String(id), JSON.stringify(doc)]);
+      const r = await q(`insert into ${S}.docs(coll,id,data) values($1,$2,$3::jsonb) on conflict do nothing`, [collName(coll), docId(id), JSON.stringify(asDoc(doc))]);
       return r.rowCount === 1;
     },
     async patch(coll, id, partial) {
-      const r = await q(`update ${S}.docs set data = data || $3::jsonb, updated_at=now() where coll=$1 and id=$2 returning data`, [coll, String(id), JSON.stringify(partial)]);
+      const { set, unset } = patchOf(partial);
+      const r = await q(`update ${S}.docs set data = (data || $3::jsonb) - $4::text[], updated_at=now() where coll=$1 and id=$2 returning data`, [collName(coll), docId(id), JSON.stringify(set), unset]);
       return r.rows[0]?.data ?? null;
     },
-    async del(coll, id) { const r = await q(`delete from ${S}.docs where coll=$1 and id=$2`, [coll, String(id)]); return r.rowCount === 1; },
-    async list(coll, { where, sort = 'at', dir = 'desc', limit, offset = 0 } = {}) {
-      if (!FIELD.test(sort)) throw new Error('bad sort field');
-      const params = [coll];
-      let sql = `select id, data from ${S}.docs where coll=$1`;
-      if (where && Object.keys(where).length) { params.push(JSON.stringify(where)); sql += ` and data @> $${params.length}::jsonb`; }
-      sql += ` order by data->>'${sort}' ${dir === 'asc' ? 'asc' : 'desc'} nulls last, id`;
-      if (limit) { params.push(Number(limit)); sql += ` limit $${params.length}`; }
-      if (offset) { params.push(Number(offset)); sql += ` offset $${params.length}`; }
+    async del(coll, id) { const r = await q(`delete from ${S}.docs where coll=$1 and id=$2`, [collName(coll), docId(id)]); return r.rowCount === 1; },
+    async list(coll, { where, sort = 'at', dir = 'desc', limit, offset } = {}) {
+      if (!SORT_RE.test(sort)) throw new Error('bad sort field');
+      const params = [collName(coll)];
+      let sql = `select id, data from ${S}.docs where coll=$1` + cond(where, params);
+      // collate "C" = code-point order whatever the database's own locale, which is the order the file store uses.
+      sql += ` order by (data->>'${sort}') collate "C" ${dir === 'asc' ? 'asc' : 'desc'} nulls last, id collate "C"`;
+      const lim = pageNum(limit), off = pageNum(offset);
+      if (lim) { params.push(lim); sql += ` limit $${params.length}`; }
+      if (off) { params.push(off); sql += ` offset $${params.length}`; }
       return (await q(sql, params)).rows.map(row);
     },
     async count(coll, where) {
-      const params = [coll];
-      let sql = `select count(*)::int n from ${S}.docs where coll=$1`;
-      if (where && Object.keys(where).length) { params.push(JSON.stringify(where)); sql += ` and data @> $2::jsonb`; }
-      return (await q(sql, params)).rows[0].n;
+      const params = [collName(coll)];
+      return (await q(`select count(*)::int n from ${S}.docs where coll=$1` + cond(where, params), params)).rows[0].n;
     },
     async delWhere(coll, where) {
-      const r = await q(`delete from ${S}.docs where coll=$1 and data @> $2::jsonb`, [coll, JSON.stringify(where || {})]);
-      return r.rowCount;
+      const params = [collName(coll)];
+      return (await q(`delete from ${S}.docs where coll=$1` + cond(where, params), params)).rowCount;
     },
     async counter(name) {
       const r = await q(`insert into ${S}.counters(name,value) values($1,1)
-                         on conflict (name) do update set value = ${S}.counters.value + 1 returning value`, [name]);
+                         on conflict (name) do update set value = ${S}.counters.value + 1 returning value`, [cleanText(String(name))]);
       return Number(r.rows[0].value);
     },
     async ping() { await q('select 1'); return true; },
+    async problems() { return []; }, // counters live in the database beside the records, so they cannot fall out of step with them
     async close() { await pool.end(); },
   };
 }
