@@ -38,7 +38,9 @@ export function explain(e, model = '') {
   const s = e?.status;
   // Google answers a wrong key with 400 "API key not valid", the others with 401 or 403.
   if (s === 401 || s === 403 || (s === 400 && /api[ _-]?key/i.test(JSON.stringify(e.body ?? '')))) return new AiError('AI_KEY', 'The AI service did not accept the key. Check AI_KEY in the server settings: it may be incomplete, or it was replaced or switched off.', ASK_US);
-  if (s === 429) return new AiError('AI_BUSY', 'The free AI allowance is used up for now. Try again in a minute.');
+  // An account without credit gets the same 429 as a busy moment (OpenAI) or a 402. Waiting does not help there.
+  if (s === 402 || (s === 429 && /insufficient_quota/.test(JSON.stringify(e.body ?? '')))) return new AiError('AI_CREDIT', 'The account behind AI_KEY has no credit left at the AI service. Add credit there, or put a free key from Google or Groq in AI_KEY.', ASK_US);
+  if (s === 429) return new AiError('AI_BUSY', 'The free AI allowance is used up for now. Try again in a minute. If that does not help, it is used up for today and comes back tomorrow.');
   if (s === 404) return new AiError('AI_MODEL', `The AI service does not know the model "${model}" or the address. Check AI_MODEL and AI_URL in the server settings, or leave both empty.`, ASK_US);
   if (s >= 400 && s < 500) return new AiError('AI_REFUSED', `The AI service refused the request (${s}). Check AI_MODEL and AI_URL in the server settings, or leave both empty.`, ASK_US);
   if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return new AiError('AI_TIMEOUT', 'The AI took too long to answer. Try again.');

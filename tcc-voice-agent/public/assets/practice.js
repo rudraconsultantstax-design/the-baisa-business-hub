@@ -94,13 +94,15 @@ DEAF['service-not-allowed'] = DEAF['not-allowed'];
 function listener({ lang, onInterim, onSaid, onDeaf }) {
   const R = Recognition(); let rec = null, on = false, quick = 0;
   function begin() {
-    let said = '', why = null; const at = Date.now(), mine = rec = new R();
+    let said = '', soFar = '', why = null; const at = Date.now(), mine = rec = new R();
     mine.lang = lang(); mine.interimResults = true; mine.continuous = false; mine.maxAlternatives = 1;
-    mine.onresult = (e) => { if (rec !== mine) return; let soFar = ''; said = ''; for (const r of e.results) { if (r.isFinal) said += r[0].transcript; soFar += r[0].transcript; } onInterim(soFar.trim()); };
+    mine.onresult = (e) => { if (rec !== mine) return; soFar = ''; said = ''; for (const r of e.results) { if (r.isFinal) said += r[0].transcript; soFar += r[0].transcript; } onInterim(soFar.trim()); };
     mine.onerror = (e) => { if (!['no-speech', 'aborted'].includes(e.error)) why = DEAF[e.error] || DEAF.other; };
     mine.onend = () => {
       if (rec !== mine || !on) return;
-      if (said.trim()) { on = false; rec = null; return onSaid(said.trim()); }
+      // Some browsers end without ever calling the words final. They were heard and shown, so they count.
+      const heard = said.trim() || (why ? '' : soFar.trim());
+      if (heard) { on = false; rec = null; return onSaid(heard); }
       quick = Date.now() - at < 400 ? quick + 1 : 0; // ends again and again at once: it is not going to work
       if (why || quick > 4) { on = false; rec = null; return onDeaf(why || DEAF.other); }
       setTimeout(() => { if (rec === mine && on) begin(); }, 200);
@@ -257,7 +259,7 @@ export async function practiceScreen({ call, reseller = false, name = '', back =
     const effect = (e) => h('li', { class: e.on ? '' : 'off' }, h('b', { text: e.what }), h('span', { text: e.detail }));
     show(
       h('div', { class: 'head' }, h('div', {}, title, h('p', { text: `${agent.label}, ${dur(r.seconds)} minutes. This is what a real call like this would have led to. Nothing was saved.` })), h('div', { class: 'tools' }, again())),
-      r.note ? h('div', { class: 'notice', text: r.note }) : null,
+      r.note ? h('div', { class: 'notice' }, h('p', { text: r.note }), h('div', { class: 'row-actions' }, button('Try again', () => result(agent, history, seconds), 'btn small'))) : null,
       h('div', { class: 'panel' }, h('dl', { class: 'verdict' },
         h('div', {}, h('dt', { text: 'Outcome' }), h('dd', {}, tag(r.outcome))), h('div', {}, h('dt', { text: 'Lead score' }), h('dd', { text: `${r.score} of 100` })), h('div', {}, h('dt', { text: 'Mood' }), h('dd', { text: words(r.sentiment) }))),
       h('p', { class: 'gap', text: r.summary || 'Nobody spoke on this call.' })),

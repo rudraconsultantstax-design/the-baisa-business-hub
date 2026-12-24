@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { boot, db, ADMIN } from './helpers.js';
 import { aiSetup, chat, explain, AiError } from '../src/services/ai.js';
-import { spoken, PER_DAY, resetPractice } from '../src/services/practice.js';
+import { spoken, teamReport, PER_DAY, resetPractice } from '../src/services/practice.js';
 import { createClient, updateClient, getClient } from '../src/services/clients.js';
 import { buildAgentSpec } from '../src/verticals/index.js';
 import { analyzeCall } from '../src/services/analysis.js';
@@ -79,7 +79,7 @@ test('ai: json answers are read with or without a fence, and a service that refu
 });
 test('ai: failures become plain sentences, with one retry and nothing secret in them', async () => {
   answer = () => ({ status: 429, raw: { error: { message: 'quota for key test-key' } } });
-  await assert.rejects(chat({ messages: [] }), (e) => e.message === 'The free AI allowance is used up for now. Try again in a minute.' && e.code === 'AI_BUSY');
+  await assert.rejects(chat({ messages: [] }), (e) => /^The free AI allowance is used up for now\. Try again in a minute\. .*tomorrow/.test(e.message) && e.code === 'AI_BUSY', 'free keys have a limit for the day as well, and then a minute does not help');
   assert.equal(asked.length, 2, 'one retry, not more');
   asked.length = 0; answer = () => ({ status: 401, raw: { error: { message: 'bad key test-key' } } });
   await assert.rejects(chat({ messages: [] }), (e) => /AI_KEY/.test(e.message) && !/test-key/.test(e.message) && !/AI_KEY/.test(e.forClient));
@@ -88,6 +88,10 @@ test('ai: failures become plain sentences, with one retry and nothing secret in 
   answer = () => ({ status: 400, raw: [{ error: { code: 400, message: 'API key not valid. Please pass a valid API key.' } }] });
   await assert.rejects(chat({ messages: [], json: true }), (e) => e.code === 'AI_KEY');
   answer = () => ({ status: 404, raw: {} }); await assert.rejects(chat({ messages: [] }), (e) => /AI_MODEL/.test(e.message));
+  // A paid key without credit is refused with the same 429 as a busy moment (OpenAI) or with a 402: waiting does not help.
+  for (const a of [{ status: 429, raw: { error: { type: 'insufficient_quota', code: 'insufficient_quota' } } }, { status: 402, raw: {} }]) {
+    answer = () => a; await assert.rejects(chat({ messages: [] }), (e) => e.code === 'AI_CREDIT' && /credit/.test(e.message) && !/minute/.test(e.message) && !/AI_KEY/.test(e.forClient));
+  }
   answer = () => ({ status: 500, raw: {} }); await assert.rejects(chat({ messages: [] }), (e) => e.code === 'AI_DOWN');
   answer = () => ({ text: '' }); await assert.rejects(chat({ messages: [] }), (e) => e.code === 'AI_UNUSABLE');
   assert.equal(explain(Object.assign(new Error('x'), { name: 'TimeoutError' })).message, 'The AI took too long to answer. Try again.');
@@ -144,6 +148,13 @@ test('practice reply: only the spoken words come back, and the end of the call i
   assert.ok(line(`${'Yeh ek lamba vakya hai. '.repeat(60)}`).text.length <= 500);
   assert.throws(() => line('   '), AiError);
 });
+test('practice reply: the mark that ends a call is understood however a model writes it, and is never read aloud', () => {
+  const line = (raw) => spoken(raw, { persona: 'Priya', turns: 3 });
+  for (const raw of ['Theek hai (END)', 'Theek hai <END>', 'Theek hai [end of call]', 'Theek hai [END', 'Theek hai END', 'Theek hai [END].']) assert.match(`${line(raw).text}|${line(raw).end}`, /^Theek hai\.?\|true$/, raw);
+  assert.deepEqual(line('We are open until the end.'), { text: 'We are open until the end.', end: false }, 'the plain word is not the mark');
+  assert.deepEqual(line('Dhanyavaad, aapka din shubh ho 🙏🏽😊'), { text: 'Dhanyavaad, aapka din shubh ho', end: true }, 'a voice would read a little picture out by its name');
+  assert.equal(line('क्‍या मदद करूँ?').text, 'क्‍या मदद करूँ?', 'Hindi letters are left as they are');
+});
 test('practice reply: bad requests are refused in plain words before the model is asked', async () => {
   const post = (body, h = KEY) => env.post('/api/v1/practice/reply', body, h);
   const history = talk('Namaste', 'hello');
@@ -160,6 +171,18 @@ test('practice reply: bad requests are refused in plain words before the model i
   }
   assert.equal((await env.call('POST', '/api/v1/practice/reply', { headers: KEY })).status, 400, 'no body at all');
   assert.equal(asked.length, 0);
+});
+test('practice: odd things in a request are never a server error', async () => {
+  const odd = { toString: 1, valueOf: 1 }, history = talk('Namaste', 'hello');
+  const nest = (n) => '['.repeat(n) + ']'.repeat(n);
+  for (const path of ['reply', 'finish']) {
+    for (const over of [{ history: [{ who: 'user', text: odd }] }, { agent: 'lead_qualify', vars: { interest: odd } }, { seconds: odd }, { noted: { summary: odd, answers: { name: odd } } }, { number: odd }, { agent: odd }]) {
+      const r = await env.post(`/api/v1/practice/${path}`, { agent: 'receptionist', history, ...over }, KEY);
+      assert.ok(r.status === 200 || r.status === 400, `${path} ${Object.keys(over)}: ${r.status}`); if (r.status === 400) assert.notEqual(r.json.error, 'internal error');
+    }
+    const r = await env.call('POST', `/api/v1/practice/${path}`, { headers: { ...KEY, 'content-type': 'application/json' }, raw: `{"agent":"receptionist","history":[{"who":"user","text":${nest(50000)}}]}` });
+    assert.ok(r.status === 200 || r.status === 400, `${path} deep: ${r.status}`);
+  }
 });
 test('practice reply: an AI failure is a sentence and a 503, never a sign-out or a crash, and costs no allowance', async () => {
   answer = () => ({ status: 401, raw: {} });
@@ -206,6 +229,32 @@ test('practice finish: the assistant\'s own questions are answered and the real 
   assert.match(j.effects.find((e) => /software/.test(e.what)).detail, /no address/i);
   // The question reached the model as the engines ask it, the transcript as data.
   const q = JSON.stringify(questionsAsked()[0].body.messages); assert.match(q, /QUESTIONS/); assert.match(q, /How ready is this person to buy or book/);
+});
+test('practice finish: "None" and "Not mentioned" are no answers, here as on a real call', async () => {
+  answer = () => ({ text: JSON.stringify({ ...HOT_ANSWERS, name: 'None', intent: 'Not mentioned', callback_time: 'N/A' }) });
+  const j = (await env.post('/api/v1/practice/finish', { agent: 'receptionist', history: talk('Namaste', 'urgent GST ka kaam hai'), seconds: 20 }, KEY)).json;
+  const said = Object.fromEntries(j.answers.map((x) => [x.ask, x.value]));
+  for (const ask of ['The name of the person who called or was called, as they gave it.', 'In a few words: what did the person want?', 'When did the person ask to be called back?']) assert.equal(said[ask], 'Not said', ask);
+  assert.deepEqual(Object.keys(j.noted.answers).sort(), ['lead_temperature', 'needs_human', 'opt_out']);
+  assert.match(j.effects.find((e) => e.what === 'Lead').detail, /^The person is saved/);
+});
+test('practice finish: a message that would reach nobody is not shown as sent', async () => {
+  answer = () => ({ text: JSON.stringify(HOT_ANSWERS) });
+  const effects = async (h, agent = 'receptionist') => (await env.post('/api/v1/practice/finish', { agent, history: HOT, seconds: 62 }, h)).json.effects;
+  const own = { ...ADMIN, 'x-client-id': 'tcc' };
+  // The team: the text is shown, and beside it that nobody gets it as long as no way to reach the team is set up.
+  const team = (list) => list.filter((e) => e.what === 'Message to the team').map((e) => e.on);
+  assert.deepEqual(team(await effects(KEY)), [true, false]);
+  assert.match((await effects(KEY)).find((e) => e.what === 'Message to the team' && !e.on).detail, /nobody.*ask us/i);
+  process.env.SLACK_WEBHOOK_URL = 'https://hooks.example/x';
+  try { assert.deepEqual(team(await effects(KEY)), [true]); } finally { delete process.env.SLACK_WEBHOOK_URL; }
+  // Our own account uses the WhatsApp templates of the server. Without the key of the WhatsApp service nothing goes out.
+  const whatsapp = (list) => list.find((e) => e.what === 'WhatsApp message');
+  process.env.INTERAKT_TPL_WELCOME = 'welcome_tpl';
+  try {
+    assert.equal(whatsapp(await effects(own)).on, false); assert.match(whatsapp(await effects(own)).detail, /key/);
+    process.env.INTERAKT_API_KEY = 'x'; assert.equal(whatsapp(await effects(own)).on, true);
+  } finally { delete process.env.INTERAKT_TPL_WELCOME; delete process.env.INTERAKT_API_KEY; }
 });
 test('practice finish: a clear "stop" shows the do-not-call list, and no lead or WhatsApp message', async () => {
   answer = () => ({ text: JSON.stringify({ opt_out: 'true', call_summary: 'Wants no more calls.' }) });
@@ -257,6 +306,8 @@ test('practice finish with send: the alert goes out marked as practice, the answ
   assert.match(alerts.at(-1).message, /^Practice call: Practice Shop: callback needed for \+919812345678/);
   const [team, software] = r.json.sent;
   assert.equal(team.ok, false); assert.match(team.detail, /test mode/i);
+  assert.match(team.detail, /send the test again/i, 'a held message is not sent later by itself, so nothing may promise that');
+  const { name, summary, practice } = alerts.at(-1).meta; assert.deepEqual([name, summary, practice], ['Suresh', HOT_ANSWERS.call_summary, true], 'whoever gets it is told the same as after a real call');
   assert.equal(software.ok, false); assert.match(software.detail, /no address/i);
   const calm = await env.post('/api/v1/practice/finish', { agent: 'receptionist', history: talk('Namaste', 'theek hai'), seconds: 30, send: true, noted: { answers: {}, summary: 'x' } }, KEY);
   assert.match(calm.json.sent[0].detail, /no message to the team/i);
@@ -267,7 +318,7 @@ test('practice finish with send: the business\'s own software gets the real even
   // A web address on this computer is refused by design, so the sending is caught at fetch: nothing leaves this computer.
   await db.patch('clients', hooked.id, { webhookUrl: 'https://203.0.113.9/hook/secret-part', eventSecret: 's' });
   const real = globalThis.fetch; let status = 200;
-  globalThis.fetch = (url, opts) => { if (String(url).includes('203.0.113.9')) { got.push({ url, opts }); return Promise.resolve(new Response('{}', { status })); } return real(url, opts); };
+  globalThis.fetch = (url, opts) => { if (String(url).includes('203.0.113.9')) { got.push({ url, opts }); return status instanceof Error ? Promise.reject(status) : Promise.resolve(new Response('{}', { status })); } return real(url, opts); };
   try {
     answer = () => ({ text: JSON.stringify(HOT_ANSWERS) });
     const send = () => env.post('/api/v1/practice/finish', { agent: 'receptionist', history: HOT, seconds: 62, number: '9812345678', send: true }, { 'x-api-key': k });
@@ -278,7 +329,19 @@ test('practice finish with send: the business\'s own software gets the real even
     assert.match(got[0].opts.headers['X-TCC-Signature'], /^sha256=[0-9a-f]{64}$/);
     assert.equal(r.json.sent[1].ok, true); assert.doesNotMatch(JSON.stringify(r.json), /secret-part/);
     status = 404; const no = await send(); assert.equal(no.json.sent[1].ok, false); assert.match(no.json.sent[1].detail, /404/); assert.doesNotMatch(no.json.sent[1].detail, /secret-part/);
+    status = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); assert.match((await send()).json.sent[1].detail, /could not be reached/, 'refused at once is not "no answer in time"');
+    status = new DOMException('The operation was aborted due to timeout', 'TimeoutError'); assert.match((await send()).json.sent[1].detail, /in time/);
   } finally { globalThis.fetch = real; }
+});
+test('practice finish with send: what became of the message is told for every way to reach the team', () => {
+  assert.deepEqual(teamReport([{ slack: true, whatsapp: true }]), { ok: true, detail: 'Sent by Slack and WhatsApp.' });
+  assert.equal(teamReport([{ logged: true, delivered: [], failed: [] }]).ok, false);
+  assert.deepEqual(teamReport([{ delivered: ['telegram'], failed: [] }, { delivered: ['telegram', 'webhook'], failed: [] }]), { ok: true, detail: 'Sent by Telegram and the alert address.' });
+  const part = [{ delivered: ['telegram'], failed: [{ channel: 'slack', label: 'Slack', error: 'Slack did not take the message (error 404). Set a new SLACK_WEBHOOK_URL.' }] }];
+  assert.match(teamReport(part, { isAdmin: true }).detail, /^Sent by Telegram\. Slack did not take the message \(error 404\)\. Set a new SLACK_WEBHOOK_URL\.$/);
+  assert.match(teamReport(part).detail, /^Sent by Telegram\. It did not go out by Slack\. Please ask us/); assert.doesNotMatch(teamReport(part).detail, /SLACK_/);
+  assert.equal(teamReport([{ ...part[0], delivered: [] }]).ok, false);
+  assert.match(teamReport([{}]).detail, /no way to reach the team is set up/);
 });
 test('practice finish with send: only a few test messages a day, so nobody can flood the team', async () => {
   answer = () => ({ text: JSON.stringify(HOT_ANSWERS) });

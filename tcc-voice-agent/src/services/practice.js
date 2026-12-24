@@ -13,11 +13,13 @@ import { emitClientEvent, isMessage, whatsappFor } from './events.js';
 import { notifyTeam } from '../integrations/notify.js';
 import { ist } from './compliance.js';
 import { ValidationError } from './clients.js';
-import { pick } from '../util/extracted.js';
+import { pick, flattenExtracted } from '../util/extracted.js';
 import { newId } from '../util/ids.js';
+import { cfg, envStr } from '../config/env.js';
 
 const LINES = 100, LINE_CHARS = 500, ALL_CHARS = 16000; // a real call of three minutes stays far below all three
-const one = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+// Texts and numbers only: anything else a request can hold (a list, an object) counts as nothing said.
+const one = (v, max) => (typeof v === 'object' ? '' : String(v ?? '')).replace(/\s+/g, ' ').trim().slice(0, max);
 
 // ---- the daily allowance ----
 // The free AI allowance is one for the whole installation. A business gets a share of it per day, so that one of
@@ -115,14 +117,18 @@ const LIVE = (opening, hindi) => [
 
 const GOODBYE = { english: 'Thank you for your time. Goodbye!', other: 'Aapke samay ke liye dhanyavaad. Namaste!' };
 const FAREWELL = /(?:\b(?:good ?bye|bye(?: bye)?|alvida|namaste|namaskar|have a (?:nice|good|great|lovely) (?:day|evening|night|weekend)|din shubh (?:ho|rahe)|shubh din)|नमस्ते|नमस्कार|अलविदा|दिन शुभ (?:हो|रहे)|शुभ दिन)(?: ji| जी)?[\s.!।,]*$/i;
+// Models do not all copy the mark letter by letter: (END), <end>, [end of call], a bare END as the last word.
+const MARK = /[[(<]\s*end(?: of (?:the )?call)?\s*(?:[\])>]|$)/gi, BARE_MARK = /\bEND(?=[\s.]*$)/;
+const PICTURES = /\p{Extended_Pictographic}[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D]*/gu; // a voice reads them out by name
 // What the model wrote -> what is spoken, and whether the assistant has said goodbye. `turns` = how often the person has spoken.
 export function spoken(raw, { persona = '', language = 'hinglish', turns = 1 } = {}) {
-  let end = /\[\s*end\s*\]/i.test(raw);
+  const unmarked = raw.trim().replace(MARK, ' ').replace(BARE_MARK, ' ');
+  let end = unmarked !== raw.trim();
   const name = persona.replace(/[^\p{L}\p{N} ]/gu, '');
-  let text = one(raw, 4000).replace(/\[[^\]]{0,60}\]/g, ' ') // the mark, and stage directions
+  let text = one(unmarked, 4000).replace(/\[[^\]]{0,60}\]/g, ' ').replace(PICTURES, ' ') // stage directions, emoji
     .replace(/[*_`#]+/g, (m, at, all) => (/\w_\w/.test(all.slice(at - 1, at + 2)) ? m : '')) // formatting, but not the _ in opt_out
     .replace(/\(?\s*(?:set\s+)?\b(?:opt_out|needs_human|identity_confirmed)\s*(?:=|:)\s*\w+\s*\)?\.?/gi, ' ') // a small model may read the script's own notes aloud
-    .replace(/\s+/g, ' ').trim()
+    .replace(/\s+(?=[.!?।,](?:\s|$))/g, '').replace(/\s+/g, ' ').trim()
     .replace(new RegExp(`^(?:assistant|ai|agent${name ? `|${name}` : ''})\\s*:\\s*`, 'i'), '')
     .replace(/^["“”']+|["“”']+$/g, '').trim();
   if (text.length > LINE_CHARS) { const cut = text.slice(0, LINE_CHARS); text = cut.slice(0, Math.max(cut.search(/[.!?।][^.!?।]*$/) + 1, 200)).trim(); }
@@ -160,7 +166,8 @@ function readAnswers(spec, raw) {
   const out = {};
   for (const q of spec.questions) {
     const v = raw && typeof raw === 'object' && Object.hasOwn(raw, q.key) ? raw[q.key] : null;
-    if (v === null || typeof v === 'object') continue;
+    // "None" and "Not mentioned" are no answers: read by the same rule as on a real call.
+    if (v === null || typeof v === 'object' || !Object.keys(flattenExtracted({ [q.key]: v })).length) continue;
     const given = q.kind === 'choice' ? pick(q.options.map((o) => o.value), v) : one(v, 300);
     if (given) out[q.key] = given;
   }
@@ -177,20 +184,25 @@ const inWords = (q, v) => {
 };
 const hostOf = (url) => { try { return new URL(url).host; } catch { return 'the address on record'; } }; // the rest of the address can hold a secret
 
+// Whether a message to the team can reach anybody at all: the settings integrations/notify.js sends by.
+const teamReached = () => !!(cfg.slackWebhook || cfg.alertUrl || (cfg.telegramToken && cfg.telegramChat) || (cfg.escalationWhatsapp && cfg.interaktKey && envStr('INTERAKT_TPL_TEAM_ALERT').trim()));
+
 // What a real call would have led to, step by step as services/events.js does it. `on` is false for a step that
 // would do nothing, with the reason: "not set up" is worth knowing before the first real call.
-async function effectsOf({ client, spec, a, customer, name, alerts, message }) {
+async function effectsOf({ client, isAdmin, spec, a, customer, name, alerts, message }) {
   const who = customer || 'the person\'s number', out = [];
   const add = (what, on, detail) => out.push({ what, on, detail });
   if (a.optOut) add('Do-not-call list', true, `${capital(who)} goes on the do-not-call list at once. No assistant of ${client.name} rings it again, and no lead or WhatsApp message follows.`);
-  if (alerts.length) for (const text of alerts) add('Message to the team', true, text);
-  else add('Message to the team', false, 'None. The team is told straight away about hot leads, unhappy callers, people who ask for a person or a certain time, and people who want no more calls.');
+  if (alerts.length) {
+    for (const text of alerts) add('Message to the team', true, text);
+    if (!teamReached()) add('Message to the team', false, `As things are, nobody would get it: no way to reach the team is set up yet. ${isAdmin ? 'Add Slack, WhatsApp, Telegram or an address of your own in the server settings.' : 'Please ask us to set one up.'}`);
+  } else add('Message to the team', false, 'None. The team is told straight away about hot leads, unhappy callers, people who ask for a person or a certain time, and people who want no more calls.');
   if (a.escalate || message) add('Follow-up list', true, `The call stays on the follow-up list until somebody marks it as handled. Reason: ${a.escalateReason || 'Message taken'}.`);
   if (!a.optOut) {
     if (spec.createsLead) add('Lead', true, `${name || 'The person'} is saved under Leads: ${a.temperature}, score ${a.score} of 100.${client.crm?.type === 'zoho' ? ' The lead is also written to Zoho CRM, when that is connected.' : ''}`);
     if (spec.template) {
-      const tpl = await whatsappFor(client, spec.template);
-      add('WhatsApp message', !!tpl, tpl ? `The approved WhatsApp message "${tpl.name}" goes to ${who}.` : 'Not set up yet, so none is sent, even where the assistant promises one. It needs an approved WhatsApp template.');
+      const tpl = await whatsappFor(client, spec.template), on = !!(tpl && (tpl.apiKey || cfg.interaktKey)); // without a key nothing goes out
+      add('WhatsApp message', on, on ? `The approved WhatsApp message "${tpl.name}" goes to ${who}.` : 'Not set up yet, so none is sent, even where the assistant promises one. It needs an approved WhatsApp template and the key of the WhatsApp service (Interakt).');
     }
   }
   add('The business\'s own software', !!client.webhookUrl, client.webhookUrl
@@ -198,27 +210,35 @@ async function effectsOf({ client, spec, a, customer, name, alerts, message }) {
   return out;
 }
 
-const CHANNEL = { slack: 'Slack', whatsapp: 'WhatsApp', telegram: 'Telegram' };
+const CHANNEL = { slack: 'Slack', whatsapp: 'WhatsApp', telegram: 'Telegram' }, channel = (k) => CHANNEL[k] || 'the alert address';
+// What became of the messages to the team, from what notifyTeam() answered to each: { slack: true }, or lists of what
+// was `delivered` and what `failed` and why. The reasons name settings, so only the reseller is shown them.
+export function teamReport(results, { isAdmin = false } = {}) {
+  const by = new Set(), not = new Map();
+  for (const r of results) {
+    for (const k of Array.isArray(r?.delivered) ? r.delivered : Object.keys(r || {}).filter((x) => r[x] === true && x !== 'logged')) by.add(channel(k));
+    for (const f of r?.failed || []) not.set(channel(f.channel), f.error);
+  }
+  const refused = !not.size ? '' : isAdmin ? ` ${[...not.values()].join(' ')}` : ` It did not go out by ${[...not.keys()].join(' and ')}. Please ask us to check that.`;
+  return { ok: by.size > 0, detail: by.size ? `Sent by ${[...by].join(' and ')}.${refused}`
+    : results.some((r) => r?.logged) ? `Not sent: the service is in test mode${isAdmin ? ' (DRY_RUN)' : ''}, and in test mode it sends no messages to the team. Send the test again once test mode is off.`
+      : refused ? `Not sent.${refused}` : `Not sent: ${teamReached() ? `the message was refused where it was sent to. ${isAdmin ? 'Check the settings for messages to the team.' : 'Please ask us to check that.'}` : 'no way to reach the team is set up yet.'}` };
+}
 // Really sends the team alert and the event, both marked as practice, and says what became of each.
-async function sendAsTest({ client, isAdmin, alerts, data }) {
+async function sendAsTest({ client, isAdmin, alerts, name, data }) {
   const sent = [];
   if (!alerts.length) sent.push({ what: 'Message to the team', ok: false, detail: 'A call like this leads to no message to the team, so none was sent. To see one, ask the assistant for a call back from a person.' });
   else {
-    const by = new Set(); let held = false;
-    for (const text of alerts) {
-      const r = (await notifyTeam(`Practice call: ${text}`, { clientId: client.id, practice: true })) || {};
-      if (r.logged) held = true;
-      for (const [k, v] of Object.entries(r)) if (v === true && k !== 'logged') by.add(CHANNEL[k] || 'your alert address');
-    }
-    sent.push({ what: 'Message to the team', ok: by.size > 0, detail: by.size ? `Sent by ${[...by].join(' and ')}.`
-      : held ? `Not sent: the service is in test mode${isAdmin ? ' (DRY_RUN)' : ''}, and in test mode it sends no messages to the team. It goes out once test mode is off.`
-        : 'Not sent: no way to reach the team is set up yet, or the message was refused there.' });
+    const results = []; // with the name and the summary, as after a real call
+    for (const text of alerts) results.push(await notifyTeam(`Practice call: ${text}`, { clientId: client.id, callId: data.callId, name, ...(data.optOut ? {} : { summary: data.summary }), practice: true }));
+    sent.push({ what: 'Message to the team', ...teamReport(results, { isAdmin }) });
   }
   const r = await emitClientEvent(client, 'call.completed', data), at = client.webhookUrl ? hostOf(client.webhookUrl) : '';
-  const status = /-> (\d{3})$/.exec(r.error || '')?.[1];
+  const why = r.error || '', status = /(?:->|answered) (\d{3})\b/.exec(why)?.[1];
   sent.push({ what: 'The business\'s own software', ok: !!r.delivered, detail: r.skipped ? 'Not sent: no address is set up for call results.'
     : r.delivered ? `Delivered to ${at}. The event says "practice": true, so your software can tell it from a real call.`
-      : `Not delivered: ${status ? `${at} answered ${status}.${status === '404' ? ' Check that the address is right and switched on there.' : ''}` : /public address/.test(r.error || '') ? `${at} cannot be reached from the internet.` : `${at} did not answer in time.`}` });
+      : `Not delivered: ${status ? `${at} answered ${status}.${status === '404' ? ' Check that the address is right and switched on there.' : ''}` : /public/.test(why) ? `${at} cannot be reached from the internet.`
+        : /time ?out|no answer/i.test(why) ? `${at} did not answer in time.` : `${at} could not be reached. Check that the address is right and that the software behind it is running.`}` });
   return sent;
 }
 
@@ -226,7 +246,7 @@ export async function finish({ client, agent, vars, history, seconds, number = n
   const spec = readAgent(client, agent), filled = readVars(spec, vars);
   const lines = readHistory(history, fill(spec.welcome, filled), { ended: true });
   const transcript = lines.map((l) => `${l.who}: ${l.text}`).join('\n'); // the form the voice engine delivers it in
-  const long = Number.isFinite(Number(seconds)) ? Math.min(3600, Math.max(0, Math.round(Number(seconds)))) : 0;
+  const long = Math.min(3600, Math.max(0, Math.round(Number(one(seconds, 20))) || 0));
 
   // The browser may hand back what was noted the first time ("send this result as a test"): then that is what is
   // judged and sent, and the AI is not asked a second time, which could come to another result than the one on screen.
@@ -244,16 +264,16 @@ export async function finish({ client, agent, vars, history, seconds, number = n
   const extracted = got && Object.keys(got.answers).length ? got.answers : null;
   const a = analyzeCall({ transcript, extracted, summary: got?.summary || null, agentKey: spec.key, seconds: long });
   const name = pickName(extracted, filled.customer_name || ''), direction = spec.category === 'inbound' ? 'inbound' : 'outbound';
-  const alerts = alertsFor({ client, customer: number, agentKey: spec.key, a });
+  const alerts = alertsFor({ client, customer: number, agentKey: spec.key, a, name, direction });
   const out = {
     outcome: a.outcome, score: a.score, temperature: a.temperature, sentiment: a.sentiment, summary: a.summary, seconds: long,
     answers: got ? spec.questions.map((q) => ({ ask: /^[^?.]*[?.]/.exec(q.ask)?.[0] || q.ask, value: got.answers[q.key] ? inWords(q, got.answers[q.key]) : 'Not said' })) : [],
-    transcript, effects: await effectsOf({ client, spec, a, customer: number, name, alerts, message: isMessage(direction, a.outcome) }),
+    transcript, effects: await effectsOf({ client, isAdmin, spec, a, customer: number, name, alerts, message: isMessage(direction, a.outcome) }),
     ...(note ? { note } : {}), noted: got || { answers: {}, summary: '' },
   };
   if (!send) return out;
   take(client, isAdmin, 'sends', now);
-  out.sent = await sendAsTest({ client, isAdmin, alerts, data: {
+  out.sent = await sendAsTest({ client, isAdmin, alerts, name, data: {
     callId: newId('practice').replace('_', '-'), practice: true, agent: spec.key, direction, number, seconds: long, outcome: a.outcome, score: a.score, sentiment: a.sentiment,
     needsHuman: a.needsHuman, rating: a.rating, summary: a.summary, extracted: a.fields, recordingUrl: null, optOut: !!a.optOut,
   } });
