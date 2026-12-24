@@ -9,6 +9,7 @@ import { TRIAL_MINUTES } from '../config/tiers.js';
 import { normalizePhone, isValidE164, sha256, newId } from '../util/ids.js';
 import { scrub } from '../integrations/dnd.js';
 import { eachAnswer, pick } from '../util/extracted.js';
+import { romanise, hasHindi } from '../util/roman.js';
 
 // Left empty it is 3. A value that is not a number stays what it always was: no call passes until it is put right.
 export const MAX_CALLS_PER_NUMBER_PER_DAY = () => Number(envStr('MAX_CALLS_PER_NUMBER_PER_DAY', '3'));
@@ -197,7 +198,7 @@ const HARMLESS = [
   new RegExp(`\\b${TO_SOMEONE}\\s+(?:[a-z]+\\s+){0,2}?(?:phone|fon|mobile|handset)\\s+${FILL}(?:mat|na|nako|naka)\\s+${GIVE}|\\b(?:phone|fon|mobile|handset)\\s+${FILL}(?:mat|na|nako|naka)\\s+${GIVE}\\s+(?:[a-z]+\\s+){0,2}?${TO_SOMEONE}`, 'gi'),
   new RegExp(`(?<!\\b${CALL}\\s+${FILL})\\b(?:mat|nako|naka)\\s+${GIVE}|(?<!\\b${CALL}\\s+)\\b${GIVE}\\s+(?:mat|nako|naka)\\b`, 'gi'),
   /\b(?:whats\s*app|e-?mail|mail|sms|message|msg|chat|video|tv|gaana|gana|music|radio|light|gate|darwaza)\s+(?:(?:bhi|to|toh|please)\s+)?(?:(?:mat|na)\s+(?:karo|karna|kariye|kijiye|bhejo|bhejna|bhejiye)|bandh?\s+(?:karo|kar\s*do|kijiye))\b/gi, // "WhatsApp mat karo, call kar lo"
-  /\bbina\s+(?:call|phone|bataye)\s+(?:kiye\s+)?(?:mat|na)\s+[a-z]+|\b(?:do\s*not|don'?t|dont|never)\s+[a-z]+\s+(?:[a-z]+\s+){0,2}?without\s+(?:a\s+call|calling|phoning)\b/gi, // "don't come without calling first"
+  /(?<!\bke\s+)\bbina\s+(?:call|phone|bataye)\s+(?:kiye\s+)?(?:mat|na)\s+[a-z]+|\b(?:do\s*not|don'?t|dont|never)\s+[a-z]+\s+(?:[a-z]+\s+){0,2}?without\s+(?:a\s+call|calling|phoning)\b/gi, // "don't come without calling first" - but "meri permission ke bina call mat karo" is a refusal
   /\b(?:you|u|they|nobody|no\s*one)(?:\s+(?:people|guys))?\s+(?:never|do\s*not|don'?t|dont)\s+(?:pick(?:s)?\s*(?:up)?|answers?|attend|receive|take|return)\b[^.,?!|]{0,24}/gi, // "you people never pick up when I call"
   /\bnever\s+mind\b|\b(?:do\s*not|don'?t|dont)\s+(?:worry|mind|panic|forget|hesitate|fail|hang\s+up|cut|disconnect|hold|put\s+(?:me|the\s+phone|it)\s+(?:on|down)|keep\s+(?:me|the\s+phone)\s+(?:on|waiting))\b/gi,
   // a call that did not come, did not connect or could not be made: "call nahi aaya", "phone nahi laga", "main call nahi kar paya"
@@ -482,6 +483,8 @@ const SCOPED = [
 const ME_INSTEAD = /\b(?:mujh\s*se|mere\s+se|hum\s*se)\s+baat\b|\b(?:mujhe|mujhko|mere\s+(?:number|phone|mobile)\s+(?:pe|par)|is[i]?\s+(?:number|phone|mobile)\s+(?:pe|par))\b[^.?!|]{0,20}\b(?:karo|karna|kijiye|kariye|kar\s+lena|kar\s+lo)\b|\b(?:talk|speak)\s+to\s+me\b|\bcall\s+me\b|\bmain\s+(?:hi\s+|khud\s+)?(?:baat|aa\b|aata|aati|aaunga|aaungi|dekh|bata)|\bseedha\b|\b(?:office|duty|kaam)\s+(?:ke\s+)?(?:time|hours?)\b|मुझसे\s+बात|मुझे\s+(?:कॉल|फोन|करना|करो|कीजिए)/i;
 // "Call me only on weekends", "sirf shaam ko call karna": a limit on when to call.
 const ONLY_WHEN = /\b(?:call|phone|ring)\s+(?:me\s+)?only\s+(?:on|in|at|after|before|during|between)\b|\bonly\s+(?:call|phone|ring)\s+(?:me\s+)?(?:on|in|at|after|before|during|between)\b|\b(?:sirf|keval)\s+(?:[a-z0-9]+\s+){1,3}?(?:ko|mein|me|ke\s+baad|se\s+pehle|baje|ke\s+time)\s+(?:hi\s+)?(?:call|phone)\s+(?:karna|karo|kijiye|kariye|kiya\s+karo|kiya\s+kijiye)\b|(?:सिर्फ|केवल)[^.?!|\u0964]{0,25}(?:कॉल|फोन|फ़ोन)\s+(?:करना|करो|कीजिए|किया\s+करो)/i;
+// "Sirf payment ke liye call karna", "6 baje ke baad hi call karna", "jab main bolun tab call karna, usse pehle nahi"
+const ONLY_THEN = /\b(?:sirf|keval)\s+(?:[a-z0-9]+\s+){1,3}?ke\s+liye\s+(?:hi\s+)?(?:call|phone)\s+(?:karna|karo|kijiye|kariye|kiya\s+karo)\b|\b(?:ke\s+baad|tab|tabhi)\s+hi\s+(?:mujhe\s+)?(?:call|phone)\s+(?:karna|karo|kijiye|kariye|kiya\s+karo)\b|\b(?:call|phone)\b[^.?!|]{0,24}\b(?:us\s*se|is\s*se)\s+pehle\s+(?:nahi|nahin|mat|na)\s*(?:karna|karo|kijiye)?\s*(?=$|[.,!|])/i;
 // "Aap call mat karna, main khud kar lunga": no more calls until they ring themselves? A person decides. So does
 // "don't call so many times, once is enough": fewer calls are asked for, not none.
 const SELF_CALL = /\bmain\s+(?:khud\s+|hi\s+|apne\s+aap\s+)?(?:(?:call|phone)\s+)?(?:kar\s*(?:lunga|lungi|loonga|loongi|dunga|dungi)|karunga|karungi|karta\s+hoon|karti\s+hoon)\b|\bmain\s+khud\b|\bI(?:'ll|\s+will|\s+shall)\s+(?:call|ring|phone|contact)\b|मैं\s+(?:खुद\s+)?(?:(?:कॉल|फोन)\s+)?(?:कर\s*(?:लूंगा|लूँगा|लूंगी|दूंगा)|करूंगा|करूँगा|करूंगी)/i;
@@ -637,7 +640,7 @@ const YOU_LOT = /\b(?:you\s+people|you\s+guys|your\s+company|aap\s*(?:ki|ke)\s+c
 const FAMILIES = [
   /\b(?:never|did\s*n[o']?t|didnt|not|without|no|nahi|nahin|bina|kisne)\b[^.?!|]{0,24}\b(?:permission|consent|ijaa?zat|anumati|sehmati|sahmati|authori[sz]ed?|allowed)\b|\b(?:permission|consent|ijaa?zat|anumati|sehmati|sahmati)\s+(?:nahi|nahin|nhi|kisne|kab)\b|(?:अनुमति|इजाजत|इजाज़त|परमिशन|सहमति)\s+(?:नहीं|किसने|कब)/i,
   /\b(?:trai|dnd|police|thana|fir|consumer\s+(?:court|forum)|court|cyber|vakil|lawyer|advocate|legal|case|sue|harass\w*|pareshan|complain(?:t|ts|ing)?|shikayat|report)\b[^.?!|]{0,40}\b(?:karunga|karungi|kar\s+d\w+|karna\s+pad\w*|will|'ll|going\s+to|jaunga|jaungi|against|bhej\w*|file|lodge)\b|\b(?:will|'ll|going\s+to|have\s+to)\s+(?:[a-z]+\s+){0,3}?(?:complain|report|sue|block|police|trai|court|case)\b|(?:ट्राई|पुलिस|थाने|कोर्ट|कंप्लेंट|कम्प्लेंट|शिकायत|रिपोर्ट|केस|वकील|परेशान)/i,
-  /\blena\s+dena\s+(?:nahi|nahin|nhi)\b|\bnothing\s+to\s+do\s+with\s+(?:you|your)\b|\b(?:wasting|waste)\s+(?:of\s+)?(?:my|your|both)\b|\b(?:last|final)\s+(?:warning|chance)\b|\bfor\s+the\s+last\s+time\b|\b(?:aakhri|akhri|antim)\s+(?:baar|bar|warning)\b|\bpeecha\b|\bchain\s+se\b|लेना\s+देना\s+नहीं|आखिरी\s+बार|पीछा/i,
+  /\blena\s+dena\s+(?:nahi|nahin|nhi)\b|\bnothing\s+to\s+do\s+with\s+(?:you|your)\b|\b(?:wasting|waste)\s+(?:of\s+)?(?:my|your|both)\b|\b(?:last|final)\s+(?:warning|chance)\b|\bfor\s+the\s+last\s+time\b|\b(?:aakhri|akhri|antim)\s+(?:baar|bar|warning)\b|\bpeecha\b|\bchain\s+se\b|\bmaine\s+mana\s+(?:kiya|kar)\b|\bmana\s+kiya\s+(?:hai|tha)\s+na\b|लेना\s+देना\s+नहीं|आखिरी\s+बार|पीछा/i,
 ];
 // A sentence read by its parts, in whatever order they come. Each part is a short list; none is a phrase.
 //   off      my number / my name + a word for taking it away
@@ -659,7 +662,7 @@ const CALLING_THING = /\b(?:calling|calls|call\s+karna|phone\s+karna|call\s+aana
 const REGIONAL = /\b(?:phone|call|fon)\s+(?:\w+\s+)?(?:pann?\w*(?:theenga|theengo|dheenga|adheenga|athinga|adinga|aadha|atha|adhe|athe)|pann?a?\s+vend[ao]m?|vend[ao]m|vend[ae]|ch(?:e|ey|eyy)\w*(?:kandi|oddu|odd?hu|vaddu|akandi|aku)|vaddu|voddu|m(?:a|aa)d(?:a|u)?b(?:e|ee|ay)?d[ai]\w*|bed[ai]|karsh?o\s+nah\w*|na\s+(?:kart\w+|karsh?o|kari\w*|kare?yo|karya|kariyo)|kar(?:u|oo|un)\s+nak\w+|kor(?:ben|be|o|io|ish|isna)\s*na|nakko)\b|\bvilik(?:k)?(?:aruth\w*|anda|alle)\b|(?:फोन|फ़ोन|कॉल)\s+(?:[\u0900-\u097F]+\s+)?(?:करू|करु)\s+नक[ाो]|(?:போன்|ஃபோன்|கால்|அழை)[\s\S]{0,24}(?:வேண்டாம்|பண்ணாதீங்க|பண்ணாதே|செய்யாதீர்கள்|வேணாம்|க்காதீர்கள்)|(?:ఫోన్|కాల్)[\s\S]{0,24}(?:చేయకండి|చెయ్యకండి|చేయొద్దు|చెయ్యొద్దు|వద్దు|చేయవద్దు)|(?:ಫೋನ್|ಕಾಲ್|ಕರೆ)[\s\S]{0,24}(?:ಮಾಡಬೇಡಿ|ಮಾಡ್ಬೇಡಿ|ಬೇಡ)|(?:ફોન|કૉલ|કોલ)[\s\S]{0,24}(?:ના\s+કર|ન\s+કર|નહીં|નહિ)|(?:ফোন|কল)[\s\S]{0,24}(?:করবেন\s+না|করো\s+না|করবে\s+না|চাই\s+না)|(?:ਫ਼ੋਨ|ਫੋਨ|ਕਾਲ)[\s\S]{0,24}(?:ਨਾ\s+ਕਰ|ਨਹੀਂ)|(?:ഫോൺ|കോൾ|വിളി)[\s\S]{0,24}(?:ക്കരുത്|രുത്|വേണ്ട|ക്കണ്ട)/i;
 const FED_UP = new RegExp([
   '\\b(?:one\\s+more|another)\\s+(?:phone\\s+)?call\\s+(?:and|from\\s+you|or)\\b', '\\bek\\s+(?:bhi\\s+)?(?:aur\\s+)?(?:call|phone)\\s+(?:aur\\s+)?(?:aaya|kiya|aayi)\\s+(?:to|toh)\\b', '\\b(?:last|final|aakhri|aakhiri|akhri)\\s+(?:call|phone)\\b[^.?!|]{0,16}\\b(?:hona|honi|chahiye|samjho|should)\\b', '\\bmy\\s+(?:lawyer|advocate)\\s+will\\b', '\\b(?:gaali|gaaliyan)\\b', 'एक\\s+(?:भी\\s+)?और\\s+(?:कॉल|फोन)[^.?!|\\u0964]{0,12}तो', 'आखिरी\\s+(?:कॉल|फोन)[^.?!|\\u0964]{0,12}(?:होना|चाहिए|समझो)',
-  '\\b(?:leave|let)\\s+(?:me|us)\\s+(?:live\\s+|be\\s+|sleep\\s+)?in\\s+peace\\b', '\\b(?:chain|shanti|shaanti|sukoon|aaram)\\s+se\\s+(?:jeene|rehne|rahne|sone|baithne)\\b', '\\bjeena\\s+(?:haraam|haram|mushkil)\\b', '\\bjaan\\s+chh?od', '\\bpeecha\\b', '\\bbaksh\\s+d', '\\bmukti\\s+d', '\\bchh?od\\s+(?:do|dijiye)\\s+(?:mujhe|hum\\w*|mera)\\b', '\\bleave\\s+(?:me|us)\\s+alone\\b',
+  '\\b(?:leave|let)\\s+(?:me|us)\\s+(?:live\\s+|be\\s+|sleep\\s+)?in\\s+peace\\b', '\\b(?:chain|shanti|shaanti|sukoon|aaram)\\s+se\\s+(?:jeene|rehne|rahne|sone|baithne)\\b', '\\bjeena\\s+(?:haraam|haram|mushkil)\\b', '\\bjaan\\s+chh?od', '\\bpeecha\\b', '\\bakela\\s+chh?od\\s+(?:do|dijiye|de)\\b', '\\bghanti\\s+bandh?\\s+kar', '\\bab\\s+(?:(?:call|phone)\\s+)?nahi\\s+utha(?:unga|ungi|enge)\\b', '\\bbaksh\\s+d', '\\bmukti\\s+d', '\\bchh?od\\s+(?:do|dijiye)\\s+(?:mujhe|hum\\w*|mera)\\b', '\\bleave\\s+(?:me|us)\\s+alone\\b',
   '\\benough\\s+is\\s+enough\\b', '\\bbas\\s+(?:ab\\s+)?bahut\\s+ho\\s+gaya\\b', '\\btauba\\b', '\\b(?:kitni|how\\s+many)\\s+(?:baar|times)\\b[^.?!|]{0,30}\\b(?:bol\\w*|kah\\w*|mana|say|tell|refuse)\\b',
   '\\bblock(?:ing|ed)?\\s+(?:you|your|this|the)\\b[^.?!|]{0,12}\\b(?:number|company|calls?)\\b', '\\b(?:number|ye|aapko|tumko)\\s+block\\s+kar',
   '\\b(?:never|not)\\s+(?:ever\\s+)?(?:going\\s+to\\s+)?(?:buy|deal|do\\s+business|shop)\\b[^.?!|]{0,24}\\b(?:you|your)\\b', '\\bdone\\s+with\\s+(?:you|your)\\b', '\\b(?:zindagi|jindagi)\\s*(?:bhar|mein|me|se)\\b[^.?!|]{0,30}\\b(?:nahi|nahin|nikal|mat)\\b', '\\bkoi\\s+(?:matlab|vaa?sta|waa?sta|rishta|sambandh|lena\\s+dena)\\s+(?:nahi|nahin)\\b', '\\brishta\\b[^.?!|]{0,16}\\bkhatam\\b',
@@ -758,7 +761,7 @@ function decide(said) {
   if (parts.some((p) => BARE.some((re) => re.test(p)) || clauses(p).some((c) => BARE_CLAUSE.some((re) => re.test(c))))) return 'yes';
   if (!notNow && CALL_SAID.test(u) && parts.some((p) => clauses(p).slice(1).some((c) => BARE.some((re) => re.test(c))))) return 'yes';
   if (flag) return flag;
-  if (ONLY_WHEN.test(u)) return 'time';
+  if (ONLY_WHEN.test(u) || ONLY_THEN.test(u)) return 'time';
   return check || MAYBE.some((re) => re.test(u)) || (SELF_CALL.test(u) && DONT_YOU.test(u)) || (!another && !(nowSaid && EXPLAINED.test(u)) && mayMean(rest)) ? 'maybe' : null;
 }
 
@@ -883,9 +886,32 @@ export function turns(transcript) {
   });
 }
 
+// A line in Hindi script is read twice: as it was written, by the Devanagari rules, and again in the spelling the far
+// larger set of romanised rules knows (util/roman.js). That second reading is what understands "मुझे दोबारा call मत करना"
+// and the many limits ("रात को", "दिवाली तक") that have no Devanagari rule. How the two are put together:
+//   - what the first reading blocks stays blocked, whatever the second one makes of it;
+//   - a limit it found stays a limit: a second reading that lost the "until" must not block for good;
+//   - its doubt stands too where the line is in Hindi script only, because then its rules saw every word ("कॉल नहीं
+//     आए कभी" may be a complaint that nobody rang). With English words in between they saw half of it;
+//   - otherwise the second reading decides, and where it finds nothing, what the first one put before a person stays.
+// Three ways of setting a limit that the romanised rules take for a refusal. They temper only this second reading: what
+// is typed in Latin letters is blocked for them as it always was.
+const STILL_WELCOME = [
+  new RegExp(`\\b${TILL}\\s+mat\\s+(?:kiya\\s+)?kar\\w*\\s+${CALL}\\b`, 'i'), // "सोमवार से शुक्रवार तक मत करना call"
+  new RegExp(`\\b(?:record(?:ing|ed)|robot|machine|computer|automatic|ai)\\s+(?:(?:wal[aei]|ka|ki|se)\\s+)?${CALL}\\s+${NEG}(?:\\s+${DO})?(?=${GAP}{0,24}\\b(?:aadmi|insaan|human|person|staff|khud)\\b${GAP}{0,16}\\b(?:call|phone|baat)\\b)`, 'i'), // "recording वाला call मत करो, किसी आदमी से call करवाओ"
+  /\bek\s+(?:hi\s+)?(?:baar|bar)\s+(?:hi\s+)?(?:karo|karna|kijiye|kariye|kar\s+lo)\b/i, // "दिन में तीन बार call मत करो, एक बार करो बस"
+];
+function inBothScripts(read, text) {
+  const first = read(text);
+  if (first === 'yes' || first === 'time' || !hasHindi(text)) return first;
+  const roman = romanise(text), second = read(roman);
+  if (second === 'yes' && !isFinal(text) && STILL_WELCOME.some((re) => re.test(roman))) return 'maybe';
+  return first === 'maybe' && second === 'yes' && !/[a-z]/i.test(text) ? first : second || first;
+}
 const OPT_KEY = /^(?:(?:customer|caller|user|person)[_\s-]?)?(?:opt(?:ed)?[_\s-]?out|do[_\s-]?not[_\s-]?call|dnd)$/i;
 const FINAL = new RegExp(`\\b(?:stop|quit|cease)\\s+(?:calling|phoning|ringing|contacting|all\\s+calls|these\\s+calls|your\\s+calls)\\b|\\b${CALL}\\s+(?:karna|aana)\\s+bandh?\\s+kar|${CALL_HI}\\s+(?:करना|आना)\\s+(?:बंद|बन्द)\\s+कर|\\bunsubscribe\\b|\\bopt\\s*-?\\s*(?:me\\s+)?out\\b`, 'i');
-const isFinal = (text) => { const t = plain(text); return NEVER_WORD.test(t) || FINAL.test(t) || CONSENT_BACK.test(t) || cut(t, NUMBER_OFF) !== t; };
+const finalSaid = (text) => { const t = plain(text); return NEVER_WORD.test(t) || FINAL.test(t) || CONSENT_BACK.test(t) || cut(t, NUMBER_OFF) !== t; };
+const isFinal = (text) => finalSaid(text) || (hasHindi(text) && finalSaid(romanise(text)));
 // What the voice engine's own AI answered when it was asked whether the person wants no more calls
 // (verticals/questions.js). -> 'yes' | 'unsure' | 'no' | null (it did not answer). A "yes" it is itself in doubt about
 // is unsure, and so is an answer that is none of the three: a person looks. A "no" decides nothing, the words are read.
@@ -912,7 +938,7 @@ export function optOutSignal({ transcript = '', extracted } = {}) {
   const labelled = said.some((t) => t.who);
   let unsure = engine === 'unsure' ? 'stop' : null;
   for (const t of said) {
-    const r = !labelled || t.who === 'user' ? heard(t.text) : promised(t.text);
+    const r = inBothScripts(!labelled || t.who === 'user' ? heard : promised, t.text);
     // The engine's AI heard a limit ("unsure") and the words hold nothing final: "before 10 don't call please, after that
     // any time". The rules read a plain "don't call" there; a person decides. "Stop calling me" still blocks.
     if (r === 'yes' && engine === 'unsure' && (!labelled || t.who === 'user') && !isFinal(t.text)) { unsure = 'stop'; continue; }
@@ -1024,12 +1050,16 @@ const byParts = {
     || (PARTS.aboutMe.test(c) && PARTS.known.test(c) && (PARTS.what.test(c) || PARTS.withYou.test(c)))
     || (PARTS.withYou.test(c) && PARTS.what.test(c) && PARTS.mine.test(c) && PARTS.held.test(c) && !PARTS.notSource.test(c)),
 };
+// A clause in Hindi script is read as written and romanised. Either reading is enough to ask a person to look, but a
+// "don't" that only one of them sees ("मेरा data delete मत करना") still means the records are to be kept.
+const bothScripts = (text) => (hasHindi(text) ? [text, romanise(text)] : [text]);
+const asksToErase = (c) => { const r = bothScripts(c); return r.some(byParts.erase) && !r.some((x) => PARTS.keep.test(x)); };
 export function detectDataRequest(transcript) {
   const said = turns(transcript);
   const mine = said.some((t) => t.who) ? said.filter((t) => t.who === 'user') : said;
   // An erase request is read sentence by sentence, so that "don't delete my records" is not one whatever follows it.
-  if (mine.some((t) => clausesOf(t.text).some(byParts.erase))) return 'erase';
-  return mine.some((t) => DATA_ACCESS.some((re) => re.test(t.text)) || clausesOf(t.text).some(byParts.access)) ? 'access' : null;
+  if (mine.some((t) => clausesOf(t.text).some(asksToErase))) return 'erase';
+  return mine.some((t) => bothScripts(t.text).some((x) => DATA_ACCESS.some((re) => re.test(x)) || clausesOf(x).some(byParts.access))) ? 'access' : null;
 }
 
 // ---- consent ledger (DPDP: explicit, purpose-bound, timestamped, revocable) ----
@@ -1047,25 +1077,36 @@ const ledger = async (clientId, n) => [
   ...await db.list('consent', { where: { clientId, number: n } }),
   ...(clientId === '*' ? [] : await db.list('consent', { where: { clientId: '*', number: n } })),
 ];
-// live: sales consent that is not revoked AND was recorded after the latest withdrawal.
-// withdrawn: this number has taken consent back at some point (an opt-out).
-async function consentState(clientId, num) {
+// Consent that is only an enquiry: the form on our own website (routes/public.js), or a record whose source
+// says so ("enquiry", "website_enquiry", "inquiry"). TRAI's Third Amendment of 18 September 2026 lets a business make
+// sales calls on the strength of an enquiry for seven days from its date and no longer; the person then has to agree to
+// sales calls in so many words. Consent of any other source is taken as that clear consent and does not run out.
+export const ENQUIRY_DAYS = 7;
+const isEnquiry = (c) => /[ei]nquir/i.test(String(c.source || '')) || (c.source === 'website' && c.purpose === 'lead_qualify');
+const ranOut = (c, now) => isEnquiry(c) && !(now.getTime() - Date.parse(c.at || '') <= ENQUIRY_DAYS * DAY_MS); // no readable date: not consent anyone can prove
+// live: sales consent that is not revoked, was recorded after the latest withdrawal AND is not an enquiry that ran out.
+// ranOut: there is such an enquiry and nothing else. withdrawn: this number took consent back at some point (an opt-out).
+async function consentState(clientId, num, now = new Date()) {
   const n = normalizePhone(num);
   const rows = n ? await ledger(clientId, n) : [];
   const lastWithdrawal = rows.reduce((m, c) => (c.revokedAt && c.revokedAt > m ? c.revokedAt : m), '');
-  return { rows, withdrawn: !!lastWithdrawal, live: rows.some((c) => !c.revokedAt && isSalesPurpose(c.purpose) && String(c.at || '') >= lastWithdrawal) };
+  const given = rows.filter((c) => !c.revokedAt && isSalesPurpose(c.purpose) && String(c.at || '') >= lastWithdrawal);
+  const live = given.some((c) => !ranOut(c, now));
+  return { rows, withdrawn: !!lastWithdrawal, live, ranOut: !live && given.length > 0 };
 }
-export const hasConsent = async (clientId, num) => (await consentState(clientId, num)).live;
+export const hasConsent = async (clientId, num, now = new Date()) => (await consentState(clientId, num, now)).live;
 
 // A consent reference handed over with a sales call goes on the ledger once the engine has accepted the call —
 // once per number and reference, and never for a number that has withdrawn consent (that would quietly undo
-// the withdrawal). placeCall is the only caller.
+// the withdrawal). Nor for a person we know only from an enquiry: a bare reference must not turn the seven days of an
+// enquiry into consent without an end. placeCall is the only caller.
 export async function noteConsentRef({ clientId, number, purpose, source, ref }) {
   const n = normalizePhone(number);
   const r = String(ref ?? '').trim().slice(0, 200);
   if (!n || !r || !isSalesPurpose(purpose)) return null;
   const rows = await ledger(clientId, n);
   if (rows.some((c) => c.revokedAt || String(c.ref ?? '') === r)) return null;
+  if (rows.some(isEnquiry) && !rows.some((c) => isSalesPurpose(c.purpose) && !isEnquiry(c))) return null;
   const rec = { clientId, number: n, purpose, source, ref: r, ip: null, text: null, at: new Date().toISOString() };
   return (await db.insert('consent', `ref_${sha256(`${clientId}|${n}|${r}`).slice(0, 32)}`, rec)) ? rec : null;
 }
@@ -1225,10 +1266,12 @@ export async function screenOutbound({ client, agentKey, toNumber, consentRef, n
       return block('DLT_REQUIRED', 'Sales calls need this client\'s own DLT entity ID and 140-series header on file.');
     }
     // Looked up before anything is written for THIS call: what counts is consent that was already on record.
-    const consent = await consentState(client.id, to);
+    const consent = await consentState(client.id, to, now);
     if (!consent.live) {
       // A reference handed over with the call is taken on trust — except from someone who has withdrawn consent:
       // the old reference (or any other bare reference) must not bring the sales calls back.
+      // Nor may it prolong an enquiry: after the seven days only clear consent on the ledger counts.
+      if (consent.ranOut) return block('NO_CONSENT', `This person's enquiry is more than ${ENQUIRY_DAYS} days old. An enquiry allows sales calls for ${ENQUIRY_DAYS} days only. Ask them to agree clearly to sales calls and record that consent, or wait until they enquire again.`);
       if (consent.withdrawn) return block('NO_CONSENT', 'This person withdrew their consent when they asked not to be called. Sales calls need fresh consent from them, recorded after that request.');
       if (!consentRef) return block('NO_CONSENT', 'Sales calls need this person\'s recorded consent. Give a consent reference, or record their consent first.');
     }
