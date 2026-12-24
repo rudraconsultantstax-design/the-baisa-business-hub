@@ -562,7 +562,7 @@ test('an incoming call for a paused, closed or used-up account is still logged a
   const r = await ring(paused, 'in-paused-1');
   assert.deepEqual([r.ok, r.billed], [true, true]);
   assert.deepEqual([(await db.get('calls', 'bolna:in-paused-1')).status, (await db.get('usage', 'bolna:in-paused-1')).seconds], ['completed', 120], 'logged and metered as before');
-  assert.deepEqual(about(paused), ['Paused Clinic is paused, but its phone number is still taking incoming calls. They are answered and counted like any other call. To stop them, detach the number from the assistant at the voice engine. (This reminder is sent at most once a day.)']);
+  assert.deepEqual(about(paused), ['Paused Clinic is paused, but its phone number is still taking incoming calls. They are answered and counted like any other call. To stop them, open the client in the console and press "Disconnect" under "Phone number". A number that was attached at the voice service itself is detached there. (This reminder is sent at most once a day.)']);
   await ring(paused, 'in-paused-2', plus(60));
   assert.equal(about(paused).length, 1, 'a second call the same day does not alert again');
   await ring(paused, 'in-paused-3', plus(24 * 60));

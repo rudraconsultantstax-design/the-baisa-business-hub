@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boot, db, ADMIN, bolnaEvent } from './helpers.js';
 import * as bolna from '../src/engines/bolna.js';
-import { processCallEvent, emitClientEvent, queueClientEvent, flushClientEvents } from '../src/services/events.js';
+import { processCallEvent, emitClientEvent, queueClientEvent, flushClientEvents, makesLead } from '../src/services/events.js';
 import { sendDueEvents, keepClientEvents, listDeliveries, WAITS } from '../src/services/outbox.js';
 import { dailySummaries } from '../src/services/digest.js';
 import { alertsFor } from '../src/services/alerts.js';
@@ -495,4 +495,13 @@ test('a client chooses in the portal whether it wants the summary', async () => 
   assert.deepEqual([r.json.client.dailySummary, (await getClient(c.id)).tier, (await getClient(c.id)).status], [false, 'growth', 'active'], 'nothing else can be changed this way');
   assert.equal((await env.get('/api/v1/me', c.key)).json.client.dailySummary, false);
   assert.equal((await listDeliveries(c.id)).length, 0);
+});
+
+test('a caller who asks to be rung at a time raises an alert, because nobody rings a caller back by itself; a wrong number is no lead', async () => {
+  const say = (line, agentKey) => analyzeCall({ transcript: `assistant: Namaste\nuser: ${line}`, agentKey, seconds: 30 });
+  for (const line of ['Kal gyarah baje call kar lijiye', 'abhi busy hoon, shaam ko call karna']) {
+    const a = say(line, 'receptionist'); assert.equal(a.outcome, 'callback', line); assert.match(a.callbackReason || '', /^Asked for a call back/, line);
+    assert.equal(say(line, 'payment_reminder').callbackReason, null, 'an outgoing call is tried again by itself');
+  }
+  assert.equal(makesLead({ createsLead: true }, say('wrong number hai bhai', 'receptionist')), false); assert.equal(makesLead({ createsLead: true }, say('mujhe GST number chahiye', 'receptionist')), true);
 });

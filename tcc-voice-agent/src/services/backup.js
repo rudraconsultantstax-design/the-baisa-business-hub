@@ -27,6 +27,7 @@ import { cfg } from '../config/env.js';
 import { db } from '../db/index.js';
 import { NUMBERED, docId, stored } from '../db/file.js';
 import { VERSION } from '../version.js';
+import { eraseMark, isWithdrawal } from './privacy.js';
 
 const MAGIC = 'TCCBAK', LAYOUT = '01', HEAD = 28, TAG = 16;
 export const MIN_KEY = 32;
@@ -143,10 +144,10 @@ export async function checkBackup(file) {
 }
 
 // ---- putting one back ----
-// These outlive a restore. A person who asked after the backup was made not to be called, or took consent back,
+// These outlive a restore: the do-not-call list, consent, and how often somebody was already called today. A person who asked after the backup was made not to be called, or took consent back,
 // must not be called because an older copy of the data is in place again. (Where the backup is the newer of the
 // two, its later word counts.)
-const KEEP = ['suppression', 'consent'];
+const KEEP = ['suppression', 'consent', 'dial_slots'];
 // A backup made while the file with the invoice numbers was missing or behind would have old numbers given out again.
 // The invoices in it show which were used, so no counter comes back lower than they say.
 async function* withCounters(records, raised) {
@@ -160,13 +161,33 @@ async function* withCounters(records, raised) {
   }
   for (const counter of [...top.keys()]) yield up(counter, 0);
 }
+// Whose data was erased after the backup was made, by the marks in the activity log, and which keys are in use now.
+// Both are later words than the backup's: an erased person does not come back, and a key that was replaced because it
+// had leaked does not work again.
+const PERSON = { calls: (d) => [d.customer, d.to], leads: (d) => [d.number], consent: (d) => (isWithdrawal(d) ? [] : [d.number]), campaign_contacts: (d) => [d.to], dial_slots: (d) => [d.to], outbox: (d) => [d.number], site_leads: (d) => [d.phone] };
+async function laterWords(madeAt) {
+  const erased = (await db.list('audit', { where: { action: 'privacy.erase' } })).filter((a) => a.at > madeAt && a.detail?.mark), clients = await db.list('clients');
+  return { erased, marks: new Set(erased.map((a) => a.detail.mark)), clients: new Map(clients.map((c) => [c.id, c])), own: clients.filter((c) => c.internal).map((c) => c.id), gone: new Set(), keys: [] };
+}
+function isErased(r, now) {
+  if (!now.marks.size || !PERSON[r.coll] || !r.doc) return false;
+  for (const n of PERSON[r.coll](r.doc)) for (const id of n ? (r.coll === 'site_leads' ? now.own : [r.doc.clientId]) : []) { const m = eraseMark(id, n); if (now.marks.has(m)) { now.gone.add(m); return true; } }
+  return false;
+}
+function keysInUse(r, now) {
+  const cur = r.coll === 'clients' && now.clients.get(r.id), keep = {};
+  if (cur) for (const k of ['apiKeyHash', 'apiKeyHint', 'eventSecret']) if (cur[k] && cur[k] !== r.doc[k]) keep[k] = cur[k];
+  if (Object.keys(keep).length) now.keys.push(String(r.doc.name || r.id));
+  return keep;
+}
 // A campaign that was running would go on ringing at the next tick, also those people who were called after the
 // backup was made: it cannot know about them. So it waits for a person. And text that an earlier version still let
 // into its files is put right as on every write, or Postgres would refuse the whole restore.
-async function* safeToUse(records, paused, now) {
+async function* safeToUse(records, paused, now, later) {
   for await (const r of records) {
     if (r.counter !== undefined) { yield r; continue; }
-    const doc = stored(r.doc), stop = r.coll === 'campaigns' && doc?.status === 'running';
+    if (isErased(r, later)) continue;
+    const doc = { ...stored(r.doc), ...keysInUse(r, later) }, stop = r.coll === 'campaigns' && doc?.status === 'running';
     if (stop) paused.push(String(doc.name || r.id));
     yield { coll: r.coll, id: docId(r.id), doc: stop ? { ...doc, status: 'paused', pausedAt: now.toISOString() } : doc };
   }
@@ -185,14 +206,17 @@ export async function restoreBackup(file, { force = false, now = new Date() } = 
     before = path.join(path.dirname(path.resolve(file)), `before-restore-${now.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}.tccbackup`);
     try { await saveBackup(before, now); } catch (e) { throw new BackupError(`Nothing was changed, because what is in storage now could not be saved first. ${e.message}`); }
   }
+  const later = await laterWords(info.at);
   let done;
-  try { done = await db.restore(withCounters(safeToUse(readBackup(file), paused, now), raised), { force, keep: KEEP }); }
+  try { done = await db.restore(withCounters(safeToUse(readBackup(file), paused, now, later), raised), { force, keep: KEEP }); }
   catch (e) { throw e instanceof BackupError ? e : new BackupError(`The backup could not be put back, and storage is as it was: ${DISK[e?.code] || (e?.code === 'STORE_NOT_EMPTY' ? 'something else wrote to it in the meantime' : e?.message || e)}.`); }
-  return { ...done, at: info.at, app: info.app, from: info.store, before, raised, paused };
+  for (const { id, ...entry } of later.erased) await db.put('audit', id, entry); // for the next restore, and for whoever asks
+  return { ...done, at: info.at, app: info.app, from: info.store, before, raised, paused, erased: later.gone.size, keys: later.keys, compared: later.clients.size > 0 };
 }
 export const NAMES = {
   clients: ['client account', 'client accounts'], agents: ['assistant', 'assistants'], calls: ['call', 'calls'], leads: ['lead', 'leads'], usage: ['usage record', 'usage records'], invoices: ['invoice', 'invoices'],
   suppression: ['do-not-call entry', 'do-not-call entries'], consent: ['consent record', 'consent records'], campaigns: ['campaign', 'campaigns'], campaign_contacts: ['campaign contact', 'campaign contacts'], audit: ['activity log entry', 'activity log entries'], site_leads: ['website enquiry', 'website enquiries'],
+  dial_slots: ['entry for the daily call limit', 'entries for the daily call limit'],
 };
 export const listed = (docs) => Object.entries(docs).map(([c, n]) => `${n} ${NAMES[c] ? NAMES[c][n === 1 ? 0 : 1] : `in "${c}"`}`).join(', ');
 

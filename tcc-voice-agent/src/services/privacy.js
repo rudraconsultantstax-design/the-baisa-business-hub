@@ -1,13 +1,14 @@
 // DPDP Act 2023 data-principal rights + storage limitation.
 import { db } from '../db/index.js';
 import { cfg } from '../config/env.js';
-import { normalizePhone, isValidE164 } from '../util/ids.js';
+import { normalizePhone, isValidE164, hmac } from '../util/ids.js';
+import { maskPhone } from '../util/log.js';
 import { getClient, ValidationError } from './clients.js';
 import { audit } from './audit.js';
 import { sent as recentAlerts } from '../integrations/notify.js';
 
 // A do-not-call request also leaves a mark on the consent ledger: "this person took consent back, on this day".
-const isWithdrawal = (c) => c.purpose === 'withdrawal';
+export const isWithdrawal = (c) => c.purpose === 'withdrawal';
 
 // Every place one phone number is kept for one client. A call is matched on the person we spoke to and on the
 // number we dialled: a call that never connected is still a record about that person.
@@ -28,11 +29,17 @@ async function held(clientId, n) {
     // Today's and yesterday's count of calls to this number (the daily limit); cleared by itself after two days.
     dialSlots: await db.list('dial_slots', { where: { clientId, to: n } }),
     // Events about this person that the client's own system has not taken yet. One that has arrived names nobody any more.
-    undeliveredEvents: (await db.list('outbox', { where: { clientId, number: n } })).map(({ body, ...e }) => ({ ...e, data: JSON.parse(body || '{}').data ?? null })),
+    undeliveredEvents: [...await db.list('outbox', { where: { clientId, number: n } }), ...await summariesNaming(clientId, n)].map(({ body, ...e }) => ({ ...e, data: JSON.parse(body || '{}').data ?? null })),
     // Enquiries from the public website belong to the internal account.
     siteLeads: client?.internal ? await db.list('site_leads', { where: { phone: n } }) : [],
   };
 }
+
+// An evening summary that has not arrived yet can name a person who waits for a call back, by a masked number.
+const summariesNaming = async (clientId, n) => (await db.list('outbox', { where: { clientId, type: 'daily.summary' } })).filter((e) => e.body && !e.number && String(e.body).includes(maskPhone(n)));
+// Stands for one person of one client in the activity log. Made with a key of this installation, because a plain
+// fingerprint of a phone number is found by trying all numbers. It lets a restored backup leave this person out.
+export const eraseMark = (clientId, n) => hmac(`erase:${cfg.webhookSecret || ''}`, `${clientId}:${n}`).slice(0, 32);
 
 // Both requests are about exactly one person. Without a client and a real number the look-ups below would be
 // for "no client" or "no number at all", which matches every call whose caller was not captured - and an erase
@@ -78,14 +85,15 @@ export async function eraseSubject(clientId, number, actor = 'admin') {
     consent: await eraseConsent(clientId, n),
     campaignContacts: await db.delWhere('campaign_contacts', { clientId, to: n }),
     dialSlots: await db.delWhere('dial_slots', { clientId, to: n }),
-    undeliveredEvents: await db.delWhere('outbox', { clientId, number: n }), // and with that they are not sent any more
+    undeliveredEvents: (await db.delWhere('outbox', { clientId, number: n })) + await forgetSummaries(clientId, n), // and with that they are not sent any more
     siteLeads: client?.internal ? await db.delWhere('site_leads', { phone: n }) : 0,
     alerts: forgetAlerts(clientId, n, !!client?.internal),
   };
   for (const id of callIds) await db.del('followup_marks', id);
-  await audit(actor, 'privacy.erase', `${clientId}:${n.slice(0, 6)}****`, counts);
+  await audit(actor, 'privacy.erase', `${clientId}:${n.slice(0, 6)}****`, { ...counts, mark: eraseMark(clientId, n) });
   return { clientId, erased: counts, suppressionKept: true, withdrawalKept: (await db.list('consent', { where: { clientId, number: n } })).some(isWithdrawal) };
 }
+async function forgetSummaries(clientId, n) { let gone = 0; for (const e of await summariesNaming(clientId, n)) if (await db.del('outbox', e.id)) gone++; return gone; }
 // The consent records themselves (reference, wording, address they came from) go; the withdrawal mark stays.
 async function eraseConsent(clientId, n) {
   let gone = 0;

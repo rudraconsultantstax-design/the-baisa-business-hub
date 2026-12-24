@@ -12,6 +12,7 @@ import { initDb, tmpDir } from '../src/db/index.js';
 import { resetRateLimits } from '../src/middleware.js';
 import * as backup from '../src/services/backup.js';
 import * as setup from '../src/services/setup.js';
+import { eraseSubject, exportSubject } from '../src/services/privacy.js';
 import { ENGINES } from '../src/engines/index.js';
 import { notifyTeam, sent } from '../src/integrations/notify.js';
 import { runOnce } from '../src/services/scheduler.js';
@@ -103,6 +104,29 @@ for (const kind of KINDS) {
     await refused(Buffer.alloc(0), /is not a backup made by this app/);
     await refused(Buffer.concat([Buffer.from('TCCBAK02'), raw.subarray(8)]), /newer version of this app/);
     await assert.rejects(backup.checkBackup(path.join(dir, 'nowhere')), /There is no file at/);
+  }));
+
+  test(`backup: what was erased, blocked or replaced since then does not come back (${kind})`, async (t) => withEnv({ BACKUP_KEY: KEY }, async () => {
+    const dir = scratch(t), file = path.join(dir, 'old'), A = '+919812300021', B = '+919812300022';
+    await fresh(t, kind);
+    await db.put('clients', 'shop', { name: 'Shop', apiKeyHash: 'old-key', apiKeyHint: 'aaaa', eventSecret: 'old-secret', at: '2026-12-01T00:00:00.000Z' });
+    await db.put('clients', 'own', { name: 'Own', internal: true, apiKeyHash: 'same', at: '2026-12-01T00:00:00.000Z' });
+    for (const [n, id] of [[A, 'a'], [B, 'b']]) {
+      await db.put('calls', `bolna:${id}`, { clientId: 'shop', callId: id, customer: n, transcript: `user: words of ${id}`, at: '2026-12-02T00:00:00.000Z' }); await db.put('leads', `shop:${n}`, { clientId: 'shop', number: n });
+      await db.put('campaign_contacts', `k:${id}`, { clientId: 'shop', to: n }); await db.put('outbox', `e:${id}`, { clientId: 'shop', number: n, body: '{}', state: 'waiting' }); await db.put('site_leads', `s:${id}`, { phone: n });
+      await db.put('consent', `c:${id}`, { clientId: 'shop', number: n, purpose: 'marketing' });
+    }
+    await backup.saveBackup(file, new Date(Date.now() - 60000));
+    await eraseSubject('shop', A); await eraseSubject('own', B); // B is erased for another client only: the shop keeps it
+    await db.patch('clients', 'shop', { apiKeyHash: 'new-key', apiKeyHint: 'bbbb', eventSecret: 'new-secret' });
+    await db.put('dial_slots', `shop:${B}:1`, { clientId: 'shop', to: B });
+    const done = await backup.restoreBackup(file, { force: true }), all = await everything(), text = JSON.stringify({ ...all, 'site_leads/s:a': null });
+    assert.ok(!text.includes(A) && !text.includes('words of a'), 'the erased person is nowhere'); assert.ok(all['calls/bolna:b'] && all[`leads/shop:${B}`] && all['outbox/e:b']);
+    assert.equal(all['site_leads/s:b'], undefined, 'the website enquiry belongs to the own account, where B was erased'); assert.ok(all['site_leads/s:a']);
+    const c = await db.get('clients', 'shop'); assert.deepEqual([c.apiKeyHash, c.apiKeyHint, c.eventSecret], ['new-key', 'bbbb', 'new-secret'], 'a key that had leaked does not work again');
+    assert.deepEqual([done.erased, done.keys, done.compared], [2, ['Shop'], true]); assert.ok(all[`dial_slots/shop:${B}:1`], 'and the calls of today still count');
+    assert.equal((await db.list('audit', { where: { action: 'privacy.erase' } })).length, 2, 'the next restore knows it too');
+    assert.ok(!JSON.stringify(await db.list('audit')).includes(A.slice(7)), 'the log names nobody');
   }));
 
   test(`backup: a ${kind} store that is not empty is replaced only with --force, after saving what was there`, async (t) => withEnv({ BACKUP_KEY: KEY }, async () => {
@@ -381,11 +405,11 @@ test('GET /api/admin/setup: a new installation says what is left, in full senten
 test('the checklist follows the real state, entry by entry, up to all done', async (t) => {
   const env = await boot(); t.after(env.close);
   const keys = { BOLNA_API_KEY: 'bn-secret-key', AI_KEY: 'gsk_secret', BACKUP_KEY: KEY };
-  await withEnv({ ...LIVE, ...keys, SLACK_WEBHOOK_URL: undefined, TEAM_ALERT_URL: undefined, TEAM_ALERT_KEY: undefined, BOLNA_FROM_NUMBER: '+911414000000' }, () => withAccount({ ok: true, balanceUsd: 4.6, maxCalls: 2 }, () => outside(() => ({}), async () => {
+  await withEnv({ ...LIVE, ...keys, SLACK_WEBHOOK_URL: undefined, TEAM_ALERT_URL: undefined, TEAM_ALERT_KEY: undefined, BOLNA_FROM_NUMBER: '+911414000000' }, () => withAccount({ ok: true, balanceUsd: 7.6, maxCalls: 2 }, () => outside(() => ({}), async () => {
     const look = async (now) => { const r = await setup.checklist(now ? { now } : {}); return { ...r, s: states(r), by: Object.fromEntries(r.items.map((i) => [i.key, i])) }; };
     let r = await look();
     assert.deepEqual(r.s, { address: 'done', storage: 'done', engine: 'done', live: 'done', assistants: 'todo', number: 'done', facts: 'todo', practice: 'done', alerts: 'todo', backup: 'todo', gstin: 'done', sales: 'optional', first_call: 'waiting' });
-    assert.match(r.by.engine.detail, /Credit left: \$4\.60.*trial account/); assert.match(r.by.alerts.detail, /set up for Telegram, but nothing has been delivered yet/);
+    assert.match(r.by.engine.detail, /Credit left: \$7\.60.*trial account/); assert.match(r.by.alerts.detail, /set up for Telegram, but nothing has been delivered yet/);
 
     await db.patch('clients', 'tcc', { profile: { ...(await db.get('clients', 'tcc')).profile, ...FACTS } }); assert.equal((await look()).s.facts, 'done');
     await notifyTeam('hello'); r = await look(); assert.equal(r.s.alerts, 'done'); assert.match(r.by.alerts.detail, /They go to Telegram\. The last one arrived on/);
@@ -469,4 +493,25 @@ test('once a day the team hears about credit that runs out and a backup nobody f
   await withEnv({ BOLNA_API_KEY: 'bn', BACKUP_KEY: undefined, DRY_RUN: 'true' }, () => withAccount({ ok: true, balanceUsd: 0 }, async (asked) => { assert.deepEqual((await told(start + 9 * day)).r, []); assert.equal(asked(), 0, 'a dry run asks nobody'); }));
   // And it is part of the scheduler's hourly work.
   await withEnv({ BACKUP_KEY: KEY }, async () => assert.deepEqual((await runOnce(new Date(start + 20 * day))).warned, ['backup']));
+});
+
+test('what an alert said is not in the log, and an evening summary that waits is found by export and erase', async (t) => {
+  const env = await boot(); t.after(env.close);
+  const text = await printed(async () => { await withEnv({ LOG_LEVEL: 'info' }, () => notifyTeam('Shop: message from ZARANAME. They want: knee pain', { clientId: 'tcc', callId: 'c9', name: 'ZARANAME', summary: 'knee pain' })); });
+  assert.doesNotMatch(text, /ZARANAME|knee pain/);
+  await db.put('outbox', 'sum', { clientId: 'tcc', type: 'daily.summary', number: null, state: 'waiting', body: JSON.stringify({ data: { text: 'Longest waiting: +91981****041' } }) });
+  await db.put('outbox', 'sum2', { clientId: 'tcc', type: 'daily.summary', number: null, state: 'waiting', body: JSON.stringify({ data: { text: 'Longest waiting: +91981****042' } }) });
+  assert.equal((await exportSubject('tcc', '+919812300041')).undeliveredEvents.length, 1);
+  assert.equal((await eraseSubject('tcc', '+919812300041')).erased.undeliveredEvents, 1);
+  assert.equal(await db.get('outbox', 'sum'), null); assert.ok(await db.get('outbox', 'sum2'));
+});
+
+test('with a rented number the credit warning comes while the month\'s rent can still be paid', async (t) => {
+  const env = await boot(); t.after(env.close);
+  const engine = async () => (await setup.checklist()).items.find((i) => i.key === 'engine');
+  await withEnv({ DRY_RUN: 'false', BOLNA_API_KEY: 'bn' }, () => withAccount({ ok: true, balanceUsd: 5.2, maxCalls: 10 }, async () => {
+    assert.equal((await engine()).state, 'done', 'no number: 5 dollars are plenty');
+    await db.patch('clients', 'tcc', { phoneLine: { id: 'n', number: '+911414000001' } }); setup.forgetAccount();
+    const e = await engine(); assert.equal(e.state, 'todo'); assert.match(e.detail, /only \$5\.20 of credit is left.*takes the number away/);
+  }));
 });

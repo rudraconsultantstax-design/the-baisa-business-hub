@@ -106,7 +106,8 @@ export async function notifyTeam(message, meta = {}, { test = false } = {}) {
   const at = new Date().toISOString(), out = { delivered: [], failed: [] };
   sent.push({ message, meta, at });
   if (sent.length > 50) sent.shift();
-  log.info('notify', message, meta);
+  // That an alert went out, not what it said: names and wishes would stay in the log, where an erase request never comes.
+  log.info('notify', 'team alert', { clientId: meta?.clientId, callId: meta?.callId, leadId: meta?.leadId, practice: meta?.practice });
   if (cfg.dryRun && !test) return { logged: true, ...out };
   const alert = { message, meta: meta || {}, at, test, text: alertText(message, meta || {}) };
   await Promise.all(channelsOn().map(async (key) => {

@@ -9,7 +9,7 @@ import { buildAgentSpec, agentKeysFor, describeVars, varLabel, VERTICALS } from 
 import { chat, aiSetup, AiError } from './ai.js';
 import { analyzeCall, pickName, userText } from './analysis.js';
 import { alertsFor, isMessage } from './alerts.js';
-import { callFacts, whatsappFor } from './events.js';
+import { callFacts, makesLead, whatsappFor } from './events.js';
 import { sendOnce, meaning } from './outbox.js';
 import { notifyTeam, channelsOn, channelLabel } from '../integrations/notify.js';
 import { ist } from './compliance.js';
@@ -155,7 +155,7 @@ export async function reply({ client, agent, vars, history, isAdmin = false, now
   try {
     const raw = await chat({ messages: [{ role: 'system', content: system }, ...talk], maxTokens: 150, temperature: 0.2 }); // the same limit and temperature as on the phone
     return spoken(raw, { persona: personaOf(client), language: spec.language, turns: lines.filter((l) => l.who === 'user').length });
-  } catch (e) { giveBack(); throw e; }
+  } catch (e) { if (e?.code !== 'AI_UNUSABLE') giveBack(); throw e; } // an answer nobody can use was made, and paid for, all the same
 }
 
 // ---- the finished call ----
@@ -200,7 +200,7 @@ async function effectsOf({ client, isAdmin, spec, a, customer, name, alerts, mes
   } else add('Message to the team', false, 'None. The team is told straight away about hot leads, unhappy callers, people who ask for a person or a certain time, and people who want no more calls.');
   if (a.escalate || message) add('Follow-up list', true, `The call stays on the follow-up list until somebody marks it as handled. Reason: ${a.escalateReason || 'Message taken'}.`);
   if (!a.optOut) {
-    if (spec.createsLead) add('Lead', true, `${name || 'The person'} is saved under Leads: ${a.temperature}, score ${a.score} of 100.${client.crm?.type === 'zoho' ? ' The lead is also written to Zoho CRM, when that is connected.' : ''}`);
+    if (makesLead(spec, a)) add('Lead', true, `${name || 'The person'} is saved under Leads: ${a.temperature}, score ${a.score} of 100.${client.crm?.type === 'zoho' ? ' The lead is also written to Zoho CRM, when that is connected.' : ''}`);
     if (spec.template) {
       const tpl = await whatsappFor(client, spec.template), on = !!(tpl && (tpl.apiKey || cfg.interaktKey)); // without a key nothing goes out
       add('WhatsApp message', on, on ? `The approved WhatsApp message "${tpl.name}" goes to ${who}.` : 'Not set up yet, so none is sent, even where the assistant promises one. It needs an approved WhatsApp template and the key of the WhatsApp service (Interakt).');
@@ -255,7 +255,7 @@ export async function finish({ client, agent, vars, history, seconds, number = n
     try { giveBack = take(client, isAdmin, 'answers', now); got = await askAboutCall(spec, transcript); }
     catch (e) {
       if (!(e instanceof AiError || e instanceof Enough)) throw e;
-      if (e instanceof AiError) giveBack?.();
+      if (e instanceof AiError && e.code !== 'AI_UNUSABLE') giveBack?.();
       note = `The questions about this call were not answered by the AI: ${(isAdmin ? e.message : e.forClient || e.message)} The result below comes from the fixed rules alone, so it can miss something a real call would catch.`;
     }
   }
@@ -273,7 +273,7 @@ export async function finish({ client, agent, vars, history, seconds, number = n
   take(client, isAdmin, 'sends', now);
   const waits = a.escalate || isMessage(direction, a.outcome);
   out.sent = await sendAsTest({ client, isAdmin, alerts, name, data: {
-    ...callFacts({ spec, a, callId: newId('practice').replace('_', '-'), direction, number, name, seconds: long, isLead: !a.optOut && !!spec.createsLead && !!number,
+    ...callFacts({ spec, a, callId: newId('practice').replace('_', '-'), direction, number, name, seconds: long, isLead: makesLead(spec, a) && !!number,
       followUp: waits ? { kind: a.followUpKind || 'message', reason: a.escalateReason || 'Message taken' } : null }), practice: true,
   } });
   return out;

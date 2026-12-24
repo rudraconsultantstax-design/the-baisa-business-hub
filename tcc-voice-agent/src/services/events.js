@@ -32,6 +32,8 @@ export { emitClientEvent, queueClientEvent, flushClientEvents } from './outbox.j
 const consoleUrl = () => `${cfg.publicBaseUrl}/admin`;
 // What "call.completed" says about a call. A practice call (services/practice.js) is described by the same lines, so
 // the receiving software can be tried out with exactly what a real call will send it.
+// Somebody who dialled a wrong number wants nothing from this business.
+export const makesLead = (spec, a) => !!spec.createsLead && !a.optOut && a.outcome !== 'wrong_number';
 export const callFacts = ({ spec, a, callId, direction, number, name, seconds, followUp, isLead, recordingUrl = null, attempt = 1, campaignId = null }) => ({
   callId, agent: spec.key, agentLabel: spec.label, direction, number, name: name || null, seconds, outcome: a.outcome, score: a.score, temperature: a.temperature, sentiment: a.sentiment,
   needsHuman: a.needsHuman, followUp, isLead, rating: a.rating, summary: a.summary, extracted: a.fields, recordingUrl, optOut: !!a.optOut, attempt, campaignId, consoleUrl: consoleUrl(),
@@ -58,7 +60,7 @@ async function inactiveInboundAlert(client, now) {
   }
   if (!why) return false;
   if (!(await db.insert('jobs', `inbound-inactive:${client.id}:${compliance.ist(now).day}`, { clientId: client.id, at: now.toISOString() }))) return false;
-  await notifyTeam(`${client.name} ${why}, but its phone number is still taking incoming calls. They are answered and counted like any other call. To stop them, detach the number from the assistant at the voice engine. (This reminder is sent at most once a day.)`, { clientId: client.id });
+  await notifyTeam(`${client.name} ${why}, but its phone number is still taking incoming calls. They are answered and counted like any other call. To stop them, open the client in the console and press "Disconnect" under "Phone number". A number that was attached at the voice service itself is detached there. (This reminder is sent at most once a day.)`, { clientId: client.id });
   return true;
 }
 
@@ -202,7 +204,7 @@ async function processOne(evt, id, now) {
     Object.assign(result, { optOut: true, suppressed: !!customer });
   } else {
     // 5) Lead capture: our own ledger (always) + the client's CRM. A repeat for the same call does not count twice.
-    if (spec.createsLead && customer) {
+    if (makesLead(spec, a) && customer) {
       const leadId = `${clientId}:${customer}`;
       const prev = await db.get('leads', leadId);
       lead = { clientId, number: customer, name: name || prev?.name || '', source: `voice:${agentKey}`, score: a.score, temperature: a.temperature, outcome: a.outcome, summary: a.summary, lastCallId: evt.callId, calls: (prev?.calls || 0) + (prev?.lastCallId === evt.callId ? 0 : 1), purged: false, createdAt: prev?.createdAt || now.toISOString(), at: now.toISOString() };

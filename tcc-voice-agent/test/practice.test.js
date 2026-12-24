@@ -192,6 +192,13 @@ test('practice reply: an AI failure is a sentence and a 503, never a sign-out or
   assert.equal(mine.status, 503); assert.match(mine.json.error, /AI_KEY/); assert.equal(mine.json.code, 'AI_KEY');
   assert.equal(theirs.status, 503); assert.doesNotMatch(theirs.json.error, /AI_KEY/);
 });
+test('practice: an answer the AI gave but nobody can use counts, or a script that makes it say "[ok]" would ask without end', async () => {
+  const { client, apiKey } = await createClient({ name: 'Echo Firm', vertical: 'clinic', tier: 'growth' }), K = { 'x-api-key': apiKey }; void client;
+  answer = () => ({ text: '[ok]' }); asked.length = 0; let refused = 0;
+  for (let i = 0; i < 100; i++) { const r = await env.post('/api/v1/practice/reply', { agent: 'receptionist', history: [{ who: 'user', text: 'hello' }] }, K); if (r.status === 429) refused++; }
+  assert.equal(asked.length, 80); assert.equal(refused, 20);
+});
+
 test('practice: one client cannot use up the shared allowance, and another is not held back by it', async () => {
   const say = (h) => env.post('/api/v1/practice/reply', { agent: 'receptionist', history: talk('Namaste', 'hello') }, h);
   answer = () => ({ status: 401, raw: {} }); await say(KEY); // did not count

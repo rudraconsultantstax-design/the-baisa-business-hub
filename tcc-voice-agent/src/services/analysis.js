@@ -129,11 +129,12 @@ export function analyzeCall({ transcript = '', extracted = null, summary = null,
   const sentiment = RE.neg.test(u) || (rating && rating <= 2) ? 'negative' : RE.pos.test(u) || (rating && rating >= 4) ? 'positive' : 'neutral';
   const lowRating = rating != null && rating <= 2;
   // A time the customer asked to be rung at is kept by a person, unless the assistant is already going to ring again.
-  const wantsCallAt = !!callbackTime && !['callback', 'wrong_number', 'not_interested'].includes(outcome);
+  // Nobody rings a caller back by itself, so there it is always a person's job.
+  const wantsCallAt = (!!callbackTime && !['callback', 'wrong_number', 'not_interested'].includes(outcome)) || (outcome === 'callback' && agentKey === 'receptionist');
   // Somebody has to ring this person back ...
   const callBack = !optOut && (needsHuman || score >= 70 || lowRating || wantsCallAt);
   const callbackReason = !callBack ? null : askedForPerson ? 'Asked for a person' : newTime ? `Asked for a new time (${newTime.slice(0, 60)})`
-    : lowRating ? `Low rating (${rating} of 5)` : score >= 70 ? 'Hot lead' : `Asked for a call back (${callbackTime.slice(0, 60)})`;
+    : lowRating ? `Low rating (${rating} of 5)` : score >= 70 ? 'Hot lead' : callbackTime ? `Asked for a call back (${callbackTime.slice(0, 60)})` : 'Asked for a call back';
   // ... or somebody has to look at the call: a data request (also from someone who opted out), a possible "stop".
   const reasons = [
     dataRequest === 'erase' ? 'Asked for their personal data to be deleted' : dataRequest === 'access' ? 'Asked what personal data is held about them' : null,

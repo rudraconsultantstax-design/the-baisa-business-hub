@@ -14,6 +14,7 @@ import { channelsOn, channelLabel, halfSet, lastDeliveries, notifyTeam } from '.
 import { sha256 } from '../util/ids.js';
 
 export const LOW_USD = 2;                 // below this the voice engine's credit is worth a warning
+export const RENT_USD = 6;                // the same once a number is rented there: its 5 dollars a month must be in the account on the day
 export const STALE_MS = 48 * 3600000;     // a backup older than this is
 const HOUR = 3600000, ACCOUNT_MS = 60000, ACCOUNT_WAIT_MS = 8000;
 const item = (key, title, state, detail, how = '', who = 'you') => ({ key, title, state, detail, how: state === 'done' ? '' : how, who });
@@ -56,6 +57,8 @@ async function storage() {
 // What is set for ElevenLabs is the ID of a number, which nobody can ring: so it is described, not shown.
 const engineOf = (own) => (own?.engine === 'elevenlabs' ? { name: 'elevenlabs', label: 'ElevenLabs', key: cfg.elevenKey, setting: 'ELEVENLABS_API_KEY', number: (own.enginePhoneNumberId || cfg.elevenPhoneNumberId) && 'the number you connected in ElevenLabs' }
   : { name: 'bolna', label: 'Bolna', key: cfg.bolnaKey, setting: 'BOLNA_API_KEY', number: own?.phoneLine?.number || own?.fromNumber || cfg.bolnaFrom });
+const lowUsd = (e) => (e.name === 'bolna' && e.number ? RENT_USD : LOW_USD);
+const RENT = ' Your phone number there costs 5 dollars a month, and Bolna takes the number away if they are missing on the day.';
 async function engineKey(e) {
   const title = 'Connect the voice service';
   if (!e.key) return item('engine', title, 'todo', `${e.label}, which speaks on the phone for you, is not connected yet.`, `${e.name === 'bolna' ? 'Open an account at bolna.ai (it starts with 5 dollars of free credit)' : 'Open an account at elevenlabs.io'}, make an API key there, and have it set on the server as ${e.setting}.`);
@@ -64,7 +67,7 @@ async function engineKey(e) {
   if (a.dryRun) return item('engine', title, 'waiting', `The ${e.label} key is set. Whether ${e.label} accepts it can be seen once real calls are switched on.`, 'Do the step "Switch on real calls" when you are ready.');
   if (!a.ok) return item('engine', title, 'todo', `${e.label} did not confirm the key. ${secretFree(a.error)}`, `Press "Check again" in a minute. If it stays like this, make a new API key in your ${e.label} account and set it as ${e.setting}.`);
   const credit = typeof a.balanceUsd === 'number' && Number.isFinite(a.balanceUsd) ? a.balanceUsd : null;
-  if (credit !== null && credit < LOW_USD) return item('engine', title, 'todo', `${e.label} is connected, but only ${usd(credit)} of credit is left. Calls stop when it is used up.`, `Add credit in your ${e.label} account.`);
+  if (credit !== null && credit < lowUsd(e)) return item('engine', title, 'todo', `${e.label} is connected, but only ${usd(credit)} of credit is left. Calls stop when it is used up.${lowUsd(e) === RENT_USD ? RENT : ''}`, `Add credit in your ${e.label} account.`);
   const trial = e.name === 'bolna' && Number(a.maxCalls) > 0 && Number(a.maxCalls) <= 2;
   return item('engine', title, 'done', `${e.label} accepts the key.${credit === null ? '' : ` Credit left: ${usd(credit)}.`}${trial ? ' It looks like a trial account: those can only ring mobiles that you have verified there.' : ''}`);
 }
@@ -171,7 +174,7 @@ export async function dailyWarnings(now = new Date()) {
   const e = engineOf(await ownAccount());
   if (e.key && !cfg.dryRun) {
     const a = await engineAccount(e.name);
-    if (a?.ok && typeof a.balanceUsd === 'number' && a.balanceUsd < LOW_USD) await tell('credit', `Only ${usd(a.balanceUsd)} of credit is left in your ${e.label} account. Calls stop when it is used up, and a rented number can be lost if its rent cannot be paid. Add credit there today.`);
+    if (a?.ok && typeof a.balanceUsd === 'number' && a.balanceUsd < lowUsd(e)) await tell('credit', `Only ${usd(a.balanceUsd)} of credit is left in your ${e.label} account. Calls stop when it is used up, and a rented number can be lost if its rent cannot be paid. Add credit there today.`);
   }
   if (!backupProblem()) {
     // Never fetched yet: the 48 hours count from the first time this was looked at with a key in place.
