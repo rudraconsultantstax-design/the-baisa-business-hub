@@ -10,6 +10,8 @@ export const LIMITS = { services: 30, faqs: 40, documents: 30, prices: 40, langu
 // Client text never carries {blanks} of its own into a script: a name typed as "{amount}" stays a name.
 export const clean = (s, max = 600) => String(s ?? '').replace(/[{}]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 const rows = (v) => (Array.isArray(v) ? v : []);
+// A list sent as one text: by line, semicolon or comma, but not at the comma inside an amount (Rs 1,499 is one price).
+export const splitList = (v) => (Array.isArray(v) ? v : String(v ?? '').split(/[\n;]+|,(?!\d)/)).map((x) => String(x ?? '').trim()).filter(Boolean);
 
 export const pricesOf = (p) => rows(p?.prices).filter((x) => x?.item && x?.price).slice(0, LIMITS.prices);
 const documentsOf = (p) => rows(p?.documents).filter((x) => x?.for && x?.list).slice(0, LIMITS.documents);
@@ -17,7 +19,7 @@ const faqsOf = (p) => rows(p?.faqs).filter((x) => x?.q && x?.a).slice(0, LIMITS.
 
 // -> { lines, leftOut: [{ kind: 'price' | 'documents' | 'question', what }] }
 export function businessFacts(p) {
-  const services = Array.isArray(p.services) ? p.services : String(p.services || '').split(/[\n;,]+/).map((s) => s.trim()).filter(Boolean);
+  const services = splitList(p.services);
   const languages = rows(p.languages).slice(0, LIMITS.languages);
   // Always there: short, bounded, and wrong to leave out.
   const lines = [

@@ -916,8 +916,9 @@ const NUMBER_CHANGED = /\bnumber\s+(?:ab\s+)?(?:badal\s+(?:ga|di|li|chuk)|change
 const onlyCorrected = (roman) => NUMBER_CHANGED.test(roman) && heard(cut(plain(roman), NUMBER_OFF)) !== 'yes';
 function inBothScripts(read, text) {
   const first = read(text);
-  if (first === 'yes' || first === 'time' || !hasHindi(text)) return first;
+  if (first === 'time' || !hasHindi(text)) return first;
   const roman = romanise(text), second = read(roman);
+  if (first === 'yes') return read === heard && !isFinal(text) && onlyLimited(roman) ? 'maybe' : 'yes';
   if (second === 'yes' && read === heard && (isFinal(text) ? onlyCorrected(roman) : onlyLimited(roman))) return 'maybe';
   return first === 'maybe' && second === 'yes' && !/[a-z]/i.test(text) ? first : second || first;
 }

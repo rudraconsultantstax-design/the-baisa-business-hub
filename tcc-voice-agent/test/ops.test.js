@@ -358,7 +358,7 @@ test('POST /api/admin/alerts/test: goes to every channel even in a dry run, and 
 });
 
 // ---------------------------------------------------------------- the checklist
-const FACTS = { address: 'G-02, Vaishali Nagar', hours: 'Monday to Friday 10 to 7', escalationPhone: '+919812300088', faqs: Array.from({ length: 5 }, (_, i) => ({ q: `Question ${i}?`, a: `Answer ${i}.` })) };
+const FACTS = { address: 'G-02, Vaishali Nagar', services: ['GST registration'], hours: 'Monday to Friday 10 to 7', escalationPhone: '+919812300088', faqs: Array.from({ length: 5 }, (_, i) => ({ q: `Question ${i}?`, a: `Answer ${i}.` })) };
 const states = (r) => Object.fromEntries(r.items.map((i) => [i.key, i.state]));
 // Stands in for the voice engine's own account() (the engine module's namespace cannot be written to).
 const withAccount = async (answer, fn) => { const real = ENGINES.bolna; let asked = 0; ENGINES.bolna = { ...real, isDry: real.isDry, account: async () => { asked++; if (answer instanceof Error) throw answer; return answer; } }; setup.forgetAccount(); try { return await fn(() => asked); } finally { ENGINES.bolna = real; setup.forgetAccount(); } };
@@ -426,10 +426,13 @@ test('the checklist never says more than is true: no engine key, a dry run, anot
   await withEnv({ ELEVENLABS_API_KEY: 'el' }, async () => { const { number, first_call: first } = await look(); assert.equal(number.state, 'done'); assert.ok(!JSON.stringify([number, first]).includes('phnum_')); assert.match(first.how, /^Ring the number you connected in ElevenLabs/); });
   await db.patch('clients', 'tcc', { engine: 'bolna', enginePhoneNumberId: null });
   // Whoever does what the entry says must see it turn to done.
-  let { number } = await look(); assert.equal(number.state, 'todo'); assert.match(number.how, /BOLNA_FROM_NUMBER/);
+  let { number } = await look(); assert.equal(number.state, 'todo'); assert.match(number.how, /connect it under "Phone number"/);
   await withEnv({ BOLNA_FROM_NUMBER: '+911414000000' }, async () => { ({ number } = await look()); assert.equal(number.state, 'done'); });
+  await db.patch('clients', 'tcc', { phoneLine: { id: 'n1', number: '+911414000001' } }); ({ number } = await look()); assert.equal(number.state, 'done'); assert.match(number.detail, /\+911414000001/);
+  await db.patch('clients', 'tcc', { phoneLine: null });
   // An address without a key makes no practice call.
   await withEnv({ AI_KEY: undefined, AI_URL: 'https://ai.example.in/v1/chat/completions' }, async () => assert.equal((await look()).practice.state, 'todo'));
+  await withEnv({ AI_KEY: 'k', AI_URL: 'https://ai.example.in/v1/chat/completions' }, async () => { const { practice } = await look(); assert.equal(practice.state, 'todo', 'the name of the model is still missing'); assert.match(practice.detail, /AI_MODEL/); });
 });
 
 test('the checklist asks the voice engine at most once a minute, and copes with every answer it can give', async (t) => {

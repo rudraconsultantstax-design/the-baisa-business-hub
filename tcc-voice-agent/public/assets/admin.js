@@ -2,7 +2,7 @@
 import { h, client, gate, shell, head, kpis, table, tag, meter, columns, ranked, dialog, confirmDo, toast, fail, flag, copy, field, input, select, transcript, inr, num, dur, when, day, words, monthName,
   placeCallDialog, signedOut, KEY_GONE, istMonth, webLink, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
   phone, PHONE_HELP, followTag, followNotice, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
-import { moreFacts, leftOutNotice } from '/assets/facts.js';
+import { moreFacts, leftOutNotice, sampleNotice } from '/assets/facts.js';
 import { setupPage, setupLine } from '/assets/setup.js';
 import { practiceScreen } from '/assets/practice.js';
 import { deliveriesPanel, newSecretButton } from '/assets/deliveries.js';
@@ -373,7 +373,7 @@ async function clientView(id) {
     // A saved GSTIN that cannot be right: the server's sentence says which fault and what to do about it.
     c.gstinWarning ? h('div', { class: 'notice bad' }, h('strong', { text: 'No invoice is issued for this client until its GSTIN is put right. ' }), c.gstinWarning,
       h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn small', type: 'button', text: 'Edit details', onclick: () => editClient(c, reload) }))) : null,
-    leftOutNotice(c),
+    leftOutNotice(c), sampleNotice(c),
     kpis([
       { label: 'Status', value: tag(c.status) },
       { label: 'Calls this month', value: num(st.calls), note: `${num(st.completed)} answered${st.unconfirmed ? `, ${num(st.unconfirmed)} not confirmed` : ''}` },
@@ -707,11 +707,18 @@ async function activity() {
 }
 
 // ---------------------------------------------------------------- boot
+// From the menu it is your own business that is practised for; from a client's page, that client.
+async function practice(client) {
+  const c = client?.id ? client : (await api('GET', '/api/admin/clients')).clients.find((x) => x.internal);
+  if (!c) return [head('Practice call'), h('div', { class: 'notice', text: 'Open a client and press "Practice call" there.' })];
+  return practiceScreen({ call: (method, path, body) => api(method, path, body, as(c.id)), reseller: true, name: c.name, back: client?.id ? () => app.go('client', c.id) : undefined });
+}
+
 function start(o) {
   month = o.month; signedIn = true;
   app = shell({ name: 'Reseller console', note: 'AI voice assistant', storage: STORE, nav: [
     { id: 'overview', label: 'Overview', view: overview }, { id: 'setup', label: 'Setup', view: setupPage(api, (id) => app.go(id)) }, { id: 'clients', label: 'Clients', view: clients }, { id: 'client', label: 'Client', hidden: true, view: clientView },
-    { id: 'practice', label: 'Practice call', hidden: true, view: (c) => practiceScreen({ call: (method, path, body) => api(method, path, body, as(c.id)), reseller: true, name: c.name, back: () => app.go('client', c.id) }) },
+    { id: 'practice', label: 'Practice call', view: practice },
     { id: 'calls', label: 'Calls', view: calls }, { id: 'campaigns', label: 'Campaigns', view: campaigns }, { id: 'billing', label: 'Billing', view: billing },
     { id: 'enquiries', label: 'Website enquiries', view: enquiries }, { id: 'activity', label: 'Activity log', view: activity },
   ] });

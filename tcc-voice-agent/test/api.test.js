@@ -95,11 +95,14 @@ test('full call lifecycle: place -> webhook -> usage, log, lead, escalation', as
 });
 
 test('business facts are accepted in any reasonable shape and never break an assistant', async () => {
-  const r = await env.patch('/api/v1/me/profile', { services: 'Sarees, Lehengas; Dupattas\nSuits', faqs: [{ q: 'Return policy?', a: '7 days' }, { q: 'no answer' }, 'junk', null], hours: { open: 10 }, city: ['Jaipur'], policy: 'x'.repeat(5000) }, A.h);
+  const r = await env.patch('/api/v1/me/profile', { services: 'Sarees, Lehengas; Dupattas\nSuits', faqs: [{ q: 'Return policy?', a: '7 days' }, { q: 'no answer' }, 'junk', null], hours: { open: 10 }, city: ['Jaipur'], policy: 'x'.repeat(1000) }, A.h);
   assert.equal(r.status, 200, r.text);
   assert.deepEqual(r.json.client.profile.services, ['Sarees', 'Lehengas', 'Dupattas', 'Suits']);
   assert.deepEqual(r.json.client.profile.faqs, [{ q: 'Return policy?', a: '7 days' }]);
   assert.equal(typeof r.json.client.profile.hours, 'string'); assert.equal(r.json.client.profile.policy.length, 1000);
+  // More than an assistant holds is refused in words, never cut off with a "saved" on top (test/facts.test.js).
+  const long = await env.patch('/api/v1/me/profile', { policy: 'x'.repeat(5000) }, A.h);
+  assert.equal(long.status, 400); assert.match(long.json.error, /5000 characters long and 1000 fit.*Nothing was saved/);
   const p = await env.get('/api/v1/agents/receptionist/preview', A.h);
   assert.equal(p.status, 200, p.text); assert.match(JSON.stringify(p.json), /Sarees; Lehengas; Dupattas; Suits/);
   assert.equal((await env.patch('/api/v1/me/profile', { faqs: 'not a list', services: null }, A.h)).status, 200);

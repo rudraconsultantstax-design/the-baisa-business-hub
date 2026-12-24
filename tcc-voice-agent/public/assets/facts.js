@@ -57,3 +57,9 @@ export function moreFacts(p, { voices = [], fixedVoice = null, sharedVoice = fal
 }
 // Shown while a client has written down more than its assistants can hold (the service's own sentence).
 export const leftOutNotice = (c) => (c?.factsLeftOut ? h('div', { class: 'notice', style: 'overflow-wrap:anywhere' }, h('strong', { text: 'Not everything fits. ' }), c.factsLeftOut.note) : null);
+// Shown while callers are still told the samples that come with the type of business.
+const SAMPLE = { hours: 'the opening hours', services: 'the services', faqs: 'the common questions' };
+export const sampleNotice = (c) => {
+  const list = (c?.sampleFacts || []).map((k) => SAMPLE[k]).filter(Boolean);
+  return list.length ? h('div', { class: 'notice' }, h('strong', { text: 'These are samples, and callers are told them. ' }), `Nobody has written down ${list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]} of this business yet, so the assistant uses the ones that come with this type of business. Please write down what is really true. If one of them is right as it is, put it in your own words and this note goes away.`) : null;
+};

@@ -245,9 +245,18 @@ export function defaultProfile(verticalKey, name = '') {
   };
 }
 
+// The facts the assistants of a client speak from right now: its own, and the trade's samples wherever it has said
+// nothing yet. This is what the forms show, so nobody saves an empty box over something callers are being told.
+export const spokenProfile = (client) => ({ ...defaultProfile(client.vertical, client.name), ...(client.profile || {}) });
+// Which of them are still the trade's samples and not the client's own words: ['hours', 'services', 'faqs'].
+export function sampleFacts(client) {
+  const own = spokenProfile(client), sample = defaultProfile(client.vertical);
+  return ['hours', 'services', 'faqs'].filter((k) => JSON.stringify(own[k]) === JSON.stringify(sample[k]));
+}
+
 // What a client wrote that does not fit into its assistants: { count, items, note }, or null when all of it does.
 export function factsLeftOut(client) {
-  const { leftOut } = businessFacts({ ...defaultProfile(client.vertical, client.name), ...(client.profile || {}) });
+  const { leftOut } = businessFacts(spokenProfile(client));
   return leftOut.length ? { count: leftOut.length, items: leftOut, note: leftOutNote(leftOut) } : null;
 }
 
@@ -255,7 +264,7 @@ export function buildAgentSpec(client, key) {
   const a = ARCHETYPES[key];
   if (!a) throw new Error(`unknown agent archetype "${key}"`);
   const v = VERTICALS[client.vertical] || VERTICALS.ca_tax;
-  const p = { ...defaultProfile(v.key, client.name), ...(client.profile || {}) };
+  const p = spokenProfile({ ...client, vertical: v.key });
   const lang = LANGUAGES.includes(p.language) ? p.language : 'hinglish';
   const brand = clean(p.businessName || client.name, 80);
   const persona = clean(p.persona || v.persona, 30);

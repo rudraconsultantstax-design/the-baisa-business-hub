@@ -5,7 +5,8 @@
 import { cfg, issuingProblem } from '../config/env.js';
 import { db } from '../db/index.js';
 import { getEngine } from '../engines/index.js';
-import { agentKeysFor, defaultProfile } from '../verticals/index.js';
+import { agentKeysFor, defaultProfile, sampleFacts } from '../verticals/index.js';
+import { aiSetup } from './ai.js';
 import { listClients, listAgents, isSimulated, findOutdatedAssistants } from './clients.js';
 import { ist } from './compliance.js';
 import { backupProblem, lastBackup } from './backup.js';
@@ -54,7 +55,7 @@ async function storage() {
 }
 // What is set for ElevenLabs is the ID of a number, which nobody can ring: so it is described, not shown.
 const engineOf = (own) => (own?.engine === 'elevenlabs' ? { name: 'elevenlabs', label: 'ElevenLabs', key: cfg.elevenKey, setting: 'ELEVENLABS_API_KEY', number: (own.enginePhoneNumberId || cfg.elevenPhoneNumberId) && 'the number you connected in ElevenLabs' }
-  : { name: 'bolna', label: 'Bolna', key: cfg.bolnaKey, setting: 'BOLNA_API_KEY', number: own?.fromNumber || cfg.bolnaFrom });
+  : { name: 'bolna', label: 'Bolna', key: cfg.bolnaKey, setting: 'BOLNA_API_KEY', number: own?.phoneLine?.number || own?.fromNumber || cfg.bolnaFrom });
 async function engineKey(e) {
   const title = 'Connect the voice service';
   if (!e.key) return item('engine', title, 'todo', `${e.label}, which speaks on the phone for you, is not connected yet.`, `${e.name === 'bolna' ? 'Open an account at bolna.ai (it starts with 5 dollars of free credit)' : 'Open an account at elevenlabs.io'}, make an API key there, and have it set on the server as ${e.setting}.`);
@@ -78,8 +79,8 @@ async function assistants(own, e) {
 }
 function phoneNumber(e) {
   const title = 'A phone number of your own', ok = !!e.number;
-  return item('number', title, ok ? 'done' : 'todo', ok ? `Calls go out from ${e.number}.` : 'There is no number yet that customers can ring, or that your calls come from.',
-    e.name === 'bolna' ? 'Rent a +91 number in your Bolna account (about 5 dollars a month), or connect one you have with Plivo or Exotel, attach it to the receptionist there, and have it set on the server as BOLNA_FROM_NUMBER. You can test before that: verify your own mobile once in Bolna, and calls to it work without a number.'
+  return item('number', title, ok ? 'done' : 'todo', ok ? `It is ${e.number}.` : 'There is no number yet that customers can ring, or that your calls come from.',
+    e.name === 'bolna' ? 'Rent a +91 number in your Bolna account (about 5 dollars a month, after a short identity check). Then open your own account under Clients and connect it under "Phone number": from then on your receptionist answers it. You can test before that: verify your own mobile once in Bolna, and calls to it work without a number.'
       : 'Connect a number in your ElevenLabs account and set its ID as ELEVENLABS_PHONE_NUMBER_ID.');
 }
 // Without a key every call is simulated as well, whatever DRY_RUN says (isDryRun in config/env.js).
@@ -94,8 +95,11 @@ async function alerts() {
   if (untried.length) return item('alerts', title, 'todo', `They are set up for ${names}, but nothing has been delivered ${untried.length < on.length ? `through ${and(untried.map(named))} ` : ''}yet.${half ? ` ${half}` : ''}`, 'Press "Send a test alert" and see whether it reaches you.');
   return item('alerts', title, 'done', `They go to ${names}. The last one arrived on ${when(on.map((k) => last[k].deliveredAt).sort().at(-1))}.${cfg.dryRun ? ' As long as calls are only simulated, nothing but test alerts is sent.' : ''}${half ? ` ${half}` : ''}`);
 }
-const practice = () => (cfg.aiKey ? item('practice', 'Practice calls in the browser', 'done', 'You can talk to your assistants from this browser, free of call charges.')
-  : item('practice', 'Practice calls in the browser', 'todo', 'With a free key you can talk to your assistants from this browser before any real call is placed.', 'Make a free key at aistudio.google.com or console.groq.com, set it as AI_KEY and restart.', 'us'));
+function practice() {
+  const title = 'Practice calls in the browser', ai = aiSetup();
+  return ai.ready ? item('practice', title, 'done', 'You can talk to your assistants from this browser, free of call charges.')
+    : item('practice', title, 'todo', cfg.aiKey || cfg.aiUrl ? `They are not ready yet: ${ai.why}` : 'With a free key you can talk to your assistants from this browser before any real call is placed.', 'Make a free key at aistudio.google.com or console.groq.com, set it as AI_KEY and restart.', 'us');
+}
 async function backups(now) {
   const title = 'A daily backup away from this server', off = backupProblem();
   if (off) return item('backup', title, 'todo', off, 'Then let another machine or service fetch GET /backup every night, with the token that "node src/cli.js backup:token" prints.', 'us');
@@ -117,6 +121,7 @@ export function missingFacts(client) {
   if (!text(p.address)) out.push('the address callers can be told'); // the billing address is another field, and the assistant does not know it
   if (!text(p.hours)) out.push('your opening hours');
   else if (text(p.hours) === trade.hours) out.push(`your opening hours (callers are told "${trade.hours}", which is only a sample; if that is right, write it in your own words)`);
+  if (sampleFacts(client).includes('services')) out.push('the services you offer (callers are told the usual ones of your trade; if they are right, write them in your own words)');
   if (!text(p.escalationPhone)) out.push('a phone number where a person can be reached');
   if (own < NEED_FAQS) out.push(`${NEED_FAQS - own} more of the questions your callers ask, with the answers (you have ${own} of your own; ${NEED_FAQS} is a good start)`);
   return out;

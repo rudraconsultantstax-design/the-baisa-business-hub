@@ -6,8 +6,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { db } from '../db/index.js';
 import { cfg } from '../config/env.js';
 import { TIERS } from '../config/tiers.js';
-import { VERTICALS, ARCHETYPES, TIER_AGENT_LIMIT, buildAgentSpec, agentKeysFor, defaultProfile, factsLeftOut } from '../verticals/index.js';
-import { LIMITS } from '../verticals/facts.js';
+import { VERTICALS, ARCHETYPES, TIER_AGENT_LIMIT, buildAgentSpec, agentKeysFor, defaultProfile, spokenProfile, sampleFacts, factsLeftOut } from '../verticals/index.js';
+import { LIMITS, splitList } from '../verticals/facts.js';
 import { voiceProblem } from '../engines/voices.js';
 import { ENGINES, getEngine } from '../engines/index.js';
 import { newApiKey, sha256, normalizePhone, isValidE164, newId } from '../util/ids.js';
@@ -31,7 +31,9 @@ export const slugify = (s) => String(s || '').toLowerCase().normalize('NFKD').re
 // Never leak key hashes or secrets through an API.
 export function publicClient(c) {
   if (!c) return null;
-  const { apiKeyHash, eventSecret, factsLeftOut: _, ...rest } = c;
+  const { apiKeyHash, eventSecret, factsLeftOut: _, sampleFacts: _s, ...rest } = c;
+  // The facts as callers hear them, the trade's samples included, and which ones are still samples.
+  if (rest.profile) { rest.profile = spokenProfile(rest); const sample = sampleFacts(rest); if (sample.length) rest.sampleFacts = sample; }
   const left = rest.profile ? factsLeftOut(rest) : null; // written down, but more than the assistants can hold
   // Safe to apply twice: a record that already went through here keeps its two flags.
   return { ...rest, ...(left ? { factsLeftOut: left } : {}), hasApiKey: !!apiKeyHash || rest.hasApiKey === true, hasEventSecret: !!eventSecret || rest.hasEventSecret === true };
@@ -175,10 +177,11 @@ export async function createClient(input, actor = 'admin') {
   const now = new Date().toISOString();
   const c = shape(input, {
     id, tier: 'reception', vertical, engine: cfg.defaultEngine, status: 'trial', internal: false,
-    profile: { ...defaultProfile(vertical, input.name), ...normalizeProfile(input.profile) },
     createdAt: now, at: now,
   });
   c.id = id;
+  // What came with the request is brought into shape like any later change, on top of the trade's samples.
+  c.profile = { ...defaultProfile(vertical, input.name), ...normalizeProfile(input.profile) };
   if (!c.agentKeys?.length) c.agentKeys = planAgents(c);
   validate(c);
   // Lifecycle dates: when the client first became a paying one, and when it left (cleared if it comes back).
@@ -199,7 +202,10 @@ const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, ma
 // Half a price or half a list of documents is worse than none: the assistant would say it as if it were all there is.
 const whole = (v, max, what, tip = 'Shorten it') => { const s = text(v, Infinity); return s.length > max ? bad(`${what} is ${s.length} characters long and ${max} fit. ${tip} and save again. Nothing was saved.`) : s; };
 const named = (v, max, what) => whole(String(v ?? '').replace(/\s*\|\s*/g, ' / '), max, what); // the forms divide a line at "|"
-const PROFILE_TEXT = { businessName: 120, persona: 40, language: 20, city: 80, address: 240, hours: 160, website: 160, escalationPhone: 20, policy: 1000, transferHours: 160 };
+// [how much is kept, what the forms call it]. These are the lengths the script holds (verticals/), so what is saved is
+// what is said.
+const PROFILE_TEXT = { businessName: [80, 'The name of the business'], persona: [30, 'The name of the assistant'], language: [20, 'The language'], city: [80, 'The city'], address: [240, 'The address'], hours: [160, 'The opening hours line'],
+  website: [160, 'The website'], escalationPhone: [20, 'The number for a human callback'], policy: [1000, 'The text on policies'], transferHours: [160, 'The line on hours for handing calls over'] };
 // More than an assistant can hold is refused, never cut off unseen.
 const full = (list, k, what) => (list.length > LIMITS[k] ? bad(`That is ${list.length} ${what}, and an assistant can hold ${LIMITS[k]}. Remove the ones callers rarely ask about and save again. Nothing was saved.`) : list);
 const rupees = (v) => (/^\d+(\.\d{1,2})?$/.test(v) ? `Rs ${Number(v).toLocaleString('en-IN')}` : v); // a bare 1499 is said as an amount
@@ -213,10 +219,9 @@ function webAddress(v) {
 export function normalizeProfile(p = {}) {
   const out = {};
   for (const [k, v] of Object.entries(p || {})) {
-    if (k in PROFILE_TEXT) out[k] = text(v, PROFILE_TEXT[k]);
+    if (k in PROFILE_TEXT) out[k] = whole(v, ...PROFILE_TEXT[k]);
     else if (k === 'services') {
-      const list = Array.isArray(v) ? v : String(v ?? '').split(/[\n;,]+/);
-      out.services = full(list.map((s) => text(s, 80)).filter(Boolean), 'services', 'services');
+      out.services = full(splitList(v).map((s) => whole(s, 80, `The service "${text(s, 60)}..."`)).filter(Boolean), 'services', 'services');
     } else if (k === 'faqs') {
       out.faqs = full((Array.isArray(v) ? v : []).map((f) => ({ q: whole(f?.q, 200, `The question "${text(f?.q, 60)}..."`), a: whole(f?.a, 500, `The answer to "${text(f?.q, 60)}"`) })).filter((f) => f.q && f.a), 'faqs', 'questions');
     } else if (k === 'prices') {
@@ -227,7 +232,7 @@ export function normalizeProfile(p = {}) {
     } else if (k === 'documents') {
       out.documents = full((Array.isArray(v) ? v : []).map((x) => ({ for: named(x?.for, 120, `The service "${text(x?.for, 60)}..."`), list: whole(Array.isArray(x?.list) ? x.list.join(', ') : x?.list, 500, `The list of documents for "${text(x?.for, 60)}"`) })).filter((x) => x.for && x.list), 'documents', 'lists of documents');
     } else if (k === 'languages') {
-      out.languages = full([...new Set((Array.isArray(v) ? v : String(v ?? '').split(/[\n;,]+/)).map((l) => text(l, 30)).filter(Boolean))], 'languages', 'languages');
+      out.languages = full([...new Set(splitList(v).map((l) => text(l, 30)).filter(Boolean))], 'languages', 'languages');
     } else if (k === 'voice') {
       out.voice = text(v, 60).toLowerCase();
       const why = voiceProblem(out.voice); if (why) bad(why);
@@ -252,7 +257,7 @@ export async function updateClient(id, patch, actor = 'admin') {
   // The name the assistants say is the profile's (businessName). It is the client's name unless somebody set
   // another one, so a client that is renamed is renamed on calls too; a request that sends the spoken name
   // itself, or a client whose spoken name was a different one, keeps what it has.
-  if (typeof next.name === 'string' && next.name !== cur.name && patch.profile?.businessName === undefined && cur.profile?.businessName === cur.name) next.profile = { ...next.profile, businessName: text(next.name, PROFILE_TEXT.businessName) };
+  if (typeof next.name === 'string' && next.name !== cur.name && patch.profile?.businessName === undefined && cur.profile?.businessName === cur.name) next.profile = { ...next.profile, businessName: text(next.name, PROFILE_TEXT.businessName[0]) };
   next.id = id;
   // A plan comes with its assistants: when the plan changes and the request does not name them, the list follows
   // the plan. An empty list in the request means "the plan's own list", never "every assistant the trade has".

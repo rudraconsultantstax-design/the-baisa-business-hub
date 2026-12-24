@@ -2,7 +2,7 @@
 import { h, client, gate, shell, head, kpis, table, tag, meter, columns, ranked, dialog, confirmDo, toast, fail, flag, field, input, select, transcript, inr, num, dur, when, day, words, monthName, hour,
   placeCallDialog, signedOut, KEY_GONE, phone, PHONE_HELP, webLink, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
   copy, followTag, followNotice, wantsRingBack, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
-import { moreFacts, leftOutNotice } from '/assets/facts.js';
+import { moreFacts, leftOutNotice, sampleNotice } from '/assets/facts.js';
 import { practiceScreen } from '/assets/practice.js';
 import { noticeForm, eventName } from '/assets/deliveries.js';
 
@@ -165,7 +165,7 @@ async function facts() {
   const p = me.client.profile || {};
   const f = { name: input({ value: p.businessName || '' }), persona: input({ value: p.persona || '' }), language: select(['hinglish', 'hindi', 'english'], p.language || 'hinglish'), hours: input({ value: p.hours || '' }), city: input({ value: p.city || '' }), address: input({ value: p.address || '' }),
     website: input({ value: p.website || '' }), esc: input({ value: p.escalationPhone || '', type: 'tel' }), services: h('textarea', { value: (p.services || []).join('\n') }), faqs: h('textarea', { value: (p.faqs || []).map((x) => `${x.q} | ${x.a}`).join('\n'), style: 'min-height:140px' }), policy: h('textarea', { value: p.policy || '' }) };
-  const more = moreFacts(p, { sharedVoice: me.sharedVoice }), over = h('div', {}, leftOutNotice(me.client));
+  const more = moreFacts(p, { sharedVoice: me.sharedVoice }), over = h('div', {}, leftOutNotice(me.client), sampleNotice(me.client));
   const save = h('button', { class: 'btn', type: 'submit', text: 'Save changes' });
   // What happened to the save is said by the service (saved and sent to the assistants, still being sent, saved
   // but not sent, nothing to change). It is several sentences at times, so it stays under the button until the next save.
@@ -191,7 +191,7 @@ async function facts() {
     save.disabled = true; say('');
     try {
       const r = await api('PATCH', '/api/v1/me/profile', { businessName: f.name.value.trim(), persona: f.persona.value.trim(), language: f.language.value, hours: f.hours.value.trim(), city: f.city.value.trim(), address: f.address.value.trim(), website: f.website.value.trim(), escalationPhone: f.esc.value.trim(), services: lines(f.services.value), policy: f.policy.value.trim(), faqs: q.faqs, ...rest });
-      me.client = r.client; over.replaceChildren(leftOutNotice(r.client) || '');
+      me.client = r.client; over.replaceChildren(...[leftOutNotice(r.client), sampleNotice(r.client)].filter(Boolean));
       // An older service sends no note: then all that is known is that the details were saved.
       say(r.note || 'Saved.', r.assistants === 'failed' || r.assistants === 'held');
     } catch (ex) { if (ex.status === 400) say(ex.message, true); else fail(ex); } // what has to be put right stays too

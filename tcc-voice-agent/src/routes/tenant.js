@@ -46,7 +46,7 @@ const short = (v, d, max = 60) => String(v ?? d).replace(/\s+/g, ' ').trim().sli
 // way an erasure is logged. The full number is in the record the row is about, for as long as that record is kept.
 export const subject = (clientId, number) => `${clientId}:${String(number).slice(0, 6)}****`;
 const TENANT_FIELDS = ['id', 'name', 'vertical', 'tier', 'status', 'engine', 'contact', 'phone', 'email', 'gstin', 'stateCode', 'address',
-  'profile', 'agentKeys', 'callWindow', 'dlt', 'webhookUrl', 'minuteCap', 'hasApiKey', 'apiKeyHint', 'hasEventSecret', 'factsLeftOut', 'alertOn', 'dailySummary', 'createdAt', 'updatedAt'];
+  'profile', 'agentKeys', 'callWindow', 'dlt', 'webhookUrl', 'minuteCap', 'hasApiKey', 'apiKeyHint', 'hasEventSecret', 'factsLeftOut', 'sampleFacts', 'alertOn', 'dailySummary', 'createdAt', 'updatedAt'];
 const tenantView = (req, c) => { const p = publicClient(c); return req.isAdmin ? p : Object.fromEntries(TENANT_FIELDS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]])); };
 
 tenantApi.get('/me', wrap(async (req, res) => {
