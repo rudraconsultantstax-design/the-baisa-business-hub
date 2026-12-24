@@ -75,6 +75,8 @@ test('lists: search by number or name, 50 at a time, and only ever inside the ow
     for (const typed of ['meena', 'MEENA KUM', ' Meena  Kumari ']) assert.deepEqual((await q(`/api/v1/calls?q=${encodeURIComponent(typed)}`, A)).calls.map((c) => c.clientId), [a], typed);
     // The number is found however it is typed: with a space, a dash, the 0 of a landline habit, the country code, Hindi digits, or only its end.
     for (const typed of ['98100 00003', '9810-000003', '098100 00003', '+91 98100 00003', '91 9810000003', '0000003', '९८१००००००३']) assert.deepEqual((await q(`/api/v1/calls?q=${encodeURIComponent(typed)}`, A)).calls.map((c) => c.customer), [phoneOf(3)], typed);
+    // Some Hindi keyboards send ड़ as one sign, others as ड and a dot. Both look alike, so both find the name.
+    await finished(a, 50, { extracted: { name: 'राठौ\u0921\u093c' } }); assert.equal((await q(`/api/v1/calls?q=${encodeURIComponent('राठौ\u095c')}`, A)).total, 1); await db.del('calls', `bolna:s-${a}-50`); await db.del('leads', `${a}:${phoneOf(50)}`);
     assert.equal((await q('/api/v1/calls?q=%25', A)).total, 0, 'a % is a percent sign, not "anything"');
     assert.equal((await q('/api/v1/calls?q=', A)).total, 7, 'an empty box is no search');
     assert.equal((await q(`/api/v1/calls?q=${'x'.repeat(5000)}`, A)).total, 0, 'a very long text is cut, not refused');
@@ -123,6 +125,53 @@ test('lists: a number on the do-not-call list is marked, so no screen offers to 
   } finally { await env.close(); }
 });
 
+test('lists: somebody who may have asked for no more calls is marked wherever they are listed, until that call has been listened to', async () => {
+  const env = await boot({ seedData: false });
+  try {
+    const { a, A, B, b } = await twoClients(env);
+    const unsure = { transcript: 'assistant: Namaste\nuser: GST registration karana hai. abhi call mat karo, kaam hai', extracted: { name: 'Ramesh', opt_out: 'unsure' } };
+    await finished(a, 1, unsure, new Date(Date.now() - 5 * hour));
+    await finished(a, 101, { fromNumber: phoneOf(1) }, new Date(Date.now() - hour)); // the same person rang again about something else
+    await finished(a, 2); await finished(b, 1);
+    const marked = (rows) => rows.filter((r) => r.listenFirst).map((r) => r.customer || r.number || r.to);
+    const get = async (path, h = A) => (await env.get(path, h)).json;
+    assert.deepEqual(marked((await get('/api/v1/calls')).calls), [phoneOf(1), phoneOf(1)], 'the later call says it as well');
+    assert.deepEqual(marked((await get('/api/v1/leads')).leads), [phoneOf(1)]);
+    assert.deepEqual(marked((await get('/api/admin/calls', ADMIN)).calls).length, 2, 'the same number at another client is not marked');
+    assert.deepEqual(marked((await get('/api/v1/calls', B)).calls), []);
+    assert.equal((await get(`/api/v1/calls/bolna/s-${a}-101`)).call.listenFirst, true);
+    const camp = await env.post('/api/v1/campaigns', { name: 'Reminders', agent: 'appointment', csv: `phone,customer_name,expert,date,time\n${[1, 2].map((i) => `${phoneOf(i)},Asha,Dr Rao,Monday,11 am`).join('\n')}` }, A);
+    assert.deepEqual(marked((await get(`/api/v1/campaigns/${camp.json.campaign.id}`)).contacts), [phoneOf(1)]);
+    // On the do-not-call list there is nothing left to find out; and once the call is handled, the mark is gone.
+    await compliance.addSuppression(a, phoneOf(1), 'manual');
+    assert.deepEqual((await get('/api/v1/leads')).leads.filter((l) => l.number === phoneOf(1)).map((l) => [l.doNotCall, l.listenFirst]), [[true, undefined]]);
+    await compliance.removeSuppression(a, phoneOf(1));
+    assert.equal((await env.post(`/api/v1/calls/bolna/s-${a}-1/followup`, {}, A)).status, 200);
+    assert.deepEqual(marked((await get('/api/v1/leads')).leads), []);
+  } finally { await env.close(); }
+  // The downloaded file says it too: whoever works through it has no notice to read.
+  const col = (name, r) => callCols((k) => k).find(([n]) => n === name)[1](r), waiting = { followUp: 'open', followUpKind: 'callback' };
+  assert.equal(col('What to do', { ...waiting, optOutCheck: 'stop' }), 'Listen to the call before ringing back'); assert.equal(col('What to do', { ...waiting, listenFirst: true }), 'Listen to the call before ringing back');
+  assert.match(col('On the do-not-call list', { listenFirst: true }), /^Not yet, but .*listen/); assert.equal(col('On the do-not-call list', { listenFirst: true, doNotCall: true }), 'Yes'); assert.equal(col('On the do-not-call list', {}), 'No');
+});
+
+test('lists: every blocked number can be found, however many there are, and a list that is cut says how many there are in all', async () => {
+  const env = await boot({ seedData: false });
+  try {
+    const { a, b, A, B } = await twoClients(env);
+    for (let i = 0; i < 4; i++) await compliance.addSuppression(a, phoneOf(i), 'manual');
+    await compliance.addSuppression(b, phoneOf(9), 'manual');
+    const get = async (q, h = A) => { const r = await env.get(`/api/v1/suppression${q}`, h); assert.equal(r.status, 200, r.text); return [r.json.suppression.map((s) => s.number), r.json.total]; };
+    assert.deepEqual((await get('?limit=3&offset=3')).map((x) => x.length ?? x), [1, 4]);
+    for (const typed of ['98100 00002', '९८१०००००02', '00002']) assert.deepEqual(await get(`?q=${encodeURIComponent(typed)}`), [[phoneOf(2)], 1], typed);
+    assert.deepEqual(await get(`?q=${encodeURIComponent(phoneOf(9))}`), [[], 0], 'never the list of another client'); assert.deepEqual(await get('?q=Rakesh'), [[], 0], 'a word is simply not found');
+    assert.deepEqual((await get('', B))[1], 1);
+    for (let i = 0; i < 3; i++) await db.put('site_leads', `l${i}`, { name: `E${i}`, phone: i ? phoneOf(i) : null, at: new Date().toISOString() });
+    assert.equal((await env.get('/api/admin/site-leads', ADMIN)).json.total, 3);
+    const log = (await env.get('/api/admin/audit?limit=1', ADMIN)).json; assert.deepEqual([log.audit.length, log.total], [1, await db.count('audit')]);
+  } finally { await env.close(); }
+});
+
 test('follow-ups: marking keeps who, when and the note, and handled ones can be listed', async () => {
   const env = await boot({ seedData: false });
   try {
@@ -134,6 +183,9 @@ test('follow-ups: marking keeps who, when and the note, and handled ones can be 
     assert.equal((await env.post(`/api/v1/calls/${c.engine}/${c.callId}/followup`, { note: 'Rang back. Coming on Monday. - Sunita' }, A)).status, 200);
     const again = await env.post(`/api/v1/calls/${c.engine}/${c.callId}/followup`, { note: 'other' }, A);
     assert.equal(again.status, 409); assert.equal(again.json.call.followUpNote, 'Rang back. Coming on Monday. - Sunita');
+    // The date in the answer is read by a person in India: half past seven in the evening in London is the next day here.
+    await db.patch('calls', `${c.engine}:${c.callId}`, { followUpAt: '2026-08-10T19:30:00.000Z' });
+    assert.match((await env.post(`/api/v1/calls/${c.engine}/${c.callId}/followup`, {}, A)).json.error, /on 2026-08-11\b/);
     const done = (await env.get('/api/v1/calls?followUp=done', A)).json;
     assert.equal(done.total, 1);
     assert.deepEqual([done.calls[0].followUpNote, done.calls[0].followUpBy], ['Rang back. Coming on Monday. - Sunita', `client:${a}`]); assert.ok(Date.parse(done.calls[0].followUpAt));

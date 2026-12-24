@@ -43,6 +43,8 @@ table.t{width:100%;border-collapse:collapse;font-size:15px}
 .t td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .t tr:last-child td{border-bottom:0}
 .t td.time,.t .btn{white-space:nowrap}
+/* A link pasted into a note, or an e-mail address given as a name, is one long word: it is broken, or it would push the rest off the screen. */
+.t td.wide,.t td .muted,.t .who-row strong{overflow-wrap:anywhere}.t td.wide{min-width:200px}
 .t td.r,.t th.r{text-align:right;font-variant-numeric:tabular-nums}
 .t tbody tr.go{cursor:pointer}
 .t tbody tr.go:hover{background:var(--glaze)}
@@ -140,8 +142,8 @@ pre.code,.secret{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospac
 dialog{border:1.5px solid var(--ink);border-radius:6px;padding:0;width:min(720px,94vw);color:var(--ink);background:var(--paper)}
 dialog::backdrop{background:rgba(20,32,63,.45)}
 dialog header{display:flex;justify-content:space-between;align-items:center;gap:var(--s4);padding:var(--s4) var(--s5);border-bottom:1.5px solid var(--line)}
-dialog header h2{font-size:20px}
-dialog .body{padding:var(--s5);display:grid;gap:var(--s4);max-height:72vh;overflow:auto}
+dialog header h2{font-size:20px;min-width:0;overflow-wrap:anywhere}
+dialog .body{padding:var(--s5);display:grid;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere;gap:var(--s4);max-height:72vh;overflow:auto}
 dialog footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--s3);padding:var(--s4) var(--s5);border-top:1.5px solid var(--line)}
 .x{all:unset;cursor:pointer;font-weight:600;color:var(--cobalt);text-decoration:underline;padding:4px}
 /* all:unset also removes the focus ring, so it is put back */

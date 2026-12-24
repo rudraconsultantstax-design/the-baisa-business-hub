@@ -181,10 +181,10 @@ adminApi.post('/suppression/remove', wrap(async (req, res) => {
 }));
 
 // Enquiries from the website belong to the own account, so its do-not-call list counts for them.
-adminApi.get('/site-leads', wrap(async (_req, res) => res.json({ ok: true, leads: await withDoNotCall(await db.list('site_leads', { limit: 200 }), (await clients.listClients()).find((c) => c.internal)?.id) })));
+adminApi.get('/site-leads', wrap(async (_req, res) => res.json({ ok: true, leads: await withDoNotCall(await db.list('site_leads', { limit: 200 }), (await clients.listClients()).find((c) => c.internal)?.id), total: await db.count('site_leads') })));
 // ?action=call.place narrows the log to one kind of entry (placing calls writes many rows).
 adminApi.get('/audit', wrap(async (req, res) => {
   const where = req.query.action ? { action: String(req.query.action) } : undefined;
-  res.json({ ok: true, audit: await db.list('audit', { where, limit: lim(req.query.limit, 100), offset: whole(req.query.offset, 'offset', { def: 0 }) }) });
+  res.json({ ok: true, audit: await db.list('audit', { where, limit: lim(req.query.limit, 100), offset: whole(req.query.offset, 'offset', { def: 0 }) }), total: await db.count('audit', where) });
 }));
 adminApi.post('/scheduler/run', wrap(async (_req, res) => res.json({ ok: true, ...(await runOnce()) })));

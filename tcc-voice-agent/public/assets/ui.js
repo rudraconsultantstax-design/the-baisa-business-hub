@@ -71,6 +71,8 @@ export const faqProblem = (bad) => `Line ${bad.line} needs a question, then |, t
 
 // ---- API ----
 export class ApiError extends Error { constructor(status, message, body) { super(message); this.status = status; this.body = body; } }
+// The server's own sentence when it sent one that is meant for people; otherwise what the number of the answer means.
+const refusal = (status, json) => (json?.error && json.error !== 'rate limit exceeded' ? json.error : status === 429 ? 'Too many requests at once. Wait a minute and try again.' : status >= 500 ? 'The server is not answering just now. Try again in a minute.' : `The server refused this (${status}).`);
 // `onUnauthorized` is called when the server no longer accepts the key. If it returns true the page is
 // on its way back to the sign-in gate, and the call never settles, so nothing behind it reports an error.
 export function client(getKey, { onUnauthorized } = {}) {
@@ -81,7 +83,8 @@ export function client(getKey, { onUnauthorized } = {}) {
     const sent = Date.parse(res.headers.get('date') || ''); if (sent) skew = sent - Date.now();
     let json = null; try { json = await res.json(); } catch { /* not json */ }
     if (res.status === 401 && onUnauthorized?.()) return new Promise(() => {});
-    if (!res.ok) throw new ApiError(res.status, json?.error || (res.status === 429 ? 'Too many requests. Wait a minute and try again.' : `The server answered ${res.status}.`), json);
+    if (!res.ok) throw new ApiError(res.status, refusal(res.status, json), json);
+    if (json === null) throw new ApiError(res.status, 'The server sent an answer that could not be read. Try again in a moment.');
     return json;
   };
 }
@@ -181,8 +184,8 @@ export const UNCONFIRMED = 'The voice service did not confirm whether this call 
 // (data-label). A column is { label, cell } and, where it helps, r (figures, set to the right), main (heads the card),
 // wide (a sentence: it gets the full width of the card) and time (a date and time, kept on one line). Drawn as cards
 // the elements are no longer a table to a screen reader, so what they are is said with roles. Long lists show `page`
-// rows at a time.
-export function table(cols, rows, { onRow, empty = 'Nothing here yet.', page = 50 } = {}) {
+// rows at a time. `total` is how many there are in all, for a list of which the service sent only the first part.
+export function table(cols, rows, { onRow, empty = 'Nothing here yet.', page = 50, total = 0 } = {}) {
   if (!rows?.length) return h('p', { class: 'empty', text: empty });
   const kind = (c) => ['r', 'main', 'wide', 'time'].filter((k) => c[k]).join(' ') || null;
   const cell = (c, r) => { const td = h('td', { class: kind(c), role: 'cell', 'data-label': c.label || null }, c.cell(r)); if (!td.children.length && !td.textContent.trim()) td.classList.add('none'); return td; };
@@ -191,10 +194,11 @@ export function table(cols, rows, { onRow, empty = 'Nothing here yet.', page = 5
   const row = (r) => h('tr', onRow ? { class: 'go', role: 'row', tabindex: 0, onclick: (e) => { if (!inner(e)) onRow(r); }, onkeydown: (e) => { if (e.key === 'Enter' && !inner(e)) onRow(r); } } : { role: 'row' }, cols.map((c) => cell(c, r)));
   const body = h('tbody', { role: 'rowgroup' }, rows.slice(0, page).map(row));
   const more = rows.length > page ? h('button', { class: 'btn small quiet more', type: 'button', onclick: () => { const at = body.children.length; body.append(...rows.slice(at, at + page).map(row)); left(); if (onRow) body.children[at]?.focus({ preventScroll: true }); } }) : null;
-  const left = () => { if (more) { more.hidden = body.children.length >= rows.length; more.textContent = `Show more (${num(body.children.length)} of ${num(rows.length)} shown)`; } };
+  const left = () => { if (more) { more.hidden = body.children.length >= rows.length; more.textContent = `Show more (${num(body.children.length)} of ${num(Math.max(total, rows.length))} shown)`; } };
+  const cut = total > rows.length ? h('p', { class: 'muted count', text: `Only the first ${num(rows.length)} of ${num(total)} can be listed here.` }) : null;
   left();
   return h('div', { class: 'scroll' }, h('table', { class: 't', role: 'table' },
-    h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, cols.map((c) => h('th', { class: kind(c), role: 'columnheader', scope: 'col', text: c.label })))), body), more);
+    h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, cols.map((c) => h('th', { class: kind(c), role: 'columnheader', scope: 'col', text: c.label })))), body), more, cut);
 }
 
 // A figure that is not a number yet ("None yet") is set quietly, so it does not shout like a result.
@@ -285,7 +289,7 @@ export function gate({ title, lead, label, hint, storage, check, onIn, note }) {
 export function shell({ name, note, nav, storage, start }) {
   const main = h('main', { class: 'main', id: 'main', tabindex: -1 });
   const buttons = {};
-  let current = null;
+  let current = null, turn = 0;
   // On a phone the menu is one row that slides. A fade at an edge says that there is more behind it, and the page
   // that is open is brought into view, so nobody has to guess that "Invoices" exists.
   const menu = h('nav', { 'aria-label': 'Sections' });
@@ -298,11 +302,13 @@ export function shell({ name, note, nav, storage, start }) {
     if (item.hidden && arg == null) item = nav[0]; // such a page is about one client, and the address does not say which
     if (move) history[current === item.id || !current ? 'replaceState' : 'pushState']({ id: item.id, arg: arg ?? null }, '', `#${item.id}`);
     current = item.id;
+    const mine = ++turn; // two clients opened one after the other are the same page: only the last one asked for is shown
     for (const [k, b] of Object.entries(buttons)) { if (k === (item.under || item.id)) { b.setAttribute('aria-current', 'page'); menu.scrollTo({ left: b.offsetLeft - (menu.clientWidth - b.offsetWidth) / 2 }); } else b.removeAttribute('aria-current'); }
     main.replaceChildren(h('p', { class: 'muted', text: 'Loading.' }));
-    try { const view = await item.view(arg); if (current === item.id) { main.replaceChildren(...[].concat(view).filter(Boolean)); main.focus({ preventScroll: true }); window.scrollTo(0, 0); } }
+    try { const view = await item.view(arg); if (mine === turn) { main.replaceChildren(...[].concat(view).filter(Boolean)); main.focus({ preventScroll: true }); window.scrollTo(0, 0); } }
     catch (e) {
       if (e.status === 401) { signedOut(storage); return; }
+      if (mine !== turn) return;
       main.replaceChildren(h('div', { class: 'notice bad' }, h('strong', { text: 'This page could not be loaded. ' }), e.message), h('button', { class: 'btn small', type: 'button', text: 'Try again', onclick: () => go(id, arg) }));
     }
   }

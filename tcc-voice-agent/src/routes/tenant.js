@@ -141,7 +141,7 @@ tenantApi.post('/calls/:engine/:callId/followup', wrap(async (req, res) => {
   // Marked once. A second mark would overwrite who called the person back, when, and what they noted.
   // A call that only had to be listened to, or a data request, was never a "callback": nobody was waiting for a ring.
   const what = ['check', 'data_request'].includes(c.followUpKind) ? 'follow-up' : 'callback';
-  const already = (call, when) => res.status(409).json({ ok: false, error: `This ${what} was already marked as handled${when ? ` on ${String(when).slice(0, 10)}` : ''}. Nothing was changed.`, call: callView(req, brief(call)) });
+  const already = (call, when) => res.status(409).json({ ok: false, error: `This ${what} was already marked as handled${when ? ` on ${compliance.ist(new Date(when)).day}` : ''}. Nothing was changed.`, call: callView(req, brief(call)) });
   if (c.followUp !== 'open') return already(c, c.followUpAt);
   // The mark is claimed first, with the store's insert-if-absent: reading the call and then writing it lets two
   // people who press at the same moment both through on Postgres, and the second would overwrite the first.
@@ -197,7 +197,10 @@ tenantApi.post('/optout', wrap(async (req, res) => {
   await audit(req.actor, 'suppression.add', subject(req.client.id, number), { reason });
   res.json({ ok: true, suppressed: rec });
 }));
-tenantApi.get('/suppression', wrap(async (req, res) => res.json({ ok: true, suppression: await db.list('suppression', { where: { clientId: req.client.id }, limit: lim(req.query.limit, 200, 2000) }) })));
+tenantApi.get('/suppression', wrap(async (req, res) => {
+  const { rows, total } = await page('suppression', { where: { clientId: req.client.id }, q: req.query.q, limit: lim(req.query.limit, 200, 2000), offset: whole(req.query.offset, 'offset', { def: 0 }) });
+  res.json({ ok: true, suppression: rows, total });
+}));
 tenantApi.post('/consent', wrap(async (req, res) => {
   const { number, purpose = 'marketing', source = 'api', ref, text } = req.body || {};
   if (!number || !ref) return res.status(400).json({ ok: false, error: 'number and ref (your consent record id) are required' });

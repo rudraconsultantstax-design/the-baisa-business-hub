@@ -2,7 +2,7 @@
 import { h, client, gate, shell, head, kpis, table, tag, callTag, meter, columns, ranked, dialog, confirmDo, toast, fail, flag, copy, field, input, select, transcript, inr, num, dur, when, day, words, monthName,
   placeCallDialog, signedOut, KEY_GONE, istMonth, webLink, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
   phone, PHONE_HELP, followTag, followNotice, wantsRingBack, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
-import { longList, inMemory } from '/assets/lists.js';
+import { longList } from '/assets/lists.js';
 import { reach, whoCell, numberLine, markHandled, followedUp, followLine, callFilter, callCols, leadsPage } from '/assets/people.js';
 import { todayKpis, versus, alertsPanel } from '/assets/figures.js';
 
@@ -300,11 +300,11 @@ function unblock(c, entry, after) {
     } catch (ex) { if (ex.status === 400) flag(why, ex.message); else fail(ex); go.disabled = false; }
   });
 }
-async function doNotCallPanel(c, blocked, reload) {
+async function doNotCallPanel(c, reload) {
   const n = input({ type: 'tel', placeholder: '98290 12345' }); const add = h('button', { class: 'btn small quiet', type: 'submit', text: 'Block a number' });
   const form = h('form', { class: 'inline', novalidate: true, style: 'margin-top:16px' }, field('Mobile number', n), add);
   form.addEventListener('submit', (e) => { e.preventDefault(); if (!phone(n.value)) { flag(n, PHONE_HELP); return; } blockFor(c, n.value, reload); });
-  const list = await longList({ load: inMemory(blocked, (s) => [s.number]), first: 10, look: 'Number', noun: ['blocked number', 'blocked numbers'], empty: 'No blocked numbers for this client.', cols: [
+  const list = await longList({ load: async (q) => { const r = await api('GET', `/api/v1/suppression?${q}`, undefined, as(c.id)); return { rows: r.suppression, total: r.total }; }, first: 10, look: 'Number', noun: ['blocked number', 'blocked numbers'], empty: 'No blocked numbers for this client.', cols: [
     { label: 'Number', main: true, cell: (s) => h('strong', { text: s.number }) }, { label: 'Why', cell: blockedWhy }, { label: 'Blocked on', cell: (s) => day(s.at) },
     { label: 'Until', cell: (s) => (s.until ? day(s.until) : 'No end date') },
     { label: '', cell: (s) => h('button', { class: 'btn small quiet', type: 'button', text: 'Remove from do-not-call list', onclick: () => unblock(c, s, reload) }) },
@@ -314,7 +314,7 @@ async function doNotCallPanel(c, blocked, reload) {
 }
 
 async function clientView(id) {
-  const [{ client: c }, st, ag, dnc] = await Promise.all([api('GET', `/api/admin/clients/${id}`), api('GET', `/api/v1/stats?month=${month}`, undefined, as(id)), api('GET', '/api/v1/agents', undefined, as(id)), api('GET', '/api/v1/suppression?limit=2000', undefined, as(id))]);
+  const [{ client: c }, st, ag] = await Promise.all([api('GET', `/api/admin/clients/${id}`), api('GET', `/api/v1/stats?month=${month}`, undefined, as(id)), api('GET', '/api/v1/agents', undefined, as(id))]);
   const inv = st.invoice, reload = () => app.go('client', id), closed = c.status === 'churned';
   // A paused account goes back to what it was: a trial that was paused is a trial again, not a paying client.
   const resume = async () => { try { const r = await api('POST', `/api/admin/clients/${id}/resume`); toast(r.note || 'Calling resumed.'); reload(); } catch (e) { fail(e); reload(); } };
@@ -369,7 +369,7 @@ async function clientView(id) {
         { label: '', cell: (a) => h('button', { class: 'btn small quiet', type: 'button', text: 'Read script', onclick: async (e) => { e.stopPropagation(); try { const r = await api('GET', `/api/v1/agents/${a.key}/preview`, undefined, as(id)); dialog(a.label, [h('div', { class: 'field' }, h('span', { class: 'lab', text: 'Opening line' }), h('pre', { class: 'code', text: r.spec.welcome })), h('div', { class: 'field' }, h('span', { class: 'lab', text: 'Instructions' }), h('pre', { class: 'code', text: r.spec.systemPrompt }))]); } catch (ex) { fail(ex); } } }) },
       ], ag.agents),
       h('div', { style: 'margin-top:16px' }, h('button', { class: 'btn small', type: 'button', text: toSetUp ? 'Set up assistants' : 'Update assistants', onclick: async () => { if (await provision(id)) reload(); } }), h('span', { class: 'muted', style: 'margin-left:12px', text: 'Sends the latest script and business facts to the voice engine.' }))),
-    ...(await doNotCallPanel(c, dnc.suppression, reload)),
+    ...(await doNotCallPanel(c, reload)),
     h('h2', { class: 'sub', text: 'Account' }),
     h('div', { class: 'panel' }, h('dl', { class: 'kv' },
       h('dt', { text: 'Client ID' }), h('dd', { text: c.id }),
@@ -485,7 +485,7 @@ async function openCampaign(c) {
         k.maxAttempts ? { label: 'Tries per number', value: num(k.maxAttempts) } : null]),
       h('h2', { class: 'sub', style: 'margin:0', text: 'Results' }), ranked(s.outcomes, { empty: 'No calls finished yet.' }),
       h('h2', { class: 'sub', style: 'margin:0', text: 'Contacts' }),
-      table([{ label: 'Who', main: true, cell: (x) => whoCell({ ...x, name: x.vars?.customer_name }) }, { label: 'Status', cell: contactTag }, { label: 'Tries', r: true, cell: (x) => num(x.attempts) }, { label: 'Result', cell: contactResult }], r.contacts),
+      table([{ label: 'Who', main: true, cell: (x) => whoCell({ ...x, name: x.vars?.customer_name }) }, { label: 'Status', cell: contactTag }, { label: 'Tries', r: true, cell: (x) => num(x.attempts) }, { label: 'Result', cell: contactResult }], r.contacts, { total: s.total }),
     ], [k.status === 'draft' || k.status === 'paused' ? act('start', 'Start calling') : null, k.status === 'running' ? act('pause', 'Pause') : null, ['draft', 'running', 'paused'].includes(k.status) ? act('cancel', 'Cancel campaign', true) : null].filter(Boolean));
   } catch (e) { fail(e); }
 }
@@ -627,7 +627,7 @@ async function enquiries() {
   const r = await api('GET', '/api/admin/site-leads');
   return [head('Website enquiries', 'People who asked for a demo. Each one agreed to be contacted.'), h('div', { class: 'panel' }, table([
     { label: 'Who', main: true, cell: whoCell }, { label: 'Business', cell: (l) => l.business || '' }, { label: 'Type of business', cell: (l) => (l.vertical ? vLabel(l.vertical) : '') }, { label: 'When', time: true, cell: (l) => when(l.at) },
-  ], r.leads, { empty: 'No enquiries yet. They arrive from the form on your website.' }))];
+  ], r.leads, { total: r.total, empty: 'No enquiries yet. They arrive from the form on your website.' }))];
 }
 // The log keeps a short code for what was done. These are its plain words; a code that is not listed is shown
 // as it came, with its dots and underscores turned into spaces.
@@ -684,7 +684,7 @@ async function activity() {
   const names = Object.fromEntries([...cl.clients, ...ca.campaigns].map((x) => [x.id, x.name]));
   return [head('Activity log', 'Who changed what. Kept for client disputes and data-protection audits.'), h('div', { class: 'panel' }, table([
     { label: 'What was done', main: true, cell: did }, { label: 'When', time: true, cell: (a) => when(a.at) }, { label: 'Who', cell: (a) => who(a.actor, names) }, { label: 'About', cell: (a) => about(a.target, names) }, { label: 'Details', cell: detail },
-  ], r.audit, { empty: 'Nothing recorded yet.' }))];
+  ], r.audit, { total: r.total, empty: 'Nothing recorded yet.' }))];
 }
 
 // ---------------------------------------------------------------- boot

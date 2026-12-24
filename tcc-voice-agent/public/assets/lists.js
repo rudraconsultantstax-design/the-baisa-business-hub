@@ -42,11 +42,16 @@ export async function longList({ load, cols, onRow, noun, empty, first = ROWS, f
     if (save) save.disabled = !rows.length;
     bar.hidden = !narrowed() && !rows.length;
   }
+  // Rows found for the question before must not stand under this one as if they were its answer.
+  function lost(e, count) {
+    rows = []; total = 0; status.textContent = ''; more.hidden = true; if (save) save.disabled = true;
+    body.replaceChildren(h('div', { class: 'empty', role: 'alert' }, h('p', { text: `The list could not be read. ${e.message}` }), h('button', { class: 'btn small quiet', type: 'button', text: 'Try again', onclick: () => again(count) })));
+  }
   // Only the answer to the last question is shown: a slow answer to an earlier one must not replace it.
   async function again(count) {
     const mine = ++turn;
     body.setAttribute('aria-busy', 'true');
-    try { const r = await read(count); if (mine === turn) { rows = r.got; total = r.all; draw(); } } catch (e) { if (mine === turn) fail(e); }
+    try { const r = await read(count); if (mine === turn) { rows = r.got; total = r.all; draw(); } } catch (e) { if (mine === turn) lost(e, count); }
     if (mine === turn) body.removeAttribute('aria-busy');
   }
   let wait;
@@ -56,9 +61,10 @@ export async function longList({ load, cols, onRow, noun, empty, first = ROWS, f
     const mine = turn, had = rows.length;
     more.disabled = true;
     try {
-      const r = await load([`limit=${ROWS}`, `offset=${had}`, ...asked()].join('&'));
-      // The keyboard goes on with the first new row; without one (somebody else handled the rest) the list is complete.
-      if (mine === turn) { rows = add(rows, r.rows); total = r.rows.length ? r.total ?? total : rows.length; draw(); body.querySelectorAll('tbody tr')[had]?.focus({ preventScroll: true }); }
+      // Read from the top, not from where the screen ends: when a colleague has handled one of these calls meanwhile,
+      // everybody below it has moved up by one, and the next person waiting would be skipped without a word.
+      const r = await read(had + ROWS);
+      if (mine === turn) { rows = r.got; total = r.all; draw(); body.querySelectorAll('tbody tr')[had]?.focus({ preventScroll: true }); } // the keyboard goes on with the first new row
     } catch (e) { fail(e); }
     more.disabled = false;
   });
@@ -68,7 +74,7 @@ export async function longList({ load, cols, onRow, noun, empty, first = ROWS, f
       const { got, all } = await read(FILE_MAX);
       await file.log({ what: file.what, rows: got.length }); // noted first: a file nobody can account for is not handed out
       saveCsv(`${file.name || file.what}-${istDay()}.csv`, toCsv(file.cols, got));
-      if (all > got.length) dialogCut(got.length, all);
+      if (all > got.length && got.length >= FILE_MAX) dialogCut(got.length, all); // one more can also be a call that came in just now
       else toast(`${say(got.length)} saved to a file. It holds personal details, so keep it safe.`);
     } catch (e) { fail(e); }
     save.textContent = 'Download CSV'; save.disabled = !rows.length;
@@ -79,11 +85,3 @@ export async function longList({ load, cols, onRow, noun, empty, first = ROWS, f
   // `refresh` reads the same stretch of the same list again, so somebody working through it keeps their place.
   return { node: h('div', { class: 'panel longlist' }, bar, status, body, more), refresh: () => again(Math.max(first, rows.length)) };
 }
-
-// The same for a list the page already holds as a whole (blocked numbers, for example). text(row) gives what is searched.
-export const inMemory = (all, text) => (query) => {
-  const p = new URLSearchParams(query), q = (p.get('q') || '').toLowerCase(), at = Number(p.get('offset')) || 0;
-  const digits = /^[\d\s()+./-]+$/.test(q) ? q.replace(/\D/g, '').replace(/^0+(?=\d)/, '') : '';
-  const hit = q ? all.filter((r) => text(r).some((t) => String(t || '').toLowerCase().includes(digits || q))) : all;
-  return { rows: hit.slice(at, at + Number(p.get('limit'))), total: hit.length };
-};

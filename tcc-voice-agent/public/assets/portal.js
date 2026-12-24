@@ -2,7 +2,7 @@
 import { h, client, gate, shell, head, kpis, table, tag, callTag, meter, columns, ranked, dialog, confirmDo, toast, fail, flag, field, input, select, transcript, inr, num, dur, when, day, words, monthName, hour,
   placeCallDialog, signedOut, KEY_GONE, phone, PHONE_HELP, webLink, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
   copy, followTag, followNotice, wantsRingBack, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
-import { longList, inMemory } from '/assets/lists.js';
+import { longList } from '/assets/lists.js';
 import { whoCell, numberLine, markHandled, followedUp, followLine, callFilter, callCols, leadsPage } from '/assets/people.js';
 import { todayKpis, versus } from '/assets/figures.js';
 
@@ -123,7 +123,7 @@ async function openCampaign(c) {
         k.maxAttempts ? { label: 'Tries per number', value: num(k.maxAttempts) } : null]),
       h('h2', { class: 'sub', style: 'margin:0', text: 'Results' }), ranked(s.outcomes, { empty: 'No calls finished yet.' }),
       h('h2', { class: 'sub', style: 'margin:0', text: 'Contacts' }),
-      table([{ label: 'Who', main: true, cell: (x) => whoCell({ ...x, name: x.vars?.customer_name }) }, { label: 'Status', cell: contactTag }, { label: 'Tries', r: true, cell: (x) => num(x.attempts) }, { label: 'Result', cell: contactResult }], r.contacts),
+      table([{ label: 'Who', main: true, cell: (x) => whoCell({ ...x, name: x.vars?.customer_name }) }, { label: 'Status', cell: contactTag }, { label: 'Tries', r: true, cell: (x) => num(x.attempts) }, { label: 'Result', cell: contactResult }], r.contacts, { total: s.total }),
     ], [k.status === 'draft' || k.status === 'paused' ? act('start', 'Start calling') : null, k.status === 'running' ? act('pause', 'Pause') : null, ['draft', 'running', 'paused'].includes(k.status) ? act('cancel', 'Cancel campaign', true) : null].filter(Boolean));
   } catch (e) { fail(e); }
 }
@@ -272,8 +272,7 @@ function heldDialog(number, x) {
 }
 
 async function doNotCall() {
-  const r = await api('GET', '/api/v1/suppression?limit=2000');
-  const blocked = await longList({ load: inMemory(r.suppression, (s) => [s.number]), noun: ['blocked number', 'blocked numbers'], look: 'Number', empty: 'No blocked numbers yet.',
+  const blocked = await longList({ load: async (q) => { const r = await api('GET', `/api/v1/suppression?${q}`); return { rows: r.suppression, total: r.total }; }, noun: ['blocked number', 'blocked numbers'], look: 'Number', empty: 'No blocked numbers yet.',
     cols: [{ label: 'Number', main: true, cell: (s) => h('strong', { text: s.number }) }, { label: 'Why', cell: blockedWhy }, { label: 'Blocked on', cell: (s) => day(s.at) }, { label: 'Until', cell: (s) => (s.until ? day(s.until) : 'No end date') }] });
   const n = input({ type: 'tel', placeholder: '98290 12345', required: true }); const add = h('button', { class: 'btn small', type: 'submit', text: 'Block number' });
   const form = h('form', { class: 'tools inline', novalidate: true }, field('Mobile number', n), add);
