@@ -10,6 +10,7 @@ import { getClient } from '../services/clients.js';
 import { booksFor } from '../services/diary-settings.js';
 import { freeTimes, bookOnCall, NOT_NOW } from '../services/diary.js';
 import { toolToken } from '../engines/bolna.js';
+import { diaryInWords } from '../verticals/say.js';
 import { safeEqual } from '../util/ids.js';
 import { inc } from '../util/metrics.js';
 import { log } from '../util/log.js';
@@ -25,7 +26,7 @@ const answer = (tool, work) => wrap(async (req, res) => {
   try {
     const out = await work(client, req.body && typeof req.body === 'object' ? req.body : {}, agentKey);
     inc('tools_total', { tool, result: out.booked === true ? 'booked' : out.booked === false ? 'not_booked' : out.booked ? 'not_yet' : out.ok ? 'ok' : 'unclear' });
-    return res.json(out);
+    return res.json(diaryInWords(out, client.profile?.language));
   } catch (e) {
     log.error('tools', `${tool} failed`, { clientId, agentKey, error: e.message });
     inc('tools_total', { tool, result: 'error' });

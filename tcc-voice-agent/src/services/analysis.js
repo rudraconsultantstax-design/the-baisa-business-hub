@@ -104,6 +104,8 @@ function toDo(f, agentKey, outcome) {
   ].filter(Boolean);
 }
 
+const EXPERT = /\b(?:e[kx]s?p[ae]rt|advisor|adviser|consultant|specialist|counsell?or)s?\b/;
+const MORE_THAN_THAT = /human|manager|insaan|aadmi|officer|senior|complain|shikayat|dispute|galat|fraud|cheat|legal action|consumer court|refund|owner|malik|abhi ke abhi|turant/;
 export function analyzeCall({ transcript = '', extracted = null, summary = null, agentKey = '', seconds = 0 } = {}) {
   const f = flattenExtracted(extracted);
   const said = userText(transcript); // as the engine wrote it: this is what a summary shows
@@ -120,6 +122,9 @@ export function analyzeCall({ transcript = '', extracted = null, summary = null,
   const callbackTime = given(f.callback_time);
   const askedForPerson = truthy(f.needs_human) || truthy(f.dispute) || truthy(f.hardship_or_dispute) || RE.human.test(u) || (RE.refund.test(u) && RE.refundAsk.test(u));
   const needsHuman = askedForPerson || !!newTime;
+  // "I want to talk to an expert about it" is what an appointment is for: once one is booked, nobody has to ring before it.
+  // Not when they named a manager, a complaint or money to be given back.
+  const forAnExpert = askedForPerson && !truthy(f.dispute) && !truthy(f.hardship_or_dispute) && EXPERT.test(u) && !MORE_THAN_THAT.test(u);
 
   let rating = Number(f.rating);
   if (!(rating >= 1 && rating <= 5)) rating = agentKey === 'feedback' ? spokenRating(u) : null;
@@ -180,6 +185,7 @@ export function analyzeCall({ transcript = '', extracted = null, summary = null,
     // What the person on the follow-up list is waiting for: a call back, something to be done, or only for someone to check.
     followUpKind: !escalate ? null : callbackReason ? 'callback' : optOutUnsure ? 'check' : dataRequest ? 'data_request' : 'to_do',
     summary: summary || f.call_summary || (said ? said.trim().slice(0, 240) : null),
+    ...(forAnExpert ? { forAnExpert } : {}),
   };
 }
 
@@ -198,7 +204,7 @@ export function afterBooking(a) {
   // On a call about an appointment the person has already, a new time leaves the old one standing: it was made elsewhere,
   // the assistant cannot take it out, and has just said that the team does.
   const why = a.callbackReason || '', moved = /^Asked for a new time/.test(why);
-  const stays = moved ? 'Moved to a new time: take out the old appointment' : /^(?:Asked for a person|Low rating)/.test(why) ? why : null;
+  const stays = moved ? 'Moved to a new time: take out the old appointment' : /^Low rating/.test(why) || (/^Asked for a person/.test(why) && !a.forAnExpert) ? why : null;
   const toDo = (a.toDo || []).filter((j) => !j.startsWith('Wants an appointment')); // that one is done
   const reasons = [a.dataRequest && (a.dataRequest === 'erase' ? ERASE : ACCESS), a.optOutUnsure && (a.optOutUnsure === 'stop' ? MAY_STOP : NOT_THEN), stays, ...toDo].filter(Boolean);
   return { ...a, toDo, outcome: 'booked', needsHuman: moved || !!(stays && /person/.test(stays)) || !!a.optOutUnsure || !!a.dataRequest, callbackReason: stays, escalate: reasons.length > 0, escalateReason: reasons.join('; ') || null,

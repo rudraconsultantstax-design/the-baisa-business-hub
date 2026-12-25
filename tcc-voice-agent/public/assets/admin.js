@@ -1,8 +1,8 @@
 // Reseller console: every client, every call, what is there to sell with, and month-end billing.
 import { h, icon, button, client, gate, shell, head, section, kpis, table, tag, meter, columns, ranked, blank, slip, chips, dialog, sheet, menu, confirmDo, toast, fail, flag, copy, field, input, select, inr, num, when, day, longDay, words, monthName,
   placeCallDialog, signedOut, keyOf, keepKey, dropKey, KEY_GONE, istDay, istMonth, webLink, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf,
-  phone, PHONE_HELP, wantsRingBack, doneWord, blockedWhy, LIST_HELP, LIST_FILES, atTime, bookedLine, followKind, listFrom, listToSend, PERMISSION, nextId } from '/assets/ui.js';
-import { moreFacts, leftOutNotice, sampleNotice } from '/assets/facts.js';
+  phone, PHONE_HELP, wantsRingBack, wantsRing, doneWord, blockedWhy, LIST_HELP, LIST_FILES, atTime, bookedLine, followKind, listFrom, listToSend, PERMISSION, focusAgain, nextId } from '/assets/ui.js';
+import { moreFacts, leftOutNotice, sampleNotice, nameFits, USUAL_VOICE } from '/assets/facts.js';
 import { setupPage, setupLeft } from '/assets/setup.js';
 import { practiceScreen } from '/assets/practice.js';
 import { diaryScreen, closedTime, hoursNotice } from '/assets/diary.js';
@@ -137,13 +137,13 @@ function needsNow(o, leads, { setup, unpaid = [] }) {
   if (setup) put('info', setup.title, setup.text, ['See what is left', () => app.go('setup')], 'gear');
   return out.sort((a, b) => (a.icon === 'phone' ? -1 : b.icon === 'phone' ? 1 : RANK[a.kind] - RANK[b.kind]));
 }
-const ALL_WAITING = 'Callers who ask for a person, hot leads, unhappy customers, people who may have asked not to be called and requests about personal data are listed here until someone marks them handled.';
+const ALL_WAITING = 'Callers who ask for a person, hot leads, unhappy customers, calls that leave something to do, people who may have asked not to be called and requests about personal data are listed here until someone marks them handled.';
 // One person who is waiting, as the phone message it is. Once somebody has pressed Call or WhatsApp, what is left to do
 // is to say so, and that button becomes the main one.
 const urgent = (c) => /\burgent|emergency/i.test(c.followUpReason || '');
 function message(c, after) {
   const n = numberOf(c), ring = wantsRingBack(c), can = ring && mayRing(c), acts = h('div', { class: 'slipacts' });
-  const draw = (rung) => acts.replaceChildren(...(can ? reachButtons(c, { kind: rung ? 'quiet' : '', onpress: () => setTimeout(() => draw(true)) }) : []),
+  const draw = (rung) => acts.replaceChildren(...(can ? reachButtons(c, { kind: rung || !wantsRing(c) ? 'quiet' : '', onpress: () => setTimeout(() => draw(true)) }) : []),
     button(doneWord(c), { icon: 'check', size: '', kind: rung ? 'green' : 'quiet', onclick: () => handled(c, after) }), button('What was said', { size: '', kind: can || !ring ? 'plain' : '', onclick: () => openCall(c, after) }));
   draw(false);
   return slip({ title: c.name || spaced(n) || 'Number not captured', at: since(c.endedAt || c.at), actions: [acts], rows: [['For', c.clientName], ['Number', c.name && n ? h('span', { class: 'no', text: spaced(n) }) : null], ['Wants', c.summary], ['Why', c.followUpReason || 'Callback needed'],
@@ -251,7 +251,8 @@ function addClient(from = {}) {
   ];
   const id = `add-${Date.now().toString(36)}`, bar = h('ol', { class: 'a-wiz' }, steps.map(([t]) => h('li', { text: t }))), panes = steps.map(([t, nodes]) => h('div', { class: 'form', role: 'group', 'aria-label': t }, nodes));
   const back = button('Back', { kind: 'quiet', onclick: () => show(at - 1) }), next = h('button', { class: 'btn small', type: 'submit', form: id });
-  let at = 0;
+  let at = 0, voice = ''; // the voice is only asked about when the name does not go with the usual one of the trade
+  for (const el of [f.persona, f.vertical]) el.addEventListener('change', () => { voice = ''; });
   const show = (n, focus = true) => {
     at = n; panes.forEach((p, i) => { p.hidden = i !== n; }); [...bar.children].forEach((li, i) => { li.className = i < n ? 'was' : ''; if (i === n) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
     back.hidden = !n; next.textContent = n < steps.length - 1 ? 'Continue' : 'Add client'; if (focus) panes[n].querySelector('input,select')?.focus();
@@ -268,13 +269,14 @@ function addClient(from = {}) {
     e.preventDefault();
     if (!ok[at]()) return;
     if (at < steps.length - 1) return show(at + 1);
+    if (!(f.engine.value === 'bolna' && cat.fixedVoice) && !nameFits(f.persona.value, voice || USUAL_VOICE[f.vertical.value], voice, (v) => { voice = v || ''; form.requestSubmit(); })) return;
     next.disabled = back.disabled = true; next.textContent = 'Adding the client';
     // Only what was written down is sent: an empty box would wipe the sample of the trade that stands in for it.
     const profile = Object.fromEntries(Object.entries({ persona: f.persona, hours: f.hours, address: f.place, escalationPhone: f.esc }).map(([k, el]) => [k, el.value.trim()]).filter(([, v]) => v));
     const t = (el) => el.value.trim() || undefined, name = f.name.value;
     try {
       const r = await api('POST', '/api/admin/clients', { name, vertical: f.vertical.value, tier: f.tier.value, engine: f.engine.value || undefined, status: f.status.value, contact: t(f.contact), phone: t(f.phone), email: t(f.email),
-        gstin: t(f.gstin), stateCode: state.value() || undefined, profile: { businessName: name, city: f.city.value.trim(), language: f.language.value, ...profile } });
+        gstin: t(f.gstin), stateCode: state.value() || undefined, profile: { businessName: name, city: f.city.value.trim(), language: f.language.value, ...(voice ? { voice } : {}), ...profile } });
       d.close(); part[r.client.id] = 'overview'; await app.go('client', r.client.id); showKeys(r, `${r.client.name} is added`, { fresh: true });
     } catch (ex) {
       next.disabled = back.disabled = false; show(at, false);
@@ -623,7 +625,7 @@ async function clientView(id) {
   // The opening hours beside the times of the diary, while the two differ.
   const besideDiary = () => {
     const box = h('div', { hidden: true }), call = (method, path, body) => api(method, path, body, as(id));
-    const draw = (d) => { const n = hoursNotice(d, async (week) => { draw(await call('PATCH', '/api/v1/diary?days=1', { week })); toast('Saved. The diary has the same hours now.'); }); box.hidden = !n; box.replaceChildren(n || ''); };
+    const draw = (d) => { const n = hoursNotice(d, async (week) => { draw(await call('PATCH', '/api/v1/diary?days=1', { week })); toast('Saved. The diary has the same hours now.'); focusAgain(box.nextElementSibling?.querySelector('button')); }); box.hidden = !n; box.replaceChildren(n || ''); };
     if (c.diary?.on) call('GET', '/api/v1/diary?days=1').then(draw, () => {});
     return box;
   };
@@ -1028,7 +1030,7 @@ async function practice(client) {
 }
 
 // The diary and the report of one client, opened from that client's page.
-const forClient = (c) => ({ call: (method, path, body) => api(method, path, body, as(c.id)), reseller: true, name: c.name, back: () => app.go('client', c.id) });
+const forClient = (c) => ({ call: (method, path, body) => api(method, path, body, as(c.id)), reseller: true, name: c.name, id: c.id, back: () => app.go('client', c.id) });
 const diary = (c) => diaryScreen(forClient(c));
 const report = (c) => reportScreen({ ...forClient(c), open: { diary: () => app.go('diary', c), hours: () => openClient(c.id, 'details') } });
 

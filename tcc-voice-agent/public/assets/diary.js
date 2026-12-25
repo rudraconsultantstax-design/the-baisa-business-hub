@@ -128,14 +128,14 @@ function sideBySide(list, places) {
 }
 
 // ---------------------------------------------------------------- the screen
-const left = {}; // settings that were changed and not saved, by the name of the client: they are there again when the page is opened again
+const left = {}; // settings that were changed and not saved, by the client: they are there again when the page is opened again
 globalThis.window?.addEventListener('beforeunload', (e) => { if (Object.values(left).some((x) => x.changed())) e.preventDefault(); });
 const LEFT = 'Your changes to the settings of the diary are not saved yet. Open the diary again to save them.';
 const CANNOT = 'The assistants of this account run on a voice service that cannot look into a diary during a call, so this cannot be switched on.';
 
 // `call(method, path, body)` asks the server for the right client. `reseller`: the person acts for that client.
-export async function diaryScreen({ call, reseller = false, name = '', back = null }) {
-  if (left[name]?.changed()) return left[name].again();
+export async function diaryScreen({ call, reseller = false, name = '', id = name, back = null }) {
+  if (left[id]?.changed()) return left[id].again(); // two clients can have the same name
   const root = h('div', { class: 'diary' }), WIDE = matchMedia('(min-width:1080px)');
   let week = mondayOf(istDay()), chosen = istDay(), d = null, turn = 0; // chosen: the day a phone shows
   let redraw = null, tick = null; // draws the week again, and moves the line of the present moment, while they are on the screen
@@ -446,7 +446,7 @@ export async function diaryScreen({ call, reseller = false, name = '', back = nu
     const changed = () => !EXAMPLE && root.contains(form) && all().some((x, i) => x !== was[i]), look = () => { const it = changed(); unsaved.textContent = it ? 'You have unsaved changes.' : ''; form.classList.toggle('changed', it); };
     for (const type of ['input', 'change', 'click']) form.addEventListener(type, () => setTimeout(look));
     const leaves = () => onLeave(root, () => { if (changed()) toast(LEFT, true); });
-    left[name] = { changed, again: () => { watch(); leaves(); return root; } };
+    left[id] = { changed, again: () => { watch(); leaves(); return root; } };
     form.addEventListener('submit', async (e) => {
       e.preventDefault(); out.replaceChildren();
       const body = { on: on.checked, kind: kind.value, meet: meet.value, noticeMinutes: Number(notice.value) };

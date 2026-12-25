@@ -1,7 +1,7 @@
 // Client portal: what a business sees about its own assistant. Tenant-scoped by its API key.
 import { h, icon, button, client, gate, shell, head, section, slip, blank, chips, kpis, table, tag, callTag, meter, columns, ranked, dialog, sheet, confirmDo, toast, fail, flag, field, input, select, transcript, inr, num, dur, when, day, words, monthName, hour,
   placeCallDialog, signedOut, KEY_GONE, keyOf, keepKey, dropKey, phone, PHONE_HELP, webLink, listen, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf,
-  copy, followKind, wantsRingBack, doneWord, blockedWhy, LIST_HELP, LIST_FILES, now, istDay, clockTime, longDay, atTime, bookedLine, EXAMPLE, inExample, onLeave, focusAgain, clientKey, listFrom, listToSend, PERMISSION } from '/assets/ui.js';
+  copy, followKind, wantsRingBack, wantsRing, doneWord, blockedWhy, LIST_HELP, LIST_FILES, now, istDay, clockTime, longDay, atTime, bookedLine, EXAMPLE, inExample, onLeave, focusAgain, clientKey, listFrom, listToSend, PERMISSION } from '/assets/ui.js';
 import { moreFacts, rowEditor, leftOutNotice, sampleNotice } from '/assets/facts.js';
 import { practiceScreen } from '/assets/practice.js';
 import { diaryScreen, hoursNotice, weekInWords } from '/assets/diary.js';
@@ -46,7 +46,7 @@ function waitingSlip(c, again) {
   const n = numberOf(c), ring = wantsRingBack(c), can = ring && mayRing(c), listen = !can && !c.doNotCall && (ring || followKind(c) === 'check'), acts = h('div', { class: 'slipacts' });
   const read = button('What was said', { size: '', kind: listen ? '' : 'plain', onclick: () => openCall(c, again) });
   // Once somebody has pressed Call or WhatsApp, what is left to do is to take the slip off the table.
-  const draw = (rung) => acts.replaceChildren(...(can ? reachButtons(c, { kind: rung ? 'quiet' : '', onpress: () => setTimeout(() => draw(true)) }) : listen ? [read] : []), button(doneWord(c), { icon: 'check', size: '', kind: rung ? 'green' : 'quiet', onclick: () => markCall(c, again) }), listen ? '' : read);
+  const draw = (rung) => acts.replaceChildren(...(can ? reachButtons(c, { kind: rung || !wantsRing(c) ? 'quiet' : '', onpress: () => setTimeout(() => draw(true)) }) : listen ? [read] : []), button(doneWord(c), { icon: 'check', size: '', kind: rung ? 'green' : 'quiet', onclick: () => markCall(c, again) }), listen ? '' : read);
   draw(false);
   return slip({ title: c.name || spaced(n) || 'Number not captured', at: since(c.endedAt || c.at), actions: [acts], rows: [
     ['Number', c.name && n ? h('span', { class: 'no', text: spaced(n) }) : null], ['Wants', c.summary],
@@ -60,13 +60,13 @@ function waitingPart(first, few) {
   const again = async () => { try { draw(await api('GET', '/api/v1/followups?limit=100')); const next = box.querySelector('.slip,h2'); next?.setAttribute('tabindex', -1); focusAgain(next); } catch (e) { fail(e); } };
   function draw({ followups, total }) {
     badge(total);
-    const list = [...followups].sort(byNeed), rung = list.filter((c) => wantsRingBack(c)).length;
+    const list = [...followups].sort(byNeed), rung = list.filter((c) => wantsRing(c)).length;
     const said = total !== rung || total > followups.length ? `${many(total, 'call', 'calls')} to follow up` : `${many(total, 'person is', 'people are')} waiting for you`;
     box.replaceChildren(...(total ? [
       section(said, '', total > few ? button('See all', { kind: 'plain', onclick: () => app.go('calls', 'followUp=open') }) : null), h('div', { class: 'slips' }, list.slice(0, few).map((c) => waitingSlip(c, again))),
       total > few ? button(`See all ${num(total)}`, { kind: 'quiet', size: 'small seeall', onclick: () => app.go('calls', 'followUp=open') }) : ''] : [
       section('Nobody is waiting for you'),
-      h('div', { class: 'panel calm' }, icon('check', 26), h('div', {}, h('p', { text: 'Everything has been dealt with.' }), h('details', {}, h('summary', { text: 'Who is listed here?' }), h('p', { class: 'muted', text: 'When a caller asks for a person, is unhappy, is ready to buy, may have asked not to be called, or asks about their personal data, the call is listed here until you mark it handled.' }))))]));
+      h('div', { class: 'panel calm' }, icon('check', 26), h('div', {}, h('p', { text: 'Everything has been dealt with.' }), h('details', {}, h('summary', { text: 'Who is listed here?' }), h('p', { class: 'muted', text: 'When a caller asks for a person, is unhappy, is ready to buy, leaves something to do, may have asked not to be called, or asks about their personal data, the call is listed here until you mark it handled.' }))))]));
   }
   draw(first); box.again = again; return box;
 }
@@ -130,7 +130,7 @@ async function overview() {
       h('section', { class: 'panel did' }, r?.report ? deeds(r.report) : null, kpis([
         { label: 'Calls in all', value: num(s.completed), note: versus(s.completed, b, 'answered') },
         { label: 'Did not connect', value: num(s.failed), note: s.unconfirmed ? `and ${num(s.unconfirmed)} not confirmed` : '' },
-        { label: 'Hot leads', value: num(s.hotLeads), note: versus(s.hotLeads, b, 'hotLeads') || `${num(s.leads)} leads in all` },
+        { label: 'Hot leads', value: num(s.hotLeads), note: versus(s.hotLeads, b, 'hotLeads') || `${many(s.leads, 'lead', 'leads')} in all` },
         { label: 'Our calls that were picked up', value: s.connectRate == null ? 'No outgoing calls yet' : `${s.connectRate}%`, quiet: s.connectRate == null },
         { label: 'Average length of a call', value: s.completed ? dur(s.avgSeconds) : 'No calls yet', quiet: !s.completed, note: s.completed ? 'minutes : seconds' : '' },
         { label: 'Rating from callers', value: s.csat == null ? 'No ratings yet' : `${s.csat} of 5`, quiet: s.csat == null },

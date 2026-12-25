@@ -6,7 +6,7 @@ import { analyzeCall, afterBooking } from '../src/services/analysis.js';
 import { followUpAlert, callerWaiting } from '../src/services/alerts.js';
 import { detectOptOut, optOutSignal } from '../src/services/compliance.js';
 import { buildAgentSpec, ARCHETYPES, VERTICALS } from '../src/verticals/index.js';
-import { asSpoken } from '../src/verticals/say.js';
+import { asSpoken, diaryInWords } from '../src/verticals/say.js';
 
 const call = (agentKey, words, extracted = {}) => analyzeCall({ agentKey, transcript: `assistant: नमस्ते\nuser: ${words}`, extracted, seconds: 40 });
 const client = (vertical, more = {}) => ({ id: 'firm', name: 'Firm A', vertical, ...more });
@@ -117,4 +117,27 @@ test('haggling is not a wish for no more calls, and every reply that sells knows
     assert.match(p, /"somebody else does it for 500": they are still a customer who compares/);
     assert.match(p, /HOW YOUR REPLY ENDS:\n- Your first reply: with the question about their case\./); assert.doesNotMatch(p, /then ask yours/);
   }
+});
+
+// From the first call that booked a real appointment: the talk was booked, and the caller still stood on the call-back list.
+test('a talk with an expert that was booked is settled; a manager, a complaint or a refund is not', () => {
+  const call = (user, extracted = {}) => analyzeCall({ transcript: `assistant: नमस्ते\nuser: ${user}`, extracted: { needs_human: 'true', ...extracted }, agentKey: 'receptionist' });
+  for (const said of ['मुझे gst number चाहिए कल किसी expert से बात करनी है', 'I want to talk to a consultant about GST']) {
+    const a = call(said); assert.equal(a.callbackReason, 'Asked for a person', 'without an appointment somebody rings back');
+    const b = afterBooking(a); assert.deepEqual([b.outcome, b.escalate, b.needsHuman, b.followUpKind], ['booked', false, false, null], said);
+  }
+  for (const said of ['मुझे manager से बात करनी है, expert से नहीं', 'expert ने गलत bill बनाया, complaint करनी है', 'किसी आदमी से बात करनी है']) assert.equal(afterBooking(call(said)).followUpKind, 'callback', said);
+  assert.equal(afterBooking(call('expert से बात करनी है', { dispute: 'true' })).followUpKind, 'callback');
+});
+
+// The voice read "26 दिसंबर 11:00 बजे" as "two thousand eleven, zero zero" on the first real booking.
+test('the diary says its times in words, and keeps the clock beside them for the booking', async () => {
+  const answer = { ok: true, date: '2026-12-26', free: ['10:00 am', '10:45 am', '1:30 pm', '4:15 pm', '5:20 pm'], asked_for: '11:00 am', next: [{ date: '2026-12-28', free: ['12:00 pm'] }], note: 'Say it once: Saturday 26 December, 11:00 am, Mukesh.' };
+  const hi = diaryInWords(answer, 'hinglish');
+  assert.deepEqual(hi.free, ['10:00 am = सुबह 10 बजे', '10:45 am = सुबह पौने 11 बजे', '1:30 pm = दोपहर डेढ़ बजे', '4:15 pm = शाम सवा 4 बजे', '5:20 pm = शाम 5 बजकर 20 मिनट']);
+  assert.equal(hi.asked_for, '11:00 am = सुबह 11 बजे'); assert.deepEqual(hi.next[0], { date: '2026-12-28', free: ['12:00 pm = दोपहर 12 बजे'] }); assert.equal(hi.note, 'Say it once: Saturday 26 December, सुबह 11 बजे, Mukesh.');
+  assert.deepEqual(diaryInWords(answer, 'english').free.slice(0, 2), ['10:00 am = 10 am', '10:45 am = 10:45 am']);
+  const { readTime } = await import('../src/util/clock.js'); // what the assistant sends back, as the clock or as the whole line, is the same time
+  for (const [t, m] of [['10:45 am = सुबह पौने 11 बजे', 645], ['1:30 pm = दोपहर डेढ़ बजे', 810], ['5:20 pm = शाम 5 बजकर 20 मिनट', 1040]]) assert.equal(readTime(t, [[600, 1140]]), m, t);
+  assert.deepEqual(diaryInWords({ booked: true, time: '11:00 am', name: 'Mukesh' }, undefined), { booked: true, time: '11:00 am = सुबह 11 बजे', name: 'Mukesh' });
 });

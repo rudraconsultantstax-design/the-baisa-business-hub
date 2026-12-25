@@ -40,3 +40,20 @@ const amount = (raw) => { const n = raw.replace(/^(?:rs\.?|inr|₹|रु\.?)\s*
 const FORM = { time, date, due_date: date, amount };
 /** `lang` is 'english', 'hi' (Devanagari, what is spoken) or 'roman' (the same in Latin letters, only shown). */
 export const asSpoken = (vars, lang) => Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, FORM[k] && String(v).trim() ? FORM[k](String(v).trim(), lang) : v]));
+
+// ---- what the diary answers during a call ----
+// "10:45 am" for the booking, "सुबह पौने 11 बजे" for the ear. On the first real booking the assistant wrote "26 दिसंबर 11:00 बजे", and
+// the voice read "two thousand eleven, zero zero". Both stand side by side in the lists; sentences that are to be said get the words alone.
+const CLOCK = /\b(1[0-2]|[1-9]):([0-5]\d) (am|pm)\b/g;
+function inWords(t, lang) {
+  const [, h, min, half] = /^(\d+):(\d+) (am|pm)$/.exec(t);
+  if (lang === 'english') return min === '00' ? `${h} ${half}` : t;
+  if (Number(min) % 15 === 0) return `${time(t, 'hi')} बजे`;
+  return `${time(`${h}:00 ${half}`, 'hi')} बजकर ${Number(min)} मिनट`;
+}
+const LISTS = new Set(['free', 'time', 'asked_for']);
+export function diaryInWords(answer, lang, key = '') {
+  if (typeof answer === 'string') return answer.replace(CLOCK, (t) => (LISTS.has(key) ? `${t} = ${inWords(t, lang)}` : inWords(t, lang)));
+  if (Array.isArray(answer)) return answer.map((x) => diaryInWords(x, lang, key));
+  return answer && typeof answer === 'object' ? Object.fromEntries(Object.entries(answer).map(([k, v]) => [k, diaryInWords(v, lang, k)])) : answer;
+}

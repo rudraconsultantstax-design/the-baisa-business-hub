@@ -57,6 +57,17 @@ const listField = (label, editor, hint) => h('div', { class: 'field' }, h('span'
 export const USUAL_VOICE = { ca_tax: 'male', clinic: 'female', real_estate: 'female', nbfc: 'male', ecommerce: 'female', education: 'male' };
 const A_VOICE = { female: 'a woman\'s', male: 'a man\'s' }, agreed = new Set(); // names that were kept with the other voice: nobody is asked twice, nor about what was saved like that before
 
+// True when the name of the assistant goes with its voice (`has`: a man's or a woman's; `at`: what stands in the list).
+// If not, it asks: `go` gets the other voice when that is wanted, or null when the voice stays.
+export function nameFits(name, has, at, go) {
+  const needs = voiceOfName(name), who = String(name || '').trim(), pair = `${who}|${at}`;
+  if (!has || !needs || has === needs || agreed.has(pair)) return true;
+  const pick = (v) => () => { d.close(); if (v === null) agreed.add(pair); go(v); };
+  const d = dialog(`${who} with ${A_VOICE[has]} voice?`, h('p', { text: `${who} is usually ${A_VOICE[needs]} name. With ${A_VOICE[has]} voice the assistant says "${who} bol ${has === 'female' ? 'rahi' : 'raha'} hoon". Which voice do you want?` }),
+    [button(`Keep ${A_VOICE[has]} voice`, { kind: 'quiet', onclick: pick(null) }), button(`Use ${A_VOICE[needs]} voice`, { onclick: pick(needs) })]);
+  return false;
+}
+
 // -> { voice, lists, handover: nodes for the form; read(): the values to save, or null when a line needs putting right;
 //      voiceFits(name, go): false after asking which voice is wanted, when the name does not go with it; `go` then saves }
 // `voices` are the single voices that can be chosen (the console offers them, the portal only a man's or a woman's);
@@ -86,12 +97,9 @@ export function moreFacts(p, { voices = [], fixedVoice = null, sharedVoice = fal
         field('Hours for that', f.hours, 'Empty: your opening hours, or any time when those are empty too. Outside them the assistant takes a message.')),
     ],
     voiceFits(name, go) {
-      const at = f.voice.value, has = at === '' ? trade : ['female', 'male'].includes(at) ? at : voices.find((v) => v.id === at)?.gender, needs = voiceOfName(name), who = String(name || '').trim(), pair = `${who}|${at}`;
-      if (!has || !needs || has === needs || agreed.has(pair) || pair === `${String(p.persona || '').trim()}|${p.voice || ''}` || fixedVoice || (sharedVoice && engine === 'bolna')) return true; // one voice for everybody: the choice changes nothing
-      const pick = (v) => () => { d.close(); if (v !== null) { f.voice.value = v; f.voice.dispatchEvent(new Event('change', { bubbles: true })); } else agreed.add(pair); go(); };
-      const d = dialog(`${who} with ${A_VOICE[has]} voice?`, h('p', { text: `${who} is usually ${A_VOICE[needs]} name. With ${A_VOICE[has]} voice the assistant says "${who} bol ${has === 'female' ? 'rahi' : 'raha'} hoon". Which voice do you want?` }),
-        [button(`Keep ${A_VOICE[has]} voice`, { kind: 'quiet', onclick: pick(null) }), button(`Use ${A_VOICE[needs]} voice`, { onclick: pick(needs) })]);
-      return false;
+      const at = f.voice.value, has = at === '' ? trade : ['female', 'male'].includes(at) ? at : voices.find((v) => v.id === at)?.gender;
+      if (`${String(name || '').trim()}|${at}` === `${String(p.persona || '').trim()}|${p.voice || ''}` || fixedVoice || (sharedVoice && engine === 'bolna')) return true; // one voice for everybody: the choice changes nothing
+      return nameFits(name, has, at, (v) => { if (v) { f.voice.value = v; f.voice.dispatchEvent(new Event('change', { bubbles: true })); } go(); });
     },
     read() {
       const prices = f.prices.read(); if (!prices) return null;

@@ -151,6 +151,7 @@ export function toast(message, bad = false) {
 // A short reason is a toast. A long one is the server's own account of what has to be put right (why no invoice
 // can be issued yet, what its storage needs): it is several sentences, so it stays on screen, whole, until closed.
 export function fail(e) {
+  if (e?.body?.code === 'EXAMPLE') return inExample('takes effect at once.');
   const message = e?.message || 'Something went wrong.';
   if (message.length <= 160) return toast(message, true);
   const d = dialog('This could not be done', h('p', { role: 'alert', text: message }), [h('button', { class: 'btn small', type: 'button', text: 'Close', onclick: () => d.close() })]);

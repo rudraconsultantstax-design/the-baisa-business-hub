@@ -65,7 +65,7 @@ export function noticeForm(c, { save, reader = 'client', transcript = false }) {
   const spoken = transcript ? check(c.webhookTranscript === true, 'Include what was said (the transcript) in the events', 'Personal data then leaves this service with every call. Switch it on only if the receiving system needs it.') : null;
   const go = h('button', { class: 'btn small', type: 'submit', text: 'Save' });
   const form = h('form', { class: 'form panel' },
-    field(reader === 'you' ? 'Tell our team straight away about' : 'Tell the team straight away about', on, 'Calls that need somebody are hot leads, unhappy callers and people who ask for a person or a call back. With the second choice every other message is an alert too, with the name, the wish and the time to call back.'),
+    field(reader === 'you' ? 'Tell our team straight away about' : 'Tell the team straight away about', on, 'Calls that need somebody are hot leads, unhappy callers, people who ask for a person or a call back, and calls that leave something to do, such as a new address. With the second choice every other message is an alert too, with the name, the wish and the time to call back.'),
     daily.row, spoken?.row, h('div', {}, go));
   form.addEventListener('submit', async (e) => {
     e.preventDefault(); go.disabled = true;

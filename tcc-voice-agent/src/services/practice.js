@@ -6,7 +6,7 @@
 // (services/analysis.js, alerts.js and events.js) and told in plain words. Something leaves this server only when
 // the person ticked "send", and it is marked as practice.
 import { buildAgentSpec, agentKeysFor, describeVars, varLabel, VERTICALS } from '../verticals/index.js';
-import { asSpoken } from '../verticals/say.js';
+import { asSpoken, diaryInWords } from '../verticals/say.js';
 import { chat, aiSetup, AiError } from './ai.js';
 import { analyzeCall, afterBooking, pickName, userText } from './analysis.js';
 import { freeTimes, checkOnCall, bookingLine, samePerson, MAX, NOT_NOW } from './diary.js';
@@ -210,6 +210,7 @@ export async function reply({ client, agent, vars, history, isAdmin = false, now
       const raw = await chat({ messages: [{ role: 'system', content: system }, ...talk], maxTokens: 150, temperature: 0.2 }); // the same limit and temperature as on the phone
       answered = true;
       const used = spec.diary && round < TOOL_ROUNDS ? await useTool(client, raw, bookedIn([...lines, { booked }]), booked, now) : null;
+      if (used) used.answer = diaryInWords(used.answer, client.profile?.language); // the same words as on a real call
       if (!used) return { ...spoken(raw.replace(TOOL_LINE, ' '), { persona: personaOf(client), language: spec.language, turns: lines.filter((l) => l.who === 'user').length }), ...(booked ? { booked } : {}) };
       if (used.made) booked = used.made;
       talk.push({ role: 'assistant', content: used.said }, { role: 'user', content: `ANSWER OF THE TOOL (not said by the person): ${JSON.stringify(used.answer)}\nGo on with the call: say the next thing out loud${used.answer.booked === false || used.answer.booked === undefined ? ', or use a tool again if you need to' : ''}.` });
