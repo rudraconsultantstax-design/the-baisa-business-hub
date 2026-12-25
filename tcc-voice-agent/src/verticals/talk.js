@@ -60,7 +60,7 @@ ${last.join('\n')}`;
 
 const PROMISE = 'honestly say that nobody can, then what the business facts do promise';
 export const objections = (lang, { promise } = {}) => { const t = tone(lang); return `WHEN THEY HESITATE (answer once, in your own words, then listen; never argue and never run anybody down):
-- "Too expensive", "cheaper elsewhere", "somebody else does it for 500": they are still a customer who compares. ${t.fair} Then ONE thing from the business facts that our price holds or that is free (packing, a guarantee, a survey, papers), never "everything", then the next step. WRONG: "the team tells you what is included" when the facts name something.
+- "Too expensive", "cheaper elsewhere", "somebody else does it for 500": they are still a customer who compares. ${t.fair} Then ONE thing that the business facts name as included in this very price or as free, never "everything", then the next step. WRONG: "the team tells you what is included" when the facts name something.
 - "I will think about it": ${t.easy} Yes or no: ask for no time any more, and say that they are welcome to ring.
 - "I already have my own person for this": ${t.other} Then ask whether anything is stuck.
 - "Only asking": answer first, then one light question.

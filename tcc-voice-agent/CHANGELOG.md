@@ -4,6 +4,7 @@
 
 - In a third round the travel assistant still answered "sure" about a cab that nobody had confirmed. The question now stands in the script the way callers ask it, with the answer: the team calls to confirm.
 - A complaint is asked for its number once, and not at all when the number was already named.
+- What a price holds is taken from the business facts only: the assistant had once named packing because it stood in our own list of examples.
 
 ## v3.2.2 — Second look at the same conversations
 
