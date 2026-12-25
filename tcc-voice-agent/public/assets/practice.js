@@ -1,7 +1,7 @@
 // The practice call: talk to an assistant in the browser, without a phone. One screen, used by the client portal
 // and by the reseller's console. The words come from the server (the assistant's real script and an AI model); the
 // listening and the speaking are the browser's own free functions, so no sound passes through this server.
-import { h, head, tag, field, input, select, toast, flag, transcript, dur, words, phone, PHONE_HELP, atTime } from '/assets/ui.js';
+import { h, icon, button, chips, slip, head, tag, field, input, select, toast, flag, transcript, dur, words, phone, PHONE_HELP, atTime, focusAgain } from './ui.js';
 
 // ---------------------------------------------------------------- the voice
 // Hindi words as the scripts write them in English letters. A Hindi voice reads "main hoon" like English, so for
@@ -38,6 +38,8 @@ const VOICES = {
 const MANS_VOICE = /madhur|hemant|prabhat|rishi|ravi|neel/i;
 const MEN = /^(?:sahayak|guru|mitra|aarav|aditya|ajay|akash|amit|anil|arjun|deepak|gaurav|karan|kunal|manish|manoj|mohan|mohit|nikhil|pankaj|prakash|rahul|raj|rajesh|rakesh|ravi|rohan|rohit|sachin|sandeep|sanjay|shyam|sunil|suresh|varun|vijay|vikas|vikram|vishal|vivek)\b/i;
 const WOMEN = /^(?:aisha|ananya|anita|anjali|asha|deepa|divya|geeta|isha|kavita|kavya|komal|lata|lakshmi|maya|meena|meera|neha|nisha|pooja|poonam|preeti|priya|radha|rani|rekha|riya|ritu|sakshi|sangeeta|seema|shreya|simran|sita|sneha|sonia|sunita|swati|tara|vidya)\b/i;
+// Whether a name is a man's or a woman's, as far as the two lists know it: 'male', 'female' or null.
+export const voiceOfName = (name) => (MEN.test(String(name || '').trim()) ? 'male' : WOMEN.test(String(name || '').trim()) ? 'female' : null);
 export function chooseVoice(list, lang, persona = '') {
   const own = list.filter((v) => new RegExp(`^${lang}\\b`, 'i').test(String(v.lang).replace('_', '-')));
   const local = own.filter((v) => /-IN$/i.test(String(v.lang).replace('_', '-'))), pool = local.length ? local : own;
@@ -83,11 +85,11 @@ function speaker(voices, persona) {
 // ---------------------------------------------------------------- the ear
 const Recognition = () => window.SpeechRecognition || window.webkitSpeechRecognition;
 const DEAF = {
-  'not-allowed': 'The microphone is blocked for this page. Allow it beside the web address and press "Turn microphone on", or type your answers below.',
-  'audio-capture': 'No microphone was found. Connect one and press "Turn microphone on", or type your answers below.',
-  network: 'The browser could not reach its speech service. Type your answers below, or press "Turn microphone on" to try again.',
-  'language-not-supported': 'This browser cannot listen in this language. Choose the other language above the text box, or type your answers below.',
-  other: 'The browser stopped listening. Type your answers below, or press "Turn microphone on" to try again.',
+  'not-allowed': 'The microphone is blocked for this page. Allow it beside the web address and press "Turn mic on", or type your answers below.',
+  'audio-capture': 'No microphone was found. Connect one and press "Turn mic on", or type your answers below.',
+  network: 'The browser could not reach its speech service. Type your answers below, or press "Turn mic on" to try again.',
+  'language-not-supported': 'This browser cannot listen in this language. Choose the other language beside the wave, or type your answers below.',
+  other: 'The browser stopped listening. Type your answers below, or press "Turn mic on" to try again.',
 };
 DEAF['service-not-allowed'] = DEAF['not-allowed'];
 // Listens until something was said. The browser ends a session by itself after a silence; it is then started again.
@@ -115,96 +117,143 @@ function listener({ lang, onInterim, onSaid, onDeaf }) {
   };
 }
 
+// One ring, as a caller in India hears it: 400 Hz trembling at 25 Hz, twice. Answers with the way to cut it off.
+function ringTone() {
+  try {
+    const a = new (window.AudioContext || window.webkitAudioContext)(), g = a.createGain(), t = a.currentTime; g.connect(a.destination); g.gain.value = 0;
+    for (const at of [0, 0.6]) { g.gain.setTargetAtTime(0.05, t + at, 0.012); g.gain.setTargetAtTime(0, t + at + 0.4, 0.012); }
+    for (const hz of [387.5, 412.5]) { const o = a.createOscillator(); o.frequency.value = hz; o.connect(g); o.start(t); o.stop(t + 1.1); }
+    return () => { if (a.state !== 'closed') a.close().catch(() => {}); };
+  } catch { return () => {}; }
+}
+
 // ---------------------------------------------------------------- the screen
-const button = (text, onclick, cls = 'btn') => h('button', { class: cls, type: 'button', text, onclick });
 // An appointment the assistant would have booked. Nothing is stored, so the page says "would be".
 const wouldBook = (b) => `Would be booked: ${b.when || atTime(b)}, ${b.name}`;
 const fillIn = (text, v) => text.replace(/\{([a-z_][a-z0-9_]*)\}/gi, (raw, k) => (k in v ? v[k] : raw));
 const KEY_STEPS = ['Open aistudio.google.com/apikey and sign in with a Google account. No card is needed.', 'Press "Create API key" and copy the key.',
   'Put it in AI_KEY in the settings of this server, where the other keys are, and restart the service. Then open this page again.'];
-const PRIVACY = 'For recognition the browser sends what you say to its maker (Google, Microsoft or Apple), and what is said goes to a free AI service. Use made-up names, numbers and details.';
-const PRIVACY_TYPED = 'What you type goes to a free AI service. Use made-up names, numbers and details.';
+const HEARD = 'To turn your voice into words, the browser sends what you say to its maker (Google, Microsoft or Apple). The words then go to a free AI service. Use made-up names, numbers and details.';
+const TYPED = 'What you type goes to a free AI service. Use made-up names, numbers and details.';
 const SAME = 'The voice and the AI model are not the ones on real calls. The script, the business facts and the way the result is worked out are the same.';
+// The kinds of call in the words of the person who plays the customer: a name for the button, and what happens on it.
+// A kind that is not listed here goes by the name the server gives it.
+const KINDS = {
+  receptionist: ['A customer rings', 'Ask for a price, the opening hours or an appointment.'], lead_qualify: ['New enquiry', 'It finds out what you need, how soon, and when to ring back.'],
+  reactivation: ['Old enquiry', 'You asked some time ago. It finds out whether you still want it.'], appointment: ['Appointment', 'It asks whether the day and time still suit you, and takes down another one if not.'],
+  payment_reminder: ['Payment due', 'It makes sure who is on the line, then asks when you can pay.'], feedback: ['Feedback', 'It asks for a rating from 1 to 5, and what could be better.'],
+  gst_reminder: ['Filing date', 'It says what is due and by when, and asks whether your papers are ready.'], recall_reminder: ['Follow-up due', 'It says why you should come back, and offers an appointment.'],
+  site_visit: ['Site visit', 'It asks whether you are still coming, and takes down another time if not.'], emi_reminder: ['EMI due', 'It makes sure who is on the line, then asks when the instalment will be paid.'],
+  cod_confirm: ['Cash on delivery', 'It checks your order and your address before the parcel goes out.'], ndr_resolution: ['Failed delivery', 'It says why the parcel did not arrive, and asks for another day.'],
+  cart_recovery: ['Left in the cart', 'It asks what kept you from finishing your order.'],
+};
+// What the lines under "What would happen next" are about. The names are the server's (services/practice.js).
+const PICS = { Diary: 'calendar', 'Do-not-call list': 'block', 'Message to the team': 'bell', 'Follow-up list': 'list', 'Another call': 'out', Lead: 'person', 'WhatsApp message': 'chat', 'The business\'s own software': 'plug' };
+const inbound = (a) => a.category === 'inbound';
+// The assistant's portrait: its initial in the middle of a blue pottery plate.
+const plate = (name) => h('span', { class: 'plate', 'aria-hidden': 'true' }, h('b', { text: /\p{L}\p{M}*/u.exec(name)?.[0].toUpperCase() || 'A' }));
+// Who is speaking, as a picture. The words beside it say the same. It is high in the middle and low at both ends.
+const wave = () => h('div', { class: 'wave', 'aria-hidden': 'true' }, Array.from({ length: 27 }, (_, i) => h('i', { style: `--n:${(Math.exp(-(((i - 13) / 7) ** 2)) * (0.62 + 0.38 * Math.abs(Math.sin(i * 1.9)))).toFixed(2)};--d:${(-((i * 0.37) % 1.3)).toFixed(2)}s` })));
 
 // `call(method, path, body)` asks the server for the right client. `reseller`: the person can change the settings.
+// `name` is the business; where the page does not give it, the client's own record does.
 export async function practiceScreen({ call, reseller = false, name = '', back = null }) {
-  const [info, voices] = await Promise.all([call('GET', '/api/v1/practice'), loadVoices()]);
-  const root = h('div', { class: 'practice' });
-  const top = () => head('Practice call', `Talk to ${reseller && name ? `an assistant of ${name}` : 'your assistant'} here, without a phone. Nothing is recorded, counted or billed.`, back ? button('Back to the client', back, 'btn small quiet') : null);
-  const show = (...parts) => { root.replaceChildren(...parts.flat(Infinity).filter(Boolean)); window.scrollTo(0, 0); };
+  const [info, voices, me] = await Promise.all([call('GET', '/api/v1/practice'), loadVoices(), name ? null : call('GET', '/api/v1/me').catch(() => null)]);
+  const business = name || me?.client?.name || '', root = h('div', { class: 'practice' });
+  const top = () => head('Practice call', `Talk to ${reseller && name ? `an assistant of ${name}` : 'your assistant'} here, without a phone. Nothing is recorded, counted or billed.`, back ? button('Back to the client', { icon: 'left', kind: 'quiet', onclick: back }) : null);
+  // `on` names what is on the screen: the call takes the whole height of a phone (practice.css).
+  // It is scrolled to its end, so that nothing above the page (the strip of the example) pushes the buttons off the screen.
+  const show = (on, ...parts) => { root.dataset.on = on; root.replaceChildren(...parts.flat(Infinity).filter(Boolean)); window.scrollTo({ top: on === 'call' ? document.documentElement.scrollHeight : 0, behavior: 'instant' }); };
   if (!info.ready) {
-    show(top(), h('div', { class: 'panel' }, h('h2', { class: 'sub first', text: 'Not switched on yet' }), h('p', { text: info.why }),
+    show('off', top(), h('div', { class: 'panel' }, h('h2', { class: 'sub first', text: 'Not switched on yet' }), h('p', { text: info.why }),
       reseller ? [h('p', { class: 'gap', text: 'A free key takes about two minutes:' }), h('ol', { class: 'plain' }, KEY_STEPS.map((t) => h('li', { text: t })))] : null));
     return root;
   }
-  const agentOf = (key) => info.assistants.find((a) => a.key === key);
-  let choice = { agent: info.assistants[0].key, vars: {} }; // kept for "Practise again"
-  const voice = speaker(voices, info.persona);
+  const agentOf = (key) => info.assistants.find((a) => a.key === key), kind = (a) => KINDS[a.key]?.[0] || a.label;
+  let choice = { agent: info.assistants[0].key, vars: {} }; // kept for "Ring again"
+  const who = info.persona || 'The assistant', voice = speaker(voices, info.persona), silent = !voice.hindi && !voice.english;
+  const whose = (a) => (inbound(a) ? `answers the phone${business ? ` at ${business}` : ''}` : `rings customers${business ? ` for ${business}` : ''}`);
   setup();
   return root;
 
   // ---- before the call ----
   function setup() {
-    const pick = select(info.assistants.map((a) => [a.key, a.label]), choice.agent);
-    const blanks = h('div', { class: 'form' }), opening = h('p', { class: 'opening' });
-    const lang = languageBox(); let fields = {};
+    const pick = select(info.assistants.map((a) => [a.key, kind(a)]), choice.agent), lang = languageBox(); let fields = {};
+    const job = h('p', { class: 'job' }), opening = h('p', { class: 'bubble them' }), about = h('p', { class: 'about', role: 'status' }), boxes = h('div', { class: 'two' }), given = h('small');
+    const blanks = h('details', { class: 'blanks' }, h('summary', {}, 'Details of this call', given), boxes), go = h('button', { class: 'btn green ring', type: 'submit' });
     const values = () => Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value.trim()]));
-    const preview = () => { opening.textContent = fillIn(agentOf(pick.value).welcome, values()); };
+    const preview = () => { const v = values(); opening.textContent = fillIn(agentOf(pick.value).welcome, v); given.textContent = Object.values(v).filter(Boolean).join(', '); };
     const draw = () => {
       const a = agentOf(pick.value), kept = choice.agent === a.key ? choice.vars : {};
       fields = Object.fromEntries(a.vars.map((v) => [v.name, input({ autocomplete: 'off', maxlength: 300, value: kept[v.name] ?? v.example, 'aria-required': v.required ? 'true' : null, oninput: preview })]));
-      const boxes = a.vars.map((v) => field(v.required ? v.label : `${v.label} (optional)`, fields[v.name]));
-      blanks.replaceChildren(...(boxes.length ? [h('div', { class: 'two' }, boxes)] : [])); preview();
+      boxes.replaceChildren(...a.vars.map((v) => field(v.required ? v.label : `${v.label} (optional)`, fields[v.name])));
+      blanks.hidden = !a.vars.length; blanks.open = false; job.textContent = whose(a);
+      about.replaceChildren(reseller && KINDS[a.key] ? h('strong', { text: `${a.label}. ` }) : '', inbound(a) ? 'You are the customer. ' : 'You are the customer it rings. ', KINDS[a.key]?.[1] || '');
+      go.replaceChildren(icon('phone', 26), inbound(a) ? 'Ring now' : 'Take the call'); preview();
     };
     pick.addEventListener('change', draw); draw();
-    const form = h('form', { class: 'form', novalidate: true },
-      h('div', { class: 'two' }, field('Kind of call', pick), Recognition() ? field('You speak', lang) : null), blanks,
-      h('div', { class: 'field' }, h('span', { class: 'lab', text: 'It opens the call with' }), opening),
-      soundNotes(), h('div', {}, h('button', { class: 'btn', type: 'submit', text: 'Start practice call' })),
-      h('p', { class: 'hint', text: Recognition() ? PRIVACY : PRIVACY_TYPED }), h('p', { class: 'hint', text: SAME }));
+    const form = h('form', { class: 'desk', novalidate: true },
+      h('div', { class: 'face' }, plate(who), h('div', { class: 'id' }, h('h2', { text: who }), job)),
+      h('div', { class: 'dial' },
+        h('div', { class: 'field' }, h('span', { class: 'lab', 'aria-hidden': 'true', text: 'Kind of call' }), chips(pick, 'Kind of call'), about),
+        h('div', { class: 'field' }, h('span', { class: 'lab', text: 'It opens the call with' }), opening), blanks,
+        Recognition() ? h('div', { class: 'field' }, h('span', { class: 'lab', 'aria-hidden': 'true', text: 'You speak' }), chips(lang, 'You speak')) : null,
+        soundNotes(),
+        h('div', { class: 'small' }, Recognition() ? h('p', { text: 'The browser will ask for the microphone. You can also type.' }) : null,
+          h('details', {}, h('summary', { text: 'Where your words go, and what a real call does differently' }), h('p', { text: Recognition() ? HEARD : TYPED }), h('p', { text: SAME })))),
+      h('div', { class: 'go' }, go, h('p', { text: 'Use made-up details: your words go to a free AI service.' })));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const a = agentOf(pick.value), v = values(), empty = a.vars.filter((x) => x.required && !v[x.name]);
+      if (empty.length) blanks.open = true;
       for (const x of [...empty].reverse()) flag(fields[x.name], 'The assistant says this on the call, so it cannot be left blank.');
       if (empty.length) return;
       choice = { agent: a.key, vars: v, lang: lang.value }; talk(a);
     });
-    show(top(), h('div', { class: 'panel' }, form));
+    show('desk', top(), form);
   }
   function languageBox() { return select([['hi-IN', 'Hindi or Hinglish'], ['en-IN', 'English']], choice.lang || (info.language === 'english' ? 'en-IN' : 'hi-IN')); }
   // What this browser cannot do, and what to do about it.
   function soundNotes() {
     const say = [];
     if (!Recognition()) say.push('This browser cannot listen, so you type your side of the call. Chrome, Edge and Safari can listen.');
-    if (!voice.hindi && !voice.english) say.push('This browser has no voice, so the assistant\'s lines are only shown. Open this page in Microsoft Edge to hear them: it has the best free Hindi voice.');
+    if (silent) say.push('This browser has no voice, so the assistant\'s lines are only shown. To hear them, open this page in Microsoft Edge: it has the best free Hindi voice.');
     else if (!voice.hindi && info.language !== 'english') say.push('This browser has no Hindi voice, so Hindi lines are shown but not spoken properly. Open this page in Microsoft Edge: it has the best free Hindi voice.');
     return say.length ? h('div', { class: 'notice' }, say.map((t) => h('p', { text: t }))) : null;
   }
 
   // ---- the call ----
   function talk(agent) {
-    const history = [], started = Date.now(); let phase = '', mic = !!Recognition(), over = false, round = 0;
+    const history = []; let started = 0, phase = '', mic = !!Recognition(), over = false, round = 0;
     const log = h('div', { class: 'bubbles', role: 'log', 'aria-live': 'polite', 'aria-label': 'What is said', tabindex: 0 });
     const live = h('p', { class: 'bubble you live', hidden: true, 'aria-hidden': 'true' }); // still changing: not read out
-    const state = h('p', { class: 'state', role: 'status', tabindex: -1 }), clock = h('span', { class: 'clock', role: 'timer', 'aria-live': 'off', text: '0:00' });
-    const trouble = h('div', { role: 'alert' });
+    const state = h('p', { class: 'state', role: 'status', tabindex: -1 }), clock = h('span', { class: 'clock', role: 'timer', 'aria-live': 'off' });
+    const trouble = h('div', { class: 'trouble', role: 'alert' });
     const lang = languageBox(); lang.id = 'practice-lang';
-    const text = input({ autocomplete: 'off', maxlength: 500, id: 'practice-text', enterkeyhint: 'send' });
-    const cut = button('Interrupt', () => { voice.stop(); }, 'btn small quiet');
-    const micButton = button('', () => { mic = !mic; if (mic) trouble.replaceChildren(); micLabel(); if (phase === 'listening') hear(); }, 'btn small quiet');
-    const micLabel = () => { micButton.textContent = mic ? 'Turn microphone off' : 'Turn microphone on'; };
-    const seconds = () => Math.round((Date.now() - started) / 1000);
+    const text = input({ autocomplete: 'off', maxlength: 500, id: 'practice-text', enterkeyhint: 'send', placeholder: 'Type what you want to say' });
+    // A round button with its word below it, as on a phone.
+    const key = (pic, cls, onclick) => h('button', { class: `key ${cls}`, type: 'button', onclick }, h('span', { class: 'disc' }, icon(pic, 28)), h('span', { class: 'cap' }));
+    const word = (b, t) => { b.lastChild.textContent = t; };
+    const cut = h('button', { class: 'cut', type: 'button', text: 'Interrupt', onclick: () => { state.focus({ preventScroll: true }); voice.stop(); } });
+    const micKey = key('mic', 'mic', () => setMic(!mic)), endKey = key('hangup', 'end', () => finish());
+    // On a phone the text box takes the place of the microphone. On a wide screen there is room for it all the time (practice.css).
+    const typeKey = key('edit', 'type', () => { typing(true); setMic(false); text.focus(); });
+    const typing = (on) => { box.toggleAttribute('data-typing', on); follow(); };
+    const setMic = (on) => { mic = on; if (on) { trouble.replaceChildren(); typing(false); } micWord(); if (phase === 'listening') hear(); };
+    const micWord = () => { micKey.classList.toggle('off', !mic); word(micKey, mic ? 'Turn mic off' : 'Turn mic on'); };
+    const seconds = () => (started ? Math.round((Date.now() - started) / 1000) : 0);
     // `booked` stays on the line in which it was said: the server keeps nothing of a practice call and reads it from there again.
-    const line = (who, said, booked) => {
-      history.push({ who, text: said, ...(booked ? { booked } : {}) });
-      log.append(h('p', { class: `bubble ${who === 'assistant' ? 'them' : 'you'}` }, h('b', { class: 'sr', text: who === 'assistant' ? 'Assistant: ' : 'You: ' }), said), booked ? h('p', { class: 'would', text: wouldBook(booked) }) : ''); follow();
+    const line = (from, said, booked) => {
+      history.push({ who: from, text: said, ...(booked ? { booked } : {}) });
+      log.append(h('p', { class: `bubble ${from === 'assistant' ? 'them' : 'you'}` }, h('b', { class: 'sr', text: from === 'assistant' ? 'Assistant: ' : 'You: ' }), said), booked ? h('p', { class: 'would' }, icon('calendar', 20), wouldBook(booked)) : ''); follow();
     };
     const follow = () => { log.scrollTop = log.scrollHeight; };
-    const STATE = { speaking: 'The assistant is speaking', thinking: 'The assistant is thinking', stuck: 'The assistant could not answer', ending: 'The call has ended' };
-    const enter = (p) => { phase = p; box.dataset.phase = p; state.textContent = p === 'listening' ? (mic ? 'Listening. Speak now' : 'Your turn. Type your answer') : STATE[p]; cut.disabled = p !== 'speaking'; if (p !== 'listening') { ear?.stop(); interim(''); } };
+    const STATE = { ringing: 'Ringing', speaking: `${who} is speaking`, thinking: `${who} is thinking`, stuck: `${who} could not answer` };
+    const turn = () => (mic ? 'Listening. Speak now' : typed.getClientRects().length ? 'Type your answer' : 'The mic is off');
+    const enter = (p) => { phase = p; box.dataset.phase = p; state.textContent = p === 'listening' ? turn() : STATE[p]; cut.disabled = p !== 'speaking'; if (p !== 'listening') { ear?.stop(); interim(''); } };
     const interim = (t) => { live.textContent = t; live.hidden = !t; if (t) { log.append(live); follow(); } else live.remove(); };
     const ear = Recognition() && listener({ lang: () => lang.value, onInterim: interim, onSaid: (t) => { interim(''); said(t); },
-      onDeaf: (why) => { interim(''); mic = false; micLabel(); trouble.replaceChildren(h('div', { class: 'notice', text: why })); if (phase === 'listening') hear(); } });
+      onDeaf: (why) => { interim(''); mic = false; micWord(); typing(true); trouble.replaceChildren(h('div', { class: 'notice', text: why })); if (phase === 'listening') hear(); } });
     function hear() {
       if (over) return; enter('listening');
       if (mic) return ear.start();
@@ -225,69 +274,83 @@ export async function practiceScreen({ call, reseller = false, name = '', back =
         if (over) return; line('assistant', r.text, r.booked); await speak(r.text, r.end);
       } catch (e) {
         if (over) return; enter('stuck');
-        trouble.replaceChildren(h('div', { class: 'notice bad' }, h('p', { text: e.message }), h('div', { class: 'row-actions' }, button('Ask again', () => { trouble.replaceChildren(); next(); }, 'btn small'))));
+        trouble.replaceChildren(h('div', { class: 'notice bad' }, h('p', { text: e.message }), h('div', { class: 'row-actions' }, button('Ask again', { onclick: () => { state.focus({ preventScroll: true }); trouble.replaceChildren(); next(); } }))));
       }
     }
     // The person may have gone to another page of the portal: then nothing goes on speaking or listening behind it.
-    const tick = setInterval(() => { if (!root.isConnected) return hangUp(); clock.textContent = dur(seconds()); }, 250);
-    function hangUp() { over = true; clearInterval(tick); voice.stop(); ear?.stop(); window.removeEventListener('pagehide', hangUp); }
+    const tick = setInterval(() => { if (!root.isConnected) return hangUp(); if (started) clock.textContent = dur(seconds()); }, 250);
+    function hangUp() { over = true; clearInterval(tick); quiet(); voice.stop(); ear?.stop(); window.removeEventListener('pagehide', hangUp); }
     window.addEventListener('pagehide', hangUp);
-    function finish() { if (over) return; const long = seconds(); hangUp(); result(agent, history, long); }
+    function finish() { if (over) return; const long = seconds(); hangUp(); if (history.length) result(agent, history, long); else setup(); } // nobody had answered yet
     lang.addEventListener('change', () => { choice.lang = lang.value; if (phase === 'listening' && mic) { ear.stop(); hear(); } });
     const typed = h('form', { class: 'say', novalidate: true }, h('label', { class: 'sr', for: text.id, text: 'Type what you want to say' }), text, h('button', { class: 'btn', type: 'submit', text: 'Say it' }));
-    text.placeholder = 'Or type what you want to say';
     typed.addEventListener('submit', (e) => {
       e.preventDefault(); const t = text.value.trim(); if (!t) return text.focus();
-      if (phase === 'thinking') return toast('One moment, the assistant is about to answer.');
+      if (phase === 'thinking' || phase === 'ringing') return toast('One moment, the assistant is about to answer.');
       text.value = ''; said(t);
     });
-    micLabel();
-    const box = h('div', { class: 'panel call' },
-      h('div', { class: 'callbar' }, h('span', { class: 'light', 'aria-hidden': 'true' }), h('div', { class: 'who' }, state, h('span', { class: 'muted', text: agent.label })), clock, button('End call', finish, 'btn small danger')),
-      log, trouble,
-      h('div', { class: 'callkeys' }, cut, Recognition() ? [micButton, h('label', { class: 'langs', for: lang.id }, 'You speak ', lang)] : null), typed);
-    show(h('h1', { class: 'sr', text: 'Practice call' }), box);
-    const first = fillIn(agent.welcome, choice.vars); line('assistant', first); speak(first); state.focus({ preventScroll: true });
+    const box = h('div', { class: 'call' },
+      h('div', { class: 'face' }, plate(who), h('div', { class: 'id' }, h('h1', { text: who }), h('p', { class: 'job', text: business || kind(agent) })), clock, wave(),
+        h('div', { class: 'now' }, state, silent ? null : cut, ear ? h('label', { class: 'langs', for: lang.id }, h('span', { text: 'You speak' }), lang) : null)),
+      h('div', { class: 'talk' }, log, trouble, typed),
+      h('div', { class: 'keys' }, ear ? typeKey : null, endKey, ear ? micKey : null));
+    word(endKey, 'Hang up'); word(typeKey, 'Type instead'); micWord(); typing(!ear);
+    show('call', box); enter('ringing'); state.focus({ preventScroll: true });
+    // Safari lets a page speak only from the press of a button on. The first real line comes after the ring, so an empty one goes first.
+    if (!silent) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth().speak(u); }
+    const quiet = ringTone();
+    setTimeout(() => { quiet(); if (over) return; started = Date.now(); const first = fillIn(agent.welcome, choice.vars); line('assistant', first); speak(first); }, 1150);
   }
 
   // ---- after the call ----
   async function result(agent, history, seconds) {
     const body = { agent: agent.key, vars: choice.vars, history, seconds };
     const title = h('h1', { tabindex: -1, text: 'Result of the practice call' });
-    const again = () => button('Practise again', setup, 'btn small');
-    const said = () => history.map((l) => `${l.who}: ${l.text}`).join('\n');
-    show(h('div', { class: 'head' }, h('div', {}, title, h('p', { role: 'status', text: 'The call has ended. The result is being worked out, which takes a few seconds.' })))); title.focus({ preventScroll: true });
+    const again = () => [button('Ring again', { icon: 'phone', kind: 'green', onclick: () => talk(agent) }), button('Choose another call', { kind: 'quiet', onclick: setup })];
+    const retry = () => h('div', { class: 'row-actions' }, button('Try again', { onclick: () => result(agent, history, seconds) }));
+    const said = (t) => h('details', { class: 'panel spoken' }, h('summary', { text: 'What was said, word for word' }), transcript(t));
+    const ended = h('h1', { tabindex: -1, text: 'The call has ended' });
+    show('call', h('div', { class: 'call done' }, h('div', { class: 'face' }, plate(who), h('div', { class: 'id' }, ended, h('p', { class: 'job', role: 'status', text: 'The result is being worked out, which takes a few seconds.' })), h('span', { class: 'clock', text: dur(seconds) })))); ended.focus({ preventScroll: true });
     let r; try { r = await call('POST', '/api/v1/practice/finish', body); }
     catch (e) {
-      return show(h('div', { class: 'head' }, h('div', {}, title), h('div', { class: 'tools' }, again())), h('div', { class: 'notice bad', role: 'alert' }, h('p', { text: e.message }), h('div', { class: 'row-actions' }, button('Try again', () => result(agent, history, seconds), 'btn small'))),
-        h('h2', { class: 'sub', text: 'What was said' }), h('div', { class: 'panel' }, transcript(said())));
+      if (!root.contains(ended)) return;
+      const talkOf = said(history.map((l) => `${l.who}: ${l.text}`).join('\n')); talkOf.open = true;
+      show('result', h('div', { class: 'head' }, h('div', {}, title), h('div', { class: 'tools' }, again())), h('div', { class: 'notice bad', role: 'alert' }, h('p', { text: e.message }), retry()), talkOf); return title.focus({ preventScroll: true });
     }
-    const effect = (e) => h('li', { class: e.on ? '' : 'off' }, h('b', { text: e.what }), h('span', { text: e.detail }));
-    show(
-      h('div', { class: 'head' }, h('div', {}, title, h('p', { text: `${agent.label}, ${dur(r.seconds)} minutes. This is what a real call like this would have led to. Nothing was saved.` })), h('div', { class: 'tools' }, again())),
-      r.note ? h('div', { class: 'notice' }, h('p', { text: r.note }), h('div', { class: 'row-actions' }, button('Try again', () => result(agent, history, seconds), 'btn small'))) : null,
-      h('div', { class: 'panel' }, h('dl', { class: 'verdict' },
-        h('div', {}, h('dt', { text: 'Outcome' }), h('dd', {}, tag(r.outcome))), h('div', {}, h('dt', { text: 'Lead score' }), h('dd', { text: `${r.score} of 100` })), h('div', {}, h('dt', { text: 'Mood' }), h('dd', { text: words(r.sentiment) }))),
-      h('p', { class: 'gap', text: r.summary || 'Nobody spoke on this call.' }),
-      (r.booked || []).map((b) => h('p', { class: 'would gap', text: `${wouldBook(b)}${b.reason ? ` (${b.reason})` : ''}` }))),
-      h('div', { class: 'cols' },
-        h('section', { class: 'panel' }, h('h2', { class: 'sub first', text: 'What would happen next' }), h('ul', { class: 'effects' }, r.effects.map(effect)),
-          r.effects.some((e) => e.on && e.what === 'Message to the team') ? h('p', { class: 'hint gap', text: 'On a real call the message to the team also gives the person\'s number.' }) : null),
-        h('section', { class: 'panel' }, h('h2', { class: 'sub first', text: 'What the assistant noted' }),
-          r.answers.length ? h('dl', { class: 'noted' }, r.answers.map((a) => h('div', { class: a.value === 'Not said' ? 'off' : '' }, h('dt', { text: a.ask }), h('dd', { text: a.value })))) : h('p', { class: 'muted', text: 'Nothing was noted for this call.' }))),
-      h('h2', { class: 'sub', text: 'What was said' }), h('div', { class: 'panel' }, transcript(r.transcript)),
-      h('h2', { class: 'sub', text: 'Try the messages for real' }), h('div', { class: 'panel' }, sendForm(body, r)));
+    if (!root.contains(ended)) return;
+    const a = r.noted?.answers || {}, on = r.effects.filter((e) => e.on), off = r.effects.filter((e) => !e.on);
+    // "Nobody would get it" belongs to the message it is about, so it is not folded away with the steps that do not apply.
+    const warn = off.filter((e) => on.some((o) => o.what === e.what)), rest = off.filter((e) => !warn.includes(e)), names = [...new Set(rest.map((e) => e.what))];
+    const effect = (e, i, all) => h('li', { class: e.on ? '' : 'off' }, h('span', { class: 'pic' }, icon(PICS[e.what] || 'check', 20)), h('div', {}, h('b', { text: e.what }), h('p', { text: e.detail }),
+      e.on && !all.slice(i + 1).some((x) => x.what === e.what) ? [e.what === 'Message to the team' ? h('p', { text: 'On a real call it also gives the person\'s number.' }) : null, warn.filter((w) => w.what === e.what).map((w) => h('p', { class: 'warn' }, icon('alert', 20), h('span', { text: w.detail })))] : null));
+    const caller = a.name || r.booked?.[0]?.name || choice.vars.customer_name || (inbound(agent) ? 'A caller' : 'The customer');
+    show('result',
+      h('div', { class: 'head' }, h('div', {}, title, h('p', { text: 'This is what a real call like this would have led to. Nothing was saved.' })), h('div', { class: 'tools' }, again())),
+      r.note ? h('div', { class: 'notice' }, h('p', { text: r.note }), retry()) : null,
+      h('div', { class: 'after' },
+        h('div', { class: 'left' },
+          slip({ title: caller, at: `${kind(agent)}, ${dur(r.seconds)}`, level: 2, rows: [
+            ['Wanted', a.intent], ['In short', h('span', { class: 'plain', text: r.summary || 'Nobody spoke on this call.' })],
+            ['Would be booked', r.booked?.length ? r.booked.map((b) => h('div', { text: `${b.when || atTime(b)}${b.name === caller ? '' : `, ${b.name}`}${b.reason ? ` (${b.reason})` : ''}` })) : null],
+            ['Ring back', a.callback_time], ['To send', a.to_send], ['New address', a.corrected_address], ['Deliver on', a.redelivery_day], ['New time', a.new_preferred_time || a.preferred_time], ['Will pay', a.promised_pay_date], ['Rating', a.rating ? `${a.rating} of 5` : null], ['Said', a.comment]] }),
+          h('dl', { class: 'verdict' }, h('div', {}, h('dt', { text: 'Outcome' }), h('dd', {}, tag(r.outcome))), h('div', {}, h('dt', { text: 'Lead score' }), h('dd', { text: `${r.score} of 100` })), h('div', {}, h('dt', { text: 'Mood' }), h('dd', { text: words(r.sentiment) })))),
+        h('section', { class: 'panel next' }, h('h2', { class: 'sub first', text: 'What would happen next' }),
+          h('ul', { class: 'effects' }, on.map(effect)),
+          rest.length ? h('details', {}, h('summary', { text: `Would not happen: ${names.join(', ').replace(/, The /g, ', the ')}` }), h('ul', { class: 'effects' }, rest.map(effect))) : null),
+        h('section', { class: 'panel heard' }, h('h2', { class: 'sub first', text: 'What the assistant noted' }),
+        r.answers.length ? h('dl', { class: 'noted' }, r.answers.map((x) => h('div', { class: x.value === 'Not said' ? 'off' : '' }, h('dt', { text: x.ask }), h('dd', { text: x.value })))) : h('p', { class: 'muted', text: 'Nothing was noted for this call.' })),
+        said(r.transcript),
+        h('section', { class: 'panel test' }, h('h2', { class: 'sub first', text: 'Try the messages for real' }), 'example' in document.body.dataset ? h('p', { class: 'muted', text: 'On your own account you can send these messages to your team from here, as a test. This is an example account, so nothing is sent.' }) : sendForm(body, r))));
     title.focus({ preventScroll: true });
   }
   // Off until it is ticked: nothing leaves the service by accident.
   function sendForm(body, r) {
-    const whose = reseller ? 'the client\'s' : 'your';
     const tick = h('input', { type: 'checkbox' }), num = input({ type: 'tel', inputmode: 'tel', autocomplete: 'off', placeholder: '98290 12345' }), out = h('div', { role: 'status' });
-    const go = h('button', { class: 'btn small', type: 'submit', text: 'Send the test' });
+    const go = h('button', { class: 'btn small', type: 'submit' }, icon('send', 18), 'Send the test');
     const more = h('div', { class: 'form', hidden: true }, field('Your own mobile number (optional)', num, 'It stands in for the caller\'s number in both messages. Nobody is called and no WhatsApp message is sent to it.'), h('div', {}, go), out);
     tick.addEventListener('change', () => { more.hidden = !tick.checked; });
     const form = h('form', { class: 'form', novalidate: true },
-      h('label', { class: 'check' }, tick, h('span', {}, `Send this to the team and ${whose} software as a test`, h('small', { text: 'The team gets the message above, beginning with "Practice call:". The software gets the result of this call, marked as practice.' }))), more);
+      h('label', { class: 'check' }, tick, h('span', {}, `Send this to the team and ${reseller ? 'the client\'s' : 'your'} software as a test`, h('small', { text: 'The team gets the message above, beginning with "Practice call:". The software gets the result of this call, marked as practice.' }))), more);
     form.addEventListener('submit', async (e) => {
       e.preventDefault(); if (!tick.checked) return;
       if (num.value.trim() && !phone(num.value)) return flag(num, PHONE_HELP);
@@ -296,7 +359,7 @@ export async function practiceScreen({ call, reseller = false, name = '', back =
         const s = await call('POST', '/api/v1/practice/finish', { ...body, noted: r.noted, send: true, ...(num.value.trim() ? { number: num.value.trim() } : {}) });
         out.replaceChildren(...s.sent.map((x) => h('div', { class: `notice ${x.ok ? 'ok' : ''}` }, h('strong', { text: `${x.what}. ` }), x.detail)));
       } catch (ex) { out.replaceChildren(h('div', { class: 'notice bad', text: ex.message })); }
-      go.disabled = false;
+      go.disabled = false; focusAgain(go);
     });
     return form;
   }

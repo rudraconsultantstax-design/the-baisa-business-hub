@@ -1,5 +1,57 @@
 # Changelog
 
+## v3.0.0 — Sounds like a person, looks like a product
+
+### The assistant on the phone
+
+- **It answers about twice as fast and does not break off.** A new listener waits for a real pause instead of taking every breath for the end of a sentence, and the voice begins after the first few words instead of after the whole reply. On test calls the caller waited about 1 second where it was 2, and no sentence was left without an answer. [docs/VOICE.md](docs/VOICE.md) has the figures and how they were measured.
+- **A new voice**, more like a person's: Kavita or Sagar, with nine others to choose from for each client. When the listener or the voice fails during a call, a second one takes over.
+- **It hangs up by itself** once the caller has said goodbye. Before, the line could stay open until the silence ran out, and the minutes were paid for.
+- **It does not make things up.** Asked about something your facts do not name, such as an area, a home visit or an extra charge, it says that the team will tell them. In the test calls before this it had said yes or no.
+- **Private matters stay private.** Calls about health, a bill or a loan first ask who has picked up. A relative or a colleague is told nothing except that the call is for that person.
+- **It never says "booked", "cancelled" or "sent" when it cannot do that itself.** It says that the team does it, and the team is told.
+- **New scripts for every assistant and trade.** Shorter opening. It answers the question first, then asks one thing, offers an easy next step with two choices, and asks for the name after it has helped. It knows what people of each trade ring about and what to say when they hesitate. Reminders and other service calls never sell.
+- **It never asks for the caller's number.** Your team sees it.
+- It says short forms (GST, ROC, PAN, FSSAI) the way people say them, and does not mix up the days of the week any more.
+
+### New
+
+- **A new interface throughout**: website, client portal, console, practice call, sign-in. It is made for a phone first: a bar at the bottom for the pages used every day, tables that turn into cards, large buttons. On the first page stands who is waiting for a call back. Press Ctrl+K to look for a call, a client or a page.
+- **An example portal** at `/portal/example`: a made-up month of calls, appointments and messages of a dental clinic, without signing in, and an assistant to talk to. It is kept apart from every real account and reaches no phone, voice engine or message service. `SITE_EXAMPLE=false` switches it off.
+- **A message to the client when a caller waits.** At once after the call the business gets a WhatsApp: who rang, what they want, and when to ring back. It goes out when somebody has to ring the caller or do what was agreed, or for every message, if the client wants that. If it could not be sent, the team is told. It needs `CLIENT_MESSAGE_URL` or a third template at Interakt (`INTERAKT_TPL_CLIENT_CALL`).
+- **Two new steps on the Setup page, three new lines in `doctor`**: the messages to your clients, how people reach you about their data, and (in `doctor`) whether the models are the standard of this version.
+- **Cal.com without a key.** The address of the client's public booking page is enough. An event type that cannot be booked on the phone says why. This was tried with a real page: a booking was made and cancelled, and a second booking of the same time was refused.
+- **How you meet**: at your place, by phone or online. The assistant tells the caller, and the alert to the team says what to do at that time, with the meeting link when Cal.com made one.
+- **WhatsApp calls** (Bolna). The receptionist can answer WhatsApp calls to a client's WhatsApp Business number. The number is connected once in Bolna's dashboard and given to a client in the console.
+- **Your own number on the website**, for visitors who want to ring your assistant: `SITE_SHOW_LINE=true`.
+- **Terms in short** at `/terms.html`, beside the privacy notice.
+- **A new offer sheet** in `marketing/`.
+
+### Changed
+
+- **What was agreed on a call reaches a person.** A wish for an appointment, a new address, another delivery day, a cancelled order, papers to be collected, or anything promised on WhatsApp now puts the call on the follow-up list, with what is to be done, and raises an alert. Before, such calls ended as "confirmed" and nobody was told.
+- Somebody who wants a **GST number** taken off (or a number changed in PAN, Aadhaar or a bank account) is no longer put on the do-not-call list.
+- Times, dates and amounts from your list are spoken the way people say them: "4 pm", "16:00" and "Rs 1,499/-" are fine.
+- A client's account cannot be connected to your own Zoho any more; its leads would have landed in your CRM.
+- Sales calls on Bolna go out only from a number of the 140 series, wherever the DLT details are asked for. The Setup page says so when your own number is another one.
+- The example settings no longer write out the three models, so an update can bring better ones.
+- The privacy notice, the terms and the agreement template name what 3.0 keeps and who gets it: appointments with their reason, website enquiries, the messages to the client, WhatsApp and Cal.com. The template has a clause on refunds.
+- The guides say what a bank, a lender or an insurer needs before it may ring its customers: a number of the 1600 series.
+- The set-up checklist names the identity check for an Indian number, and counts a WhatsApp line.
+- A link to the website shared in a chat shows a picture.
+- A customer who promises to pay or says yes to a reminder is no longer reported to the team as a "hot lead".
+- Alerts to the team name the kind of call in words, not by its internal name.
+
+### After the update
+
+[docs/DEPLOY.md](docs/DEPLOY.md#from-22-to-30) has all steps in their order. In short:
+
+1. Press **Update assistants** for every client: the new voice, listening and scripts reach the voice service only then. If your settings name the old models (`BOLNA_TRANSCRIBER_MODEL`, `BOLNA_VOICE_MODEL`, `BOLNA_VOICE_ID`, `BOLNA_LLM_MODEL`), remove those lines first.
+2. On the Hostinger path, take the new `deploy/hostinger-traefik.yml`, or the new settings (`SITE_EXAMPLE`, `SITE_SHOW_LINE`, `INTERAKT_TPL_CLIENT_CALL`) do not reach the app.
+3. For a client whose diary is on, choose **How you meet** in the diary settings. The script says how the two sides meet; until this is changed, that is a visit, as before.
+4. A client that uses Cal.com with a key keeps working. To do without the key, enter the page's address in the diary settings and remove the key.
+5. Look at `/terms.html` and `/privacy.html` with your own name and details in them, and let your advocate read them.
+
 ## v2.2.0 — Books appointments, and reports every month
 
 ### New

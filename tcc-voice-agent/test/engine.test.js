@@ -10,7 +10,7 @@ import * as bolna from '../src/engines/bolna.js';
 import * as eleven from '../src/engines/elevenlabs.js';
 import { VERTICALS, agentKeysFor, buildAgentSpec, sampleLine, factsLeftOut } from '../src/verticals/index.js';
 import { FACTS_MAX, LIMITS } from '../src/verticals/facts.js';
-import { VOICES, voiceFor, voiceProblem } from '../src/engines/voices.js';
+import { VOICES, voiceFor, voiceProblem, voiceChoices, voiceWarning } from '../src/engines/voices.js';
 
 const env = await boot();
 test.after(() => env.close());
@@ -26,29 +26,37 @@ const HINDI = /[\u0900-\u097F]/;
 const LISTED = {
   agent_config: ['agent_name', 'agent_welcome_message', 'webhook_url', 'agent_type', 'tasks', 'ingest_source_config', 'calling_guardrails', 'call_summary_enabled'],
   tools: ['llm_agent', 'synthesizer', 'transcriber', 'input', 'output', 'api_tools', 's2s', 'multilingual_config'],
-  llm: ['provider', 'model', 'max_tokens', 'temperature'], synth: ['provider', 'provider_config', 'stream', 'buffer_size', 'audio_format'], voice: ['voice', 'voice_id', 'model', 'language', 'speed'],
-  transcriber: ['provider', 'model', 'language', 'stream', 'endpointing', 'keywords', 'context'],
+  llm: ['provider', 'model', 'max_tokens', 'temperature'], synth: ['provider', 'provider_config', 'stream', 'buffer_size', 'audio_format', 'caching', 'pronunciation_rules', 'fallbacks'], voice: ['voice', 'voice_id', 'model', 'language', 'speed'],
+  transcriber: ['provider', 'model', 'language', 'stream', 'endpointing', 'keywords', 'context', 'bolna_config', 'fallbacks'],
   task: ['call_terminate', 'check_if_user_online', 'trigger_user_online_message_after', 'hangup_after_silence', 'number_of_words_for_interruption', 'noise_cancellation_level', 'voicemail', 'incremental_delay', 'hangup_after_LLMCall', 'call_cancellation_prompt', 'check_user_online_message'],
 };
 const only = (o, list, what) => assert.deepEqual(Object.keys(o).filter((k) => !list.includes(k)), [], `${what}: nothing Bolna does not list`);
 
-test('the request that creates an assistant has the current models, and only fields that Bolna lists', () => {
+test('the request that creates an assistant has the current models, and only fields that Bolna lists', async () => {
   every((v, k) => {
     const s = spec({ transferPhone: '+919829012345' }, k, v), b = body(s), t = b.agent_config.tasks[0], c = t.tools_config;
     only(b, ['agent_config', 'agent_prompts'], k); only(b.agent_config, LISTED.agent_config, k); only(c, LISTED.tools, k);
     only(c.llm_agent.llm_config, LISTED.llm, k); only(c.synthesizer, LISTED.synth, k); only(c.synthesizer.provider_config, LISTED.voice, k); only(c.transcriber, LISTED.transcriber, k); only(t.task_config, LISTED.task, k);
     assert.deepEqual([c.llm_agent.llm_config.provider, c.llm_agent.llm_config.model, c.llm_agent.llm_config.temperature], ['openai', 'gpt-5.4-mini', 1]);
-    assert.deepEqual([c.transcriber.model, c.transcriber.language, c.synthesizer.provider_config.model, c.synthesizer.provider_config.language], ['saaras:v4', 'hi', 'bulbul:v3', 'hi']);
+    assert.deepEqual([c.transcriber.model, c.transcriber.language, c.synthesizer.provider_config.model, c.synthesizer.provider_config.language], ['syl', 'hi', 'sonic-3.6', 'hi']);
+    for (const [first, spare] of [[c.transcriber, c.transcriber.fallbacks[0]], [c.synthesizer, c.synthesizer.fallbacks[0]]]) assert.notEqual(first.provider, spare.provider, 'the spare one is another company\'s');
+    only(c.transcriber.fallbacks[0], LISTED.transcriber.filter((x) => x !== 'fallbacks'), k); only(c.synthesizer.fallbacks[0], LISTED.synth.filter((x) => x !== 'fallbacks'), k); assert.equal(VOICES.find((x) => x.id === c.synthesizer.fallbacks[0].provider_config.voice_id).gender, s.voice.gender, 'a man stays a man when the voice has to be changed');
+    const said = c.synthesizer.pronunciation_rules; assert.ok(said.length <= 100 && new Set(said.map((x) => x.word.toLowerCase())).size === said.length && said.every((x) => x.word.length <= 50 && HINDI.test(x.say_as) && x.say_as.length <= 100));
+    assert.ok(c.synthesizer.buffer_size <= 100, 'the voice does not wait for the whole reply'); assert.ok(c.transcriber.bolna_config.vad_threshold >= 0.3 && c.transcriber.bolna_config.vad_threshold <= 0.7 && c.transcriber.bolna_config.silence_duration_ms >= 200 && c.transcriber.bolna_config.silence_duration_ms <= 700, 'Bolna refuses anything outside');
     assert.equal(t.task_config.call_terminate, s.terminate);
     assert.equal(t.task_config.voicemail, s.category !== 'inbound', `${k}: a caller is never taken for an answering machine`);
     assert.equal(t.task_config.hangup_after_LLMCall, true); assert.match(t.task_config.call_cancellation_prompt, /"नमस्ते" at the start is a greeting, not a goodbye/); // or the first word would end the call
     assert.deepEqual(Object.keys(t.task_config.check_user_online_message), ['hi', 'en']);
-    for (const said of Object.values(t.task_config.check_user_online_message)) assert.match(said, /क्या आप line पर हैं/, 'in Hindi, also when Bolna takes the caller for an English one');
+    for (const said of Object.values(t.task_config.check_user_online_message)) assert.match(said, /आवाज़ आ रही है/, 'in Hindi, also when Bolna takes the caller for an English one');
     assert.ok(t.task_config.trigger_user_online_message_after < t.task_config.hangup_after_silence, 'it asks before it hangs up');
     assert.deepEqual([c.input, c.output], [{ provider: 'plivo', format: 'wav' }, { provider: 'plivo', format: 'wav' }]);
   });
-  assert.equal(task(spec({ language: 'english' })).tools_config.transcriber.language, 'en');
-  assert.equal(task(spec({ language: 'english' })).task_config.check_user_online_message.en, 'Are you still there?');
+  const en = task(spec({ language: 'english' })); assert.deepEqual([en.tools_config.transcriber.model, en.tools_config.transcriber.language], ['syl', 'en'], 'an assistant that speaks only English listens in the same way');
+  assert.equal(en.task_config.check_user_online_message.en, 'Hello, can you hear me?'); assert.ok(!('pronunciation_rules' in en.tools_config.synthesizer), 'Hindi spellings are for the Hindi voice');
+  // Behind saaras the wait has to be longer, because it takes a breath for the end of a sentence.
+  const old = await withEnv({ BOLNA_TRANSCRIBER_MODEL: 'saaras:v4' }, async () => task(spec())); assert.ok(en.task_config.incremental_delay < old.task_config.incremental_delay);
+  // Hanging up is a tool of the talking AI, which it only uses when its script says so.
+  assert.match(body(spec()).agent_prompts.task_1.system_prompt, /ENDING THE CALL: you hang up with the function end_call[^]*INSTEAD of a spoken reply/);
 });
 
 test('a GPT-5 model gets temperature 1 whoever provides it, any other model a low one', async () => {
@@ -59,9 +67,10 @@ test('a GPT-5 model gets temperature 1 whoever provides it, any other model a lo
 
 test('the listening side is told the business name and the trade words, within the limits, and only where they are read', async () => {
   const long = 'Shree Ganesh Tax, Accounts: GST & ITR Consultants';
-  const words = task(spec({ businessName: long, persona: 'Kavita', city: 'Jaipur' })).tools_config.transcriber.keywords.split(', ');
+  const spare = (s) => task(s).tools_config.transcriber.fallbacks[0]; // syl takes no words; the one behind it does
+  const words = spare(spec({ businessName: long, persona: 'Kavita', city: 'Jaipur' })).keywords.split(', ');
   for (const w of ['Shree Ganesh Tax Accounts GST & ITR Consultants', 'Kavita', 'GSTR-3B', 'ITR', 'Jaipur']) assert.ok(words.includes(w), w);
-  every((v, k) => { const w = task(spec({ businessName: 'x'.repeat(80) }, k, v)).tools_config.transcriber.keywords.split(', '); assert.ok(w.length <= 50 && w.every((x) => x.length <= 64 && !/[,:]/.test(x)) && new Set(w).size === w.length); });
+  every((v, k) => { const w = spare(spec({ businessName: 'x'.repeat(80) }, k, v)).keywords.split(', '); assert.ok(w.length <= 50 && w.every((x) => x.length <= 64 && !/[,:]/.test(x)) && new Set(w).size === w.length); });
   const other = (m) => withEnv({ BOLNA_TRANSCRIBER_MODEL: m }, () => task(spec()).tools_config.transcriber);
   const v3 = await other('saaras:v3'), nova = await other('nova-3');
   assert.ok(!('keywords' in v3) && v3.context, 'saaras:v3 reads the description, not the words');
@@ -86,18 +95,28 @@ test('what is spoken fits the voice that speaks it, on every kind of call', () =
   });
 });
 
+const KAVITA = { gender: 'female', id: '56e35e2d-6eb6-4226-ab8b-9776515a7094', name: 'Kavita - Customer Care Agent' };
 test('BOLNA_VOICE_ID wins for the whole installation, grammar included; a voice of another model is never sent', async () => {
-  await withEnv({ BOLNA_VOICE_ID: 'kavya' }, () => { const s = spec({ voice: 'male' }); assert.deepEqual(s.voice, { gender: 'female', id: 'kavya', name: 'Kavya' }); assert.match(s.welcome, WOMAN); });
-  await withEnv({ BOLNA_VOICE_ID: 'anushka' }, () => assert.deepEqual(spec().voice, { gender: 'female', id: 'priya', name: 'Priya' })); // the default of earlier versions, which bulbul:v3 does not have
+  await withEnv({ BOLNA_VOICE_ID: 'kavya', BOLNA_VOICE_MODEL: 'bulbul:v3' }, () => { const s = spec({ voice: 'male' }); assert.deepEqual(s.voice, { gender: 'female', id: 'kavya', name: 'Kavya' }); assert.match(s.welcome, WOMAN); });
+  for (const old of ['anushka', 'priya']) await withEnv({ BOLNA_VOICE_ID: old }, () => assert.deepEqual(spec().voice, KAVITA)); // the defaults of earlier versions, which the voice model of today does not have
+  assert.deepEqual(spec({ voice: 'priya' }).voice, KAVITA); assert.equal(spec({ voice: 'shubh' }).voice.name, 'Sagar - Helpful Friend'); // and what a client chose then
+  await withEnv({ BOLNA_VOICE_MODEL: 'bulbul:v3' }, () => { const t = task(spec({ voice: 'female' })).tools_config.synthesizer; assert.deepEqual([t.provider, t.provider_config.voice_id], ['sarvam', 'priya']); assert.ok(!('pronunciation_rules' in t)); });
   await withEnv({ BOLNA_VOICE_ID: 'newvoice' }, () => assert.deepEqual(spec({ voice: 'female' }).voice, { gender: 'female', id: 'newvoice', name: 'Newvoice' }));
   await withEnv({ BOLNA_VOICE_MODEL: 'bulbul:v4-flash' }, () => {
     for (const voice of ['priya', 'female', 'male', '']) assert.deepEqual(spec({ voice }).voice, { gender: 'female', id: 'aparna_hi_customer', name: 'Aparna (Customer)' }, voice);
     assert.deepEqual(spec({ voice: 'simran_enhi_sales' }).voice, { gender: 'female', id: 'simran_enhi_sales', name: 'Simran (Sales)' }, 'a name we know tells whose voice it is');
     assert.equal(spec({ voice: 'kavitha_hi_sales' }).voice.gender, 'male', 'one we do not know: as the trade\'s own assistant');
   });
-  assert.equal(voiceFor({ wanted: 'aparna_hi_customer', persona: 'male' }).id, 'priya');
-  for (const ok of ['', 'female', 'male', 'priya', 'aparna_hi_customer']) assert.equal(voiceProblem(ok), null, ok);
-  assert.match(voiceProblem('pryia'), /There is no voice called "pryia"\. Choose a woman's voice \(female\), a man's voice \(male\), or one of these: shubh/);
+  assert.equal(voiceFor({ wanted: 'aparna_hi_customer', persona: 'male' }).id, KAVITA.id);
+  // A model no voice is known of: the standard one speaks, with its own voice, and whoever runs this is told.
+  for (const m of ['bulbul:v4', 'eleven_v4_turbo']) await withEnv({ BOLNA_VOICE_MODEL: m }, () => { assert.deepEqual(spec({ voice: 'female' }).voice, { ...KAVITA, model: 'sonic-3.6' }, m); assert.ok(voiceChoices().some((v) => v.id === KAVITA.id)); assert.match(voiceWarning(), new RegExp(`"${m}".*no voice of that model.*speak with sonic-3\\.6.*BOLNA_VOICE_ID`)); });
+  await withEnv({ BOLNA_VOICE_MODEL: 'bulbul:v4', BOLNA_VOICE_ID: 'priya' }, () => assert.equal(spec().voice.id, KAVITA.id, 'a voice of a third model does not help'));
+  await withEnv({ BOLNA_VOICE_MODEL: 'eleven_v4_turbo', BOLNA_VOICE_ID: 'AbCdEf123456' }, () => { assert.equal(spec().voice.id, 'AbCdEf123456'); assert.equal(spec().voice.model, undefined); assert.equal(voiceWarning(), null); });
+  await withEnv({ BOLNA_VOICE_MODEL: 'bulbul:v2' }, () => { assert.equal(spec({ voice: 'female' }).voice.id, 'anushka'); assert.equal(spec({ voice: 'male' }).voice.id, 'abhilash'); });
+  await withEnv({ BOLNA_VOICE_ID: 'simran_en_sales' }, () => { assert.deepEqual(spec().voice, KAVITA); assert.match(voiceWarning(), /"simran_en_sales", which is not a voice of sonic-3\.6/); });
+  assert.equal(voiceWarning(), null);
+  for (const ok of ['', 'female', 'male', 'priya', 'aparna_hi_customer', KAVITA.id]) assert.equal(voiceProblem(ok), null, ok);
+  assert.match(voiceProblem('pryia'), /There is no voice called "pryia"\. Choose a woman's voice \(female\), a man's voice \(male\), or one of these: Kavita \(56e35e2d/);
 });
 
 // ---------------------------------------------------------------- Hindi in its own letters
@@ -116,8 +135,8 @@ test('every opening line goes to the engine in Devanagari with English words in 
     const en = spec({ language: 'english' }, k, v);
     assert.doesNotMatch(en.welcome, HINDI); assert.equal(en.welcomeRoman, en.welcome); assert.match(en.welcome, /AI assistant of Acme\. This call may be recorded/);
   });
-  assert.match(spec().welcome, /मैं सहायक बोल रहा हूँ, Acme का AI assistant/); // the trade's own assistant, by its Hindi name
-  assert.match(spec({ persona: 'Kavita', voice: 'female' }).welcome, /मैं Kavita बोल रही हूँ, Acme की AI assistant/); // a name the client gave, as typed
+  assert.match(spec().welcome, /Acme से सहायक बोल रहा हूँ, AI assistant।/); // the trade's own assistant, by its Hindi name
+  assert.match(spec({ persona: 'Kavita', voice: 'female' }).welcome, /Acme से Kavita बोल रही हूँ, AI assistant।/); // a name the client gave, as typed
 });
 
 test('the script tells the model how to write Hindi, to keep replies short and to answer English with English', () => {
@@ -125,7 +144,7 @@ test('the script tells the model how to write Hindi, to keep replies short and t
     const p = spec({}, k, v).systemPrompt;
     assert.match(p, /Write every Hindi word in Devanagari/); assert.match(p, /never in Latin letters/); assert.match(p, /plain English with a caller who speaks English/);
     assert.match(p, /one or two sentences, under 25 words/); assert.match(p, /क्या आप चाहते हैं कि हम आपको आगे से call न करें\?/); assert.doesNotMatch(p, /Kya aap/);
-    assert.match(p, /TIME: today's date and the time now, India time/); assert.match(p, /Never promise a call back, a visit or an appointment outside the hours/);
+    assert.match(p, /TIME: today's date, its weekday and the time now, India time/); assert.match(p, /Never promise a call back, a visit or an appointment outside the hours/);
   });
   assert.match(spec({ hours: '' }).systemPrompt, /No opening hours are given, so do not say whether the office is open/);
 });
@@ -141,12 +160,25 @@ test('the last line of the script says to answer an English sentence in English,
     assert.doesNotMatch(spec({ language: 'english' }, k, v).systemPrompt, /WHICH LANGUAGE/);
     assert.match(spec({}, k, v).systemPrompt, /in English "1,499 rupees"/);
   });
-  assert.match(spec({}, 'receptionist', 'clinic').systemPrompt, /NOTE: You cannot see the diary\. Never say that an appointment, a visit or a call back is booked or confirmed/);
+  assert.match(spec({}, 'receptionist', 'clinic').systemPrompt, /NOTE: You cannot see the diary\. Never say that an appointment, a visit, a demo or a call back is booked, fixed or confirmed/);
 });
 
 test('the website and the catalogue show the line in Latin letters, with its blanks filled in', () => {
   for (const v of Object.keys(VERTICALS)) { const { line } = sampleLine(v); assert.doesNotMatch(line, HINDI); assert.doesNotMatch(line, /[{}[\]|]/); assert.match(line, /AI assistant.*record/); }
-  assert.match(sampleLine('ca_tax').line, /Namaste Ravi ji! Main Sahayak bol raha hoon/);
+  assert.match(sampleLine('ca_tax').line, /Namaste Ravi ji! Demo Tax Associates se Sahayak bol raha hoon/);
+});
+
+// ---------------------------------------------------------------- how it talks
+test('the opening is short, everybody is talked to like a person, and only calls that may sell do', () => {
+  every((v, k) => {
+    const s = spec({ businessName: 'Acme' }, k, v), said = s.welcome.replace(/\{[a-z_]+\}/g, 'नाम'), p = s.systemPrompt;
+    assert.ok(said.split(/\s+/).length <= 34, `${v}/${k}: ${said}`); // the caller is not heard while it plays
+    assert.match(p, /HOW YOU TALK: /); assert.match(p, /Answer their question in your first sentence/); assert.match(p, /Do not ask for their phone number: the team sees the number of this call/);
+    const sells = s.category === 'inbound' || s.category === 'promotional';
+    for (const part of [/HOW YOU WIN THE CALLER/, /WHAT PEOPLE CALL ABOUT/, /WHEN THEY HESITATE/]) assert.equal(part.test(p), sells, `${v}/${k} ${part}`);
+    assert.equal(p.split('\n').at(-1).startsWith('WHICH LANGUAGE'), true);
+    const en = spec({ language: 'english' }, k, v).systemPrompt; assert.doesNotMatch(en.replace(/^You are .*$/m, '').replace(/OPT-OUT.*|If you cannot tell.*|- TIME.*|- Say amounts.*|YOUR VOICE.*|WRITING.*/g, '').replace(/\("50 तक[^)]*\)/, ''), /[\u0900-\u097F]{3}.*[\u0900-\u097F]{3}/, `${v}/${k}: an English assistant is shown an English tone`);
+  });
 });
 
 // ---------------------------------------------------------------- business facts
@@ -154,9 +186,9 @@ test('prices, documents, languages and the booking page reach the script; the fe
   const bare = spec().systemPrompt;
   assert.match(bare, /Never quote fees on the call/); assert.doesNotMatch(bare, /FEES AND PRICES/);
   const p = spec({ prices: [{ item: 'ITR filing, salaried', price: 'Rs 1,499', note: 'one Form 16' }, { item: 'GST return', price: 'Rs 999' }], documents: [{ for: 'GST registration', list: 'PAN, Aadhaar' }], languages: ['Hindi', 'Marwari'], bookingLink: 'https://cal.example.com/acme' }).systemPrompt;
-  assert.match(p, /Price of ITR filing, salaried: Rs 1,499\. Note: one Form 16/); assert.match(p, /Price of GST return: Rs 999\n/);
-  assert.match(p, /quote only the prices in the business facts, only when asked, always with their note, and say that the final fee is confirmed in writing/);
-  assert.doesNotMatch(p, /Never quote fees/); assert.match(p, /Never give tax or legal advice/);
+  assert.match(p, /Price of ITR filing, salaried: 1,499 rupees\. Note: one Form 16/); assert.match(p, /Price of GST return: 999 rupees\n/);
+  assert.match(p, /the price is in your first sentence, from the business facts, as a range when it is one, with the part of its note that changes what they pay/); assert.match(p, /never offer a discount/);
+  assert.doesNotMatch(p, /Never quote fees/); assert.match(p, /never give legal, tax, medical or financial advice/);
   assert.match(p, /Documents to bring for GST registration: PAN, Aadhaar/); assert.match(p, /Languages the team speaks: Hindi, Marwari/);
   assert.match(p, /Offer to have its link sent on WhatsApp/); assert.doesNotMatch(p, /cal\.example\.com/, 'an address the AI does not have cannot be read out');
 });
@@ -168,7 +200,7 @@ test('what does not fit into a script is left out from the end, whole, and is na
     const s = spec(heavy, k, v), n = LIMITS.faqs - s.leftOut.length;
     assert.ok(n > 5 && s.leftOut.length > 0 && s.leftOut.every((x) => x.kind === 'question'), 'prices stay, the last questions go');
     assert.ok(s.systemPrompt.includes(`Question ${n} `) && !s.systemPrompt.includes(`Question ${n + 1} `));
-    assert.ok(s.systemPrompt.length < FACTS_MAX + 6000);
+    assert.ok(s.systemPrompt.length < FACTS_MAX + 12500);
   });
   const left = factsLeftOut({ name: 'A', vertical: 'ca_tax', profile: heavy });
   assert.equal(left.count, left.items.length); assert.match(left.note, new RegExp(`the last ${left.count} questions are not used on calls \\(from "Question \\d+ `)); assert.match(left.note, /put the important ones first, and save again/);
@@ -213,8 +245,8 @@ test('a call is handed to a person only when a number is set, in the form Bolna 
   assert.equal(tools.length, 1); assert.deepEqual([tools[0].key, tools[0].name, tools[0].parameters.required], ['transfer_call', 'transfer_call_support', ['call_sid']]);
   assert.deepEqual(Object.keys(tools_params), [tools[0].name], 'the parameters carry the name of the tool');
   assert.deepEqual(JSON.parse(tools_params.transfer_call_support.param), { call_transfer_number: '+919829012345', call_sid: '%(call_sid)s' });
-  for (const t of [s.systemPrompt, tools[0].description]) { assert.match(t, /only when the caller asks to speak to a person or there is an emergency/); assert.match(t, /Mon-Fri 11am-5pm/); }
-  assert.match(s.systemPrompt, /At any other time, or when nobody can be reached, take their number/);
+  for (const t of [s.systemPrompt, tools[0].description]) { assert.match(t, /only when the caller asks to speak to a person, and only during these hours/); assert.match(t, /Mon-Fri 11am-5pm/); }
+  assert.match(s.systemPrompt, /At any other time, or when nobody can be reached, ask which time suits them/);
   assert.match(spec({ transferPhone: '+919829012345', hours: 'Mon-Sat 9am-6pm' }).systemPrompt, /only during these hours: Mon-Sat 9am-6pm/);
   const e = spec({ transferPhone: '+919829012345' }, 'receptionist', 'ca_tax', { engine: 'elevenlabs' });
   assert.equal(e.transfer, null); assert.doesNotMatch(e.systemPrompt, /transfer_call/, 'an engine without the tool is not told to use it');
@@ -233,7 +265,7 @@ test('a call cannot be handed over to the number the assistant itself answers', 
 // ---------------------------------------------------------------- ElevenLabs
 test('ElevenLabs gets the same Hindi, and the date and time', () => {
   const s = spec({}, 'gst_reminder', 'ca_tax', { engine: 'elevenlabs' }), a = eleven.buildBody(s).conversation_config.agent;
-  assert.match(a.first_message, /^नमस्ते \{\{customer_name\}\} जी!.*\{\{return_type\}\} \{\{due_date\}\} तक due है/); assert.match(a.prompt.prompt, /Devanagari/); assert.equal(a.prompt.timezone, 'Asia/Kolkata');
+  assert.match(a.first_message, /^नमस्ते \{\{customer_name\}\} जी!.*\{\{return_type\}\} की last date \{\{due_date\}\} है/); assert.match(a.prompt.prompt, /Devanagari/); assert.equal(a.prompt.timezone, 'Asia/Kolkata');
   assert.deepEqual([s.voice.id, s.voice.gender], [null, 'male'], 'its voice is set at ElevenLabs; the grammar follows the client');
 });
 

@@ -4,115 +4,140 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI receptionist: offer for your business</title>
-<!-- Two printed A4 pages. Put your own details in place of YOUR FIRM, YOUR PHONE, YOUR EMAIL and YOUR SITE, open the file in a
-     browser and choose Print > Save as PDF. Everything said here is something the software does; the plan figures are the ones
-     in src/services/billing.js. The conversation is word for word from a practice call with a made-up clinic. -->
+<!-- Two printed A4 pages. Put your own details in place of YOUR FIRM, YOUR PHONE, YOUR EMAIL and YOUR SITE, and the number your
+     own assistant answers in place of YOUR LINE (or take that sentence out). Open the file in a browser and choose Print > Save
+     as PDF, with background graphics on. Everything said here is something the software does; the plan figures and the 100
+     free minutes are the ones in src/config/tiers.js: change them here too if you change them there or in your settings. If you have a QR code for your site, put its picture inside the box with the class "qr"; without one the
+     box does not show. The conversation is word for word from a practice call with a made-up clinic. -->
 <style>
 @font-face{font-family:"Anek Latin";src:url("../public/assets/fonts/AnekLatin.woff2") format("woff2");font-weight:100 800;font-stretch:75% 125%}
-:root{--glaze:#F7F9FB;--ink:#14203F;--ink-2:#4A5677;--line:#D9DFEC;--cobalt:#1E3A9F;--cobalt-t:#E8EDFB;--marigold:#F2B01E;--marigold-t:#FDF1CF;--turq-text:#0E7872}
+@font-face{font-family:"Anek Devanagari";src:url("../public/assets/fonts/AnekDevanagari.woff2") format("woff2");font-weight:400 700}
+:root{--glaze:#F3F6FB;--ink:#111B3D;--ink-2:#4A5579;--line:#DDE3F0;--line-2:#B7C1DB;--cobalt:#1E3FAE;--cobalt-t:#E8EEFC;--deep:#12205A;--deep-2:#1B2D74;--on-deep:#C6D0EF;--turq-text:#0B706A;--turq-t:#DDF3F1;--marigold:#F5B324;--rose:#FCE6E3;--rose-l:#E9B9B2;--rose-text:#A03F36}
 @page{size:A4;margin:0}
 *{box-sizing:border-box}
-body{margin:0;background:#dfe4ee;color:var(--ink);font:400 11.4pt/1.45 "Anek Latin","Anek Devanagari","Noto Sans Devanagari","Nirmala UI",system-ui,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.page{width:210mm;height:297mm;margin:0 auto;background:#fff;padding:15mm 16mm 13mm;display:flex;flex-direction:column;overflow:hidden;break-after:page}
+body{margin:0;background:#d9dfec;color:var(--ink);font:400 11.2pt/1.45 "Anek Latin","Anek Devanagari","Noto Sans Devanagari","Nirmala UI",system-ui,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:297mm;margin:0 auto;background:#fff;display:flex;flex-direction:column;overflow:hidden;break-after:page;position:relative}
 .page:last-child{break-after:auto}
-@media screen{.page{margin:8mm auto;box-shadow:0 2px 18px rgba(20,32,63,.18)}}
-h1,h2,h3,p,ul,ol,table{margin:0}h1,h2,h3{line-height:1.08;font-weight:750;font-stretch:114%;letter-spacing:-.01em}
-.top{display:flex;justify-content:space-between;font-weight:700;font-stretch:112%;font-size:11pt}.top span:last-child{font-weight:500;font-stretch:100%;color:var(--ink-2)}
-h1{font-size:34pt;margin-top:12mm;line-height:1.04}
-.lead{font-size:14pt;line-height:1.4;max-width:150mm;margin-top:5mm;color:var(--ink-2)}
-.call{margin-top:9mm;display:grid;grid-template-columns:1.32fr 1fr;border:1.6px solid var(--ink)}
-.talk{padding:6mm 6mm 5mm}.talk p{margin-top:3.2mm;padding-left:21mm;position:relative}.talk b{position:absolute;left:0;color:var(--cobalt);font-weight:700}.talk .c b{color:var(--ink-2)}
-.cap{font-weight:700;font-size:10.6pt}
-.gets{background:var(--marigold-t);border-left:1.6px solid var(--ink);padding:6mm}
-.gets dl{margin:3mm 0 0;display:grid;gap:2.6mm}.gets dt{font-size:9.6pt;color:var(--ink-2)}.gets dd{margin:0;font-weight:650}
-.note{font-size:9.4pt;color:var(--ink-2);margin-top:2.4mm}
-.does{margin-top:9mm;display:grid;grid-template-columns:repeat(3,1fr);gap:7mm}.does h3{font-size:13.5pt;border-top:2.4px solid var(--cobalt);padding-top:3mm}.does p{margin-top:1.6mm;color:var(--ink-2)}
-.foot{margin-top:auto;padding-top:5mm;border-top:1px solid var(--line);display:flex;justify-content:space-between;font-size:10.4pt;color:var(--ink-2)}
+@media screen{.page{margin:8mm auto;box-shadow:0 2px 18px rgba(17,27,61,.2)}}
+h1,h2,h3,p,ul,ol,dl,dd,table{margin:0}h1,h2,h3{line-height:1.08;font-weight:720;font-stretch:114%;letter-spacing:-.01em}
+/* the front: the deep blue of the pottery, with its tiles along the foot */
+.front{background:var(--deep);color:#fff;padding:13mm 16mm 0;height:126mm;position:relative}
+.front::after{content:"";position:absolute;left:0;right:0;bottom:0;height:13mm;background:url("../public/assets/tile.svg") 0 0/13mm 13mm repeat-x}
+.top{display:flex;justify-content:space-between;font-weight:680;font-stretch:112%;font-size:11.4pt}.top span:last-child{font-weight:450;font-stretch:100%;color:var(--on-deep)}
+h1{font-size:36.5pt;margin-top:13mm;line-height:1.06;white-space:nowrap}
+.lead{font-size:14pt;line-height:1.42;max-width:104mm;margin-top:6mm;color:var(--on-deep)}
+.call{display:grid;grid-template-columns:1fr 66mm;gap:9mm;padding:8mm 16mm 0}
+.cap{font-weight:680;font-size:11pt}
+.talk p{margin-top:2.6mm;padding:2.4mm 3.6mm;border-radius:3mm;max-width:84mm;line-height:1.42}
+.talk .a{background:var(--cobalt-t);border-bottom-left-radius:.6mm}
+.talk .c{background:var(--glaze);border:1px solid var(--line);border-bottom-right-radius:.6mm;margin-left:auto;width:fit-content}
+.slip{background:var(--rose);border:1px solid var(--rose-l);border-top:0;padding:9mm 6mm 6mm;margin-top:-54mm;align-self:start;position:relative;z-index:1}
+.slip::before{content:"";position:absolute;left:-1px;right:-1px;top:-1px;height:2.4mm;background:radial-gradient(circle at 1.8mm 0,var(--deep) 1.25mm,transparent 1.4mm) 0 0/3.6mm 2.4mm repeat-x}
+.slip h3{font-size:15pt}.slip .when{color:var(--rose-text);font-size:10pt;margin-top:1mm}
+.slip dl{margin-top:5mm;display:grid;gap:3.4mm}.slip dt{font-size:9.6pt;color:var(--rose-text)}.slip dd{border-bottom:1px solid rgba(160,63,54,.32);padding-bottom:1mm;font-weight:620;font-size:12pt}
+.slip .ok{margin-top:5mm;font-weight:680;color:var(--turq-text)}
+.note{font-size:9.3pt;color:var(--ink-2);margin-top:3mm}
+.does{padding:0 16mm;margin-top:7mm;display:grid;grid-template-columns:repeat(3,1fr);gap:8mm}.does h3{font-size:13pt}.does p{margin-top:1.4mm;color:var(--ink-2);line-height:1.4}
+.try{margin-top:auto;background:var(--glaze);border-top:1px solid var(--line);padding:6mm 16mm;display:grid;grid-template-columns:1fr auto;gap:10mm;align-items:center}
+.try h2{font-size:19pt}.try p{margin-top:1.4mm;color:var(--ink-2)}.try b{color:var(--ink);font-weight:680;white-space:nowrap}
+.qr{width:27mm;height:27mm}.qr svg{display:block;width:100%;height:100%}.qr:empty{display:none}
+/* the back */
+.back{padding:13mm 16mm 0}
 h2{font-size:21pt}
-.sum{margin-top:3mm;background:var(--cobalt-t);padding:4mm 6mm}.sum p+p{margin-top:2.4mm}.sum .line{font-size:13pt;font-weight:600;line-height:1.75}.blank{display:inline-block;width:23mm;border-bottom:1.6px solid var(--ink)}
-section{margin-top:7mm}section:first-of-type{margin-top:7mm}
-table{width:100%;border-collapse:collapse;margin-top:3mm}th,td{text-align:left;padding:1.6mm 3mm;border-bottom:1px solid var(--line);vertical-align:top}thead th{border-bottom:2.2px solid var(--ink);font-size:12pt;padding-bottom:2.6mm}thead b{display:block;font-size:17pt;font-stretch:112%;font-weight:750}tbody th{font-weight:400;color:var(--ink-2);width:46mm}td{font-weight:620}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:9mm}.two h2{font-size:15.5pt}.two ul,.two ol{padding-left:5mm;margin-top:2.6mm}.two li{margin-top:.9mm}.two{font-size:10.7pt;line-height:1.34}
-.ask{margin-top:auto;background:var(--cobalt);color:#fff;padding:5mm 7mm;display:flex;justify-content:space-between;align-items:center;gap:8mm}.ask h2{font-size:17pt}.ask p{margin-top:1.4mm;color:#dbe4ff}.ask .who{text-align:right;font-weight:650;white-space:nowrap;line-height:1.5}
+.back section{margin-top:6.6mm}
+.sum{margin-top:3mm;background:var(--cobalt-t);border-radius:2.4mm;padding:4.4mm 6mm}.sum p+p{margin-top:2.4mm}.sum .line{font-size:13pt;font-weight:600;line-height:1.8}.blank{display:inline-block;width:23mm;border-bottom:1.6px solid var(--ink)}
+table{width:100%;border-collapse:collapse;margin-top:3mm}th,td{text-align:left;padding:1.7mm 3.4mm;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{font-size:12pt;padding:3mm 3.4mm 2.8mm;border-bottom:0}thead b{display:block;font-size:18pt;font-stretch:112%;font-weight:720;font-variant-numeric:tabular-nums}
+thead th:nth-child(3){background:var(--deep);color:#fff;border-radius:2.4mm 2.4mm 0 0}tbody td:nth-child(3){background:var(--cobalt-t)}
+tbody tr:first-child>*{border-top:1.6px solid var(--deep)}tbody th{font-weight:400;color:var(--ink-2);width:44mm;padding-left:0}td{font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10mm;font-size:10.8pt;line-height:1.36}.two h2{font-size:15.5pt}.two ul,.two ol{padding-left:5mm;margin-top:2.6mm}.two li{margin-top:1.1mm}.two li::marker{color:var(--cobalt);font-weight:680}
+.ask{margin-top:auto;background:var(--deep);color:#fff;padding:7mm 16mm 8mm;display:flex;justify-content:space-between;align-items:center;gap:8mm;border-top:1.6mm solid var(--marigold)}.ask h2{font-size:19pt}.ask p{margin-top:1.6mm;color:var(--on-deep)}.ask .who{text-align:right;font-weight:620;white-space:nowrap;line-height:1.55}
 </style>
 </head>
 <body>
 <article class="page">
-  <div class="top"><span>YOUR FIRM</span><span>AI receptionist for your business</span></div>
-  <h1>Har call ka jawab.<br>Raat ko bhi, Sunday ko bhi.</h1>
-  <p class="lead">An AI receptionist answers your phone in Hindi, Hinglish or English when you are busy or closed. It answers from the facts you give it, books appointments into your diary, and tells you who to call back.</p>
+  <div class="front">
+    <div class="top"><span>YOUR FIRM</span><span>AI receptionist for your business</span></div>
+    <h1>Har call ka jawab.<br>Raat ko bhi, Sunday ko bhi.</h1>
+    <p class="lead">An AI receptionist answers your phone in Hindi, Hinglish or English when you are busy or closed. It answers from the facts you give it, books appointments into your diary, and tells you who to call back.</p>
+  </div>
   <div class="call">
     <div class="talk">
       <div class="cap">Lines from a practice call, word for word</div>
-      <p class="c"><b>Caller</b>नमस्ते, मुझे शनिवार को दाँत साफ़ कराने हैं</p>
-      <p><b>Assistant</b>शनिवार को सुबह 10 बजे, 10:30 बजे या 11 बजे का समय मिल सकता है। बताइए, इनमें से कौन सा समय ठीक रहेगा?</p>
-      <p class="c"><b>Caller</b>ग्यारह बजे वाला ठीक है</p>
-      <p><b>Assistant</b>मीना जी, शनिवार 26 दिसंबर को सुबह 11 बजे दाँत साफ कराने के लिए appointment बुक करूँ?</p>
-      <p class="c"><b>Caller</b>हाँ जी, बुक कर दीजिए</p>
+      <p class="c">नमस्ते, मुझे शनिवार को दाँत साफ़ कराने हैं</p>
+      <p class="a">शनिवार को सुबह 10 बजे, 10:30 बजे या 11 बजे का समय मिल सकता है। बताइए, इनमें से कौन सा समय ठीक रहेगा?</p>
+      <p class="c">ग्यारह बजे वाला ठीक है</p>
+      <p class="a">मीना जी, शनिवार 26 दिसंबर को सुबह 11 बजे दाँत साफ कराने के लिए appointment बुक करूँ?</p>
+      <p class="c">हाँ जी, बुक कर दीजिए</p>
     </div>
-    <div class="gets">
-      <div class="cap">What the clinic has after that call</div>
-      <dl>
-        <div><dt>Name</dt><dd>Meena Sharma</dd></div>
-        <div><dt>Wants</dt><dd>Dental cleaning</dd></div>
-        <div><dt>In the diary</dt><dd>Saturday 26 December, 11 in the morning</dd></div>
-        <div><dt>What to do</dt><dd>Nothing. The time is taken.</dd></div>
-      </dl>
+    <div>
+      <div class="slip">
+        <h3>Phone message</h3><p class="when">What the clinic has after that call</p>
+        <dl>
+          <div><dt>Name</dt><dd>Meena Sharma</dd></div>
+          <div><dt>Wants</dt><dd>Dental cleaning</dd></div>
+          <div><dt>In the diary</dt><dd>Saturday 26 December, 11 in the morning</dd></div>
+        </dl>
+        <p class="ok">Nothing left to do. The time is taken.</p>
+      </div>
+      <p class="note">The clinic and the caller are made up. The answers are the assistant's own.</p>
     </div>
   </div>
-  <p class="note">The clinic and the caller are made up. The answers are the assistant's own.</p>
   <div class="does">
-    <div><h3>Answers and books</h3><p>Evenings, Sundays, lunch, and while your line is engaged. It books only into the times you have opened. You keep your number and forward calls.</p></div>
+    <div><h3>Answers and books</h3><p>In the evening, on Sunday, while your line is engaged. Only into times you have opened. You keep your number and forward calls. Your WhatsApp Business number can take calls too.</p></div>
     <div><h3>Makes reminder calls</h3><p>Appointments, due dates, unpaid bills, cash-on-delivery orders: to your own customers, from your list.</p></div>
-    <div><h3>Shows what it did</h3><p>One list of who is waiting for your call, and on the 1st a WhatsApp message: calls answered, how many while you were closed, appointments booked.</p></div>
+    <div><h3>Shows what it did</h3><p>A WhatsApp when a caller waits for you, and one list of them all. On the 1st the month in figures: calls answered, how many while you were closed, appointments booked.</p></div>
   </div>
-  <div class="foot"><span>YOUR FIRM</span><span>YOUR PHONE</span><span>YOUR SITE</span></div>
+  <div class="try"><div><h2>Talk to it now</h2><p>Open <b>YOUR SITE</b> and speak, in your browser, free. Or ring our own office assistant: <b>YOUR LINE</b></p></div><div class="qr"><!--QR--></div></div>
 </article>
 <article class="page">
-  <div class="top"><span>YOUR FIRM</span><span>What it costs, and what it brings</span></div>
-  <section>
-    <h2>First, your own sum</h2>
-    <div class="sum">
-      <p class="line">Calls we miss in a week <span class="blank"></span> real customers among them <span class="blank"></span></p>
-      <p class="line">One customer brings us ₹ <span class="blank"></span> lost in a month (× 4) ₹ <span class="blank"></span></p>
-      <p>If that figure is smaller than the plan below, you do not need this yet, and we will tell you so.</p>
-    </div>
-  </section>
-  <section>
-    <h2>Plans</h2>
-    <table>
-      <thead><tr><th></th><th>Reception<b>₹6,000</b></th><th>Growth<b>₹16,000</b></th><th>Scale<b>₹40,000</b></th></tr></thead>
-      <tbody>
-        <tr><th>Every month, with</th><td>500 minutes</td><td>1,500 minutes</td><td>4,000 minutes</td></tr>
-        <tr><th>Each extra minute</th><td>₹15</td><td>₹12</td><td>₹10</td></tr>
-        <tr><th>One-time setup</th><td>₹15,000</td><td>₹30,000</td><td>₹60,000</td></tr>
-        <tr><th>Kinds of call</th><td>Up to 3</td><td>Up to 7</td><td>All</td></tr>
-        <tr><th>Suits</th><td>One clinic, office or shop</td><td>A busy front desk with reminders</td><td>Several branches, many calls</td></tr>
-      </tbody>
-    </table>
-    <p class="note">Plus 18% GST. Three months at first, then month by month. You pay for minutes spoken; a call nobody picks up costs nothing.</p>
-  </section>
-  <section class="two">
-    <div>
-      <h2>What we tell you beforehand</h2>
-      <ul>
-        <li>It says at the start of every call that it is an AI and that the call may be recorded.</li>
-        <li>It books new appointments. A change or a cancellation goes to your team, and you remind the customer yourself.</li>
-        <li>It gives no medical, legal, tax or money advice.</li>
-        <li>It can mishear. We read the calls with you in the first weeks and correct the facts.</li>
-        <li>Sales calls go only to people who agreed to be called, under your own DLT registration.</li>
-      </ul>
-    </div>
-    <div>
-      <h2>How we start</h2>
-      <ol>
-        <li>You give us your hours, services, prices and the ten questions callers ask most.</li>
-        <li>We build the assistant and you try to confuse it.</li>
-        <li>100 minutes free, with your real callers.</li>
-        <li>You decide. If you go on, you get one GST invoice a month.</li>
-      </ol>
-    </div>
-  </section>
+  <div class="back">
+    <div class="top"><span>YOUR FIRM</span><span style="color:var(--ink-2)">What it costs, and what it brings</span></div>
+    <section>
+      <h2>First, your own sum</h2>
+      <div class="sum">
+        <p class="line">Calls we miss in a week <span class="blank"></span> real customers among them <span class="blank"></span></p>
+        <p class="line">One customer brings us ₹ <span class="blank"></span> lost in a month (× 4) ₹ <span class="blank"></span></p>
+        <p>If that figure is smaller than the plan below, you do not need this yet, and we will tell you so.</p>
+      </div>
+    </section>
+    <section>
+      <h2>Plans</h2>
+      <table>
+        <thead><tr><th></th><th>Reception<b>₹6,000</b></th><th>Growth<b>₹16,000</b></th><th>Scale<b>₹40,000</b></th></tr></thead>
+        <tbody>
+          <tr><th>Every month, with</th><td>500 minutes</td><td>1,500 minutes</td><td>4,000 minutes</td></tr>
+          <tr><th>Each extra minute</th><td>₹15</td><td>₹12</td><td>₹10</td></tr>
+          <tr><th>One-time setup</th><td>₹15,000</td><td>₹30,000</td><td>₹60,000</td></tr>
+          <tr><th>Kinds of call</th><td>Up to 3</td><td>Up to 7</td><td>All</td></tr>
+          <tr><th>Suits</th><td>One clinic, office or shop</td><td>A busy front desk with reminders</td><td>Several branches, many calls</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Plus 18% GST. The setup and the first month are paid in advance. Three months at first, then month by month. You pay for minutes spoken; a call nobody picks up costs nothing.</p>
+    </section>
+    <section class="two">
+      <div>
+        <h2>What we tell you beforehand</h2>
+        <ul>
+          <li>It says at the start of every call that it is an AI and that the call may be recorded.</li>
+          <li>It books new appointments. A change or a cancellation goes to your team, and you remind the customer yourself.</li>
+          <li>It gives no medical, legal, tax or money advice.</li>
+          <li>It can mishear. We read the calls with you in the first weeks and correct the facts.</li>
+          <li>Sales calls go only to people who agreed to be called, under your own DLT registration. You also tell your phone company that the calls are automated. We show you how.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>How we start</h2>
+        <ol>
+          <li>You give us your hours, services, prices and the ten questions callers ask most.</li>
+          <li>We build the assistant and you try to confuse it.</li>
+          <li>100 minutes free, with your real callers.</li>
+          <li>You decide. If you go on, you pay the setup and the first month, and get one GST invoice a month.</li>
+        </ol>
+        <p class="note">The assistant's phone number is included. Your own phone company may charge for the calls you forward to it. Automatic WhatsApp messages to your own customers are an extra and need your own WhatsApp Business account.</p>
+      </div>
+    </section>
+  </div>
   <div class="ask"><div><h2>Hear it for your business</h2><p>Ten minutes, with your own hours and prices in it.</p></div><div class="who">YOUR PHONE<br>YOUR EMAIL<br>YOUR SITE</div></div>
 </article>
 </body>

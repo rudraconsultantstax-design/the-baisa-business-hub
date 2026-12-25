@@ -12,7 +12,7 @@ import * as compliance from './compliance.js';
 import * as billing from './billing.js';
 import { analyzeCall, afterBooking, pickName, userText } from './analysis.js';
 import { claimBookings, bookedOnCall, settleBookings } from './diary.js';
-import { bookingEvents, teamNews, tellBusiness } from './booking-news.js';
+import { bookingEvents, teamNews, tellBusiness, tellOfCaller } from './booking-news.js';
 import { getEngine } from '../engines/index.js';
 import { callDocId } from './calls.js';
 import { onCallResult, adoptLostDial } from './campaigns.js';
@@ -63,7 +63,11 @@ async function inactiveInboundAlert(client, now) {
   }
   if (!why) return false;
   if (!(await db.insert('jobs', `inbound-inactive:${client.id}:${compliance.ist(now).day}`, { clientId: client.id, at: now.toISOString() }))) return false;
-  await notifyTeam(`${client.name} ${why}, but its phone number is still taking incoming calls. They are answered and counted like any other call. To stop them, open the client in the console and press "Disconnect" under "Phone number". A number that was attached at the voice service itself is detached there. (This reminder is sent at most once a day.)`, { clientId: client.id });
+  // The lines it has: a client can be rung on a WhatsApp number as well, or on that alone.
+  const phone = client.phoneLine?.number || client.fromNumber, wa = client.whatsappLine?.number;
+  const [lines, how] = !wa ? ['its phone number is', 'press "Disconnect" under "Phone number". A number that was attached at the voice service itself is detached there.']
+    : phone ? [`its phone number and its WhatsApp number (${wa}) are`, 'press "Disconnect" beside each of the two numbers.'] : [`its WhatsApp number (${wa}) is`, 'press "Disconnect" beside the WhatsApp number.'];
+  await notifyTeam(`${client.name} ${why}, but ${lines} still taking incoming calls. They are answered and counted like any other call. To stop them, open the client in the console and ${how} (This reminder is sent at most once a day.)`, { clientId: client.id });
   return true;
 }
 
@@ -218,6 +222,7 @@ async function processOne(evt, id, now) {
   if (direction === 'inbound') await inactiveInboundAlert(client, now);
 
   let lead = null; // as it stands in the ledger after this call
+  let waiting = false; // somebody waits for an answer: the business itself is told as well, on WhatsApp
   if (a.optOut) {
     // No lead, no WhatsApp, no further attempts.
     if (!steps.alert) alerts.push(['alert', optOutAlert({ client, customer }), { clientId, callId: evt.callId, name }]);
@@ -247,7 +252,7 @@ async function processOne(evt, id, now) {
 
     // 7) Escalate hot leads / unhappy customers / requests for a human, and every message if the client wants that.
     const ring = followUpAlert({ client, customer, agentKey, a, name, message });
-    if (ring && !steps.alert) alerts.push(['alert', ring, { clientId, callId: evt.callId, name, summary: a.summary }]);
+    if (ring && !steps.alert) { alerts.push(['alert', ring, { clientId, callId: evt.callId, name, summary: a.summary }]); waiting = true; }
     // Not a clear "stop": the number is NOT blocked, and nobody is asked to ring back. Someone listens and decides.
     if (a.optOutUnsure) {
       if (!steps.checkAlert) alerts.push(['checkAlert', checkAlert({ client, customer, agentKey, kind: a.optOutUnsure, inCampaign: !!call.contactId }), { clientId, callId: evt.callId, name, summary: a.summary }]);
@@ -277,6 +282,7 @@ async function processOne(evt, id, now) {
   // 10) Send the events, in the background, tell the business itself about its appointments, and check the plan. None of
   //     it can undo a finished call.
   send();
+  if (waiting) tellOfCaller(client, { customer, a, name }).catch((e) => log.error('events', 'the business could not be told of a caller', { clientId, error: e.message }));
   if (news.length) (async () => { await settleBookings([...news, ...left]); for (const b of news) await tellBusiness(client, b); })().catch((e) => log.error('events', 'the business could not be told of an appointment', { clientId, error: e.message }));
   try { await billing.checkUsageAlerts(client, call.month); } catch (e) { log.error('events', 'usage alert failed', { clientId, error: e.message }); }
   return result;

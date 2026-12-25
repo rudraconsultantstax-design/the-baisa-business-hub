@@ -110,7 +110,8 @@ test('every assistant reports opt_out, and every trade carries the no-advice rul
     const s = buildAgentSpec({ name: 'Acme', vertical: v }, k);
     assert.match(s.systemPrompt, /never give legal, tax, medical or financial advice/, `${v}/${k}: no-advice rule`);
     assert.match(s.systemPrompt, /qualified person from the team will call back/, `${v}/${k}: offers a call back from a person`);
-    assert.match(s.systemPrompt, /CAPTURE[^\n]*opt_out \(true\/unsure\/false\)/, `${v}/${k}: opt_out is captured`);
+    assert.doesNotMatch(s.systemPrompt, /CAPTURE|set needs_human|set opt_out/, `${v}/${k}: what is noted after the call is no business of the voice on the line`);
+    assert.ok(s.questions.some((q) => q.key === 'opt_out'));
     assert.ok(s.extract.includes('opt_out')); n++;
   }
   assert.ok(n >= 30);
@@ -453,6 +454,21 @@ test('whatsapp: only +91 numbers are sent, and a send is never repeated', async 
       m.hits.length = 0; status = 500;
       await assert.rejects(() => sendTemplate({ phone: '9812300011', templateName: 'welcome', apiKey: 'k' }));
       assert.equal(m.hits.length, 1, 'a failed send is not repeated');
+    });
+  } finally { await m.close(); }
+});
+
+test('a sales call goes out only from a number of the 140 series, and the values of a list are said the way people say them', async () => {
+  const m = await mock((req, body, hits) => [200, { execution_id: `ex-140-${hits.length}`, status: 'queued' }]);
+  try {
+    await withEnv({ DRY_RUN: 'false', BOLNA_API_KEY: 'live-key', BOLNA_BASE_URL: m.url, REQUIRE_DLT_FOR_PROMO: 'true', BOLNA_FROM_NUMBER: null }, async () => {
+      const c = await mk('Sales Tax', 'ca_tax'); await liveAgent(c, 'lead_qualify'); await liveAgent(c, 'gst_reminder');
+      const sale = (client) => placeCall({ client: { ...client, dlt: { entityId: '1101234567890123456', promoHeader: '140123' } }, agentKey: 'lead_qualify', to: num(), vars: { customer_name: 'A', interest: 'GST' }, consentRef: 'form-1', now: JULY });
+      const none = await sale(c), plain = await sale({ ...c, fromNumber: '+919800000001' });
+      assert.deepEqual([none.code, plain.code, plain.scope, m.hits.length], ['DLT_REQUIRED', 'DLT_REQUIRED', 'account', 0]); assert.match(plain.reason, /140 series.*ordinary one/);
+      const ok = await sale({ ...c, fromNumber: '+911401234567' }); assert.equal(ok.ok, true, ok.reason || ok.error); assert.equal(JSON.parse(m.hits[0].body).from_phone_number, '+911401234567');
+      const reminder = await placeCall({ client: { ...c, fromNumber: '+919800000001' }, agentKey: 'gst_reminder', to: num(), vars: { return_type: 'GSTR-3B', due_date: '2026-08-20' }, now: JULY });
+      assert.equal(reminder.ok, true, 'a service call leaves from any connected number'); assert.equal(JSON.parse(m.hits[1].body).user_data.due_date, '20 August');
     });
   } finally { await m.close(); }
 });

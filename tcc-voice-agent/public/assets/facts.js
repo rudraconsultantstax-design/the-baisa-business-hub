@@ -1,6 +1,7 @@
 // The part of "what the assistant knows" that the console and the client's portal show in the same way: the voice,
 // prices, documents to bring, the booking link, the languages of the team, and handing a call over to a person.
-import { h, field, input, select, flag } from '/assets/ui.js';
+import { h, button, icon, field, input, select, flag, dialog } from './ui.js';
+import { voiceOfName } from './practice.js';
 
 // One entry per line, its parts divided by "|". Stops at the first line that lacks one of the `need` parts instead of
 // dropping it. The last part keeps any further "|".
@@ -15,32 +16,68 @@ export function parseRows(text, keys, need) {
   }
   return { rows };
 }
-const asLines = (list, keys) => (list || []).map((x) => keys.map((k) => x[k]).filter(Boolean).join(' | ')).join('\n');
+// A list of a few boxes per entry (a question and its answer; an item, its price and a note), with a button for one more.
+// `cols` are { key, label, must, long, hint }. read() gives the rows, or null after pointing at the box that is empty.
+// Rows copied from Excel or from an older note ("item | price") can be pasted into any first box: each gets its own.
+export function rowEditor({ cols, rows = [], more, empty }) {
+  const list = h('div', { class: 'erows', style: 'display:grid;gap:12px' }), keys = cols.map((c) => c.key), must = cols.filter((c) => c.must).map((c) => c.key);
+  const none = h('p', { class: 'muted', text: empty });
+  const told = () => { none.hidden = !!list.childElementCount; list.dispatchEvent(new Event('input', { bubbles: true })); };
+  function entry(r = {}) {
+    const tip = (c) => (keys.some((k) => r[k]) ? null : c.hint || null); // an example beside real words would be read as one of them
+    const box = Object.fromEntries(cols.map((c) => [c.key, c.long ? h('textarea', { value: r[c.key] || '', rows: 2, placeholder: tip(c), style: 'min-height:72px' }) : input({ value: r[c.key] || '', placeholder: tip(c) })]));
+    const node = h('div', { class: 'erow', role: 'group', style: 'display:flex;gap:8px;align-items:flex-start' }, h('div', { class: 'eboxes', style: 'flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;min-width:0' }, cols.map((c) => { const f = field(c.label, box[c.key]); f.classList.add(`e-${c.key}`); return f; })),
+      h('button', { class: 'x', type: 'button', title: 'Remove', 'aria-label': `Remove ${r[keys[0]] || 'this entry'}`, style: 'margin:24px 0 0', onclick: () => { const near = node.nextElementSibling || node.previousElementSibling; node.remove(); told(); (near?.querySelector('input,textarea') || add).focus(); } }, icon('trash', 19)));
+    node.box = box;
+    box[keys[0]].addEventListener('paste', (e) => {
+      const text = (e.clipboardData?.getData('text') || '').replace(/\t+/g, ' | ');
+      if (!text.includes('|')) return;
+      const got = parseRows(text, keys, []).rows; if (!got.length) return;
+      e.preventDefault(); node.after(...got.map(entry)); if (keys.every((k) => !box[k].value.trim())) node.remove();
+      told();
+    });
+    return node;
+  }
+  const add = button(more, { icon: 'plus', kind: 'quiet', onclick: () => { const n = entry(); list.append(n); told(); n.querySelector('input,textarea').focus(); } });
+  list.append(...rows.map(entry)); none.hidden = !!rows.length;
+  return { node: h('div', { class: 'editor', style: 'display:grid;gap:12px;justify-items:stretch' }, none, list, h('div', {}, add)), read() {
+    const out = [];
+    for (const n of list.children) {
+      const v = Object.fromEntries(keys.map((k) => [k, n.box[k].value.trim()])); if (keys.every((k) => !v[k])) continue;
+      const lacks = must.find((k) => !v[k]); if (lacks) { flag(n.box[lacks], `"${cols.find((c) => c.key === lacks).label}" is empty. Fill it in, or remove this entry. Nothing was saved.`); return null; }
+      out.push(v);
+    }
+    return out;
+  } };
+}
+const listField = (label, editor, hint) => h('div', { class: 'field' }, h('span', { class: 'lab', text: label }), hint ? h('span', { class: 'hint', text: hint }) : null, editor.node);
 
-// -> { voice, lists, handover: nodes for the form; read(): the values to save, or null when a line needs putting right }
+// The voice each trade's assistant has when nothing else is chosen (src/verticals: voice). It decides how the assistant
+// speaks of itself, "bol raha hoon" or "bol rahi hoon", whatever its name is.
+export const USUAL_VOICE = { ca_tax: 'male', clinic: 'female', real_estate: 'female', nbfc: 'male', ecommerce: 'female', education: 'male' };
+const A_VOICE = { female: 'a woman\'s', male: 'a man\'s' }, agreed = new Set(); // names that were kept with the other voice: nobody is asked twice, nor about what was saved like that before
+
+// -> { voice, lists, handover: nodes for the form; read(): the values to save, or null when a line needs putting right;
+//      voiceFits(name, go): false after asking which voice is wanted, when the name does not go with it; `go` then saves }
 // `voices` are the single voices that can be chosen (the console offers them, the portal only a man's or a woman's);
-// `sharedVoice`: what the portal is told when the choice does not reach the callers.
-export function moreFacts(p, { voices = [], fixedVoice = null, sharedVoice = false } = {}) {
-  const usual = [['', 'The usual voice of this assistant'], ['female', 'A woman\'s voice'], ['male', 'A man\'s voice']];
+// `sharedVoice`: what the portal is told when the choice does not reach the callers. `vertical` and `engine` are the client's.
+export function moreFacts(p, { voices = [], fixedVoice = null, sharedVoice = false, vertical = '', engine = 'bolna' } = {}) {
+  const trade = USUAL_VOICE[vertical] || null, usual = [['', trade ? `The usual voice: ${A_VOICE[trade]}` : 'The usual voice of this assistant'], ['female', 'A woman\'s voice'], ['male', 'A man\'s voice']];
   const named = voices.map((v) => [v.id, `${v.name}, a ${v.gender === 'male' ? 'man' : 'woman'} (${v.suits})`]);
   const own = p.voice && ![...usual, ...named].some(([id]) => id === p.voice) ? [[p.voice, `The voice "${p.voice}"`]] : [];
   const f = {
     voice: select([...usual, ...named, ...own], p.voice || ''), languages: input({ value: (p.languages || []).join(', '), placeholder: 'Hindi, English, Marwari' }),
-    prices: h('textarea', { value: asLines(p.prices, ['item', 'price', 'note']) }), documents: h('textarea', { value: asLines(p.documents, ['for', 'list']) }),
+    prices: rowEditor({ rows: p.prices || [], more: 'Add a price', empty: 'No prices yet. When a caller asks what something costs, the assistant says that your team will confirm it.', cols: [{ key: 'item', label: 'What', must: true, hint: 'Consultation' }, { key: 'price', label: 'Price', must: true, hint: '₹500' }, { key: 'note', label: 'Note', hint: 'one visit' }] }),
+    documents: rowEditor({ rows: p.documents || [], more: 'Add documents', empty: 'Nothing yet.', cols: [{ key: 'for', label: 'For which service', must: true, hint: 'Registration' }, { key: 'list', label: 'Documents', must: true, hint: 'PAN, Aadhaar, one photo' }] }),
     booking: input({ value: p.bookingLink || '', placeholder: 'https://', inputmode: 'url' }), phone: input({ value: p.transferPhone || '', type: 'tel' }), hours: input({ value: p.transferHours || '', placeholder: 'Mon-Fri 10am-6pm' }),
-  };
-  const need = (control, keys, must, what) => {
-    const r = parseRows(control.value, keys, must);
-    if (r.bad) flag(control, `Line ${r.bad.line} needs ${what}. It reads: "${r.bad.text}". Nothing was saved.`);
-    return r.rows;
   };
   return {
     voice: h('div', { class: 'two' },
       field('Voice', f.voice, fixedVoice ? `One voice ("${fixedVoice}") is set for every client in the server settings, so this choice is not used.` : sharedVoice ? 'All businesses on this service share one voice at the moment, so this does not change the voice callers hear.' : 'The assistant speaks of itself as a man or a woman to match.'),
       field('Languages your team speaks', f.languages, 'The assistant itself speaks Hindi and English. For another language it offers a call back.')),
     lists: [
-      field('Prices, one per line', f.prices, 'Write each as: item | price | note. For example: ITR filing, salaried | Rs 1,499 | one Form 16. A price is said only when a caller asks, always with its note, and the assistant adds that the final fee is confirmed in writing.'),
-      field('Documents to bring, one service per line', f.documents, 'Write each as: service | documents. For example: GST registration | PAN, Aadhaar, address proof, bank details, photo'),
+      listField('Prices', f.prices, 'A price is said only when a caller asks, always with its note, and the assistant adds that the final fee is confirmed in writing.'),
+      listField('Documents to bring', f.documents, 'What a customer should have ready, for each service.'),
       field('Booking link', f.booking, 'A page where customers choose a time themselves. The assistant offers to have it sent on WhatsApp; it never reads the address out.'),
     ],
     handover: [
@@ -48,9 +85,17 @@ export function moreFacts(p, { voices = [], fixedVoice = null, sharedVoice = fal
         field('Connect the caller to a person on this number', f.phone, 'Optional. Used only when a caller asks for a person or has an emergency. Empty: the assistant always takes a message.'),
         field('Hours for that', f.hours, 'Empty: your opening hours, or any time when those are empty too. Outside them the assistant takes a message.')),
     ],
+    voiceFits(name, go) {
+      const at = f.voice.value, has = at === '' ? trade : ['female', 'male'].includes(at) ? at : voices.find((v) => v.id === at)?.gender, needs = voiceOfName(name), who = String(name || '').trim(), pair = `${who}|${at}`;
+      if (!has || !needs || has === needs || agreed.has(pair) || pair === `${String(p.persona || '').trim()}|${p.voice || ''}` || fixedVoice || (sharedVoice && engine === 'bolna')) return true; // one voice for everybody: the choice changes nothing
+      const pick = (v) => () => { d.close(); if (v !== null) { f.voice.value = v; f.voice.dispatchEvent(new Event('change', { bubbles: true })); } else agreed.add(pair); go(); };
+      const d = dialog(`${who} with ${A_VOICE[has]} voice?`, h('p', { text: `${who} is usually ${A_VOICE[needs]} name. With ${A_VOICE[has]} voice the assistant says "${who} bol ${has === 'female' ? 'rahi' : 'raha'} hoon". Which voice do you want?` }),
+        [button(`Keep ${A_VOICE[has]} voice`, { kind: 'quiet', onclick: pick(null) }), button(`Use ${A_VOICE[needs]} voice`, { onclick: pick(needs) })]);
+      return false;
+    },
     read() {
-      const prices = need(f.prices, ['item', 'price', 'note'], ['item', 'price'], 'an item, then |, then its price'); if (!prices) return null;
-      const documents = need(f.documents, ['for', 'list'], ['for', 'list'], 'a service, then |, then the documents'); if (!documents) return null;
+      const prices = f.prices.read(); if (!prices) return null;
+      const documents = f.documents.read(); if (!documents) return null;
       return { voice: f.voice.value, languages: f.languages.value.split(',').map((x) => x.trim()).filter(Boolean), prices, documents, bookingLink: f.booking.value.trim(), transferPhone: f.phone.value.trim(), transferHours: f.hours.value.trim() };
     },
   };

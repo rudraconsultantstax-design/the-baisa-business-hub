@@ -2,6 +2,7 @@
 // the same request twice is harmless. GET, HEAD, PUT and DELETE are repeated by nature. A POST or PATCH
 // is sent ONCE unless the caller passes idempotent: true, because a repeated POST can place a second
 // phone call, send a second WhatsApp message or create a second payment link.
+import { aside } from './scope.js';
 export class HttpError extends Error {
   constructor(message, { status, body } = {}) { super(message); this.status = status; this.body = body; }
 }
@@ -13,6 +14,7 @@ export const neverSent = (e) => NOT_SENT.has(e?.cause?.code) || NOT_SENT.has(e?.
 const hostOf = (url) => { try { return new URL(url).host; } catch { return 'unknown-host'; } };
 
 export async function httpJson(url, { method = 'GET', headers = {}, body, timeoutMs = 20000, retries = 2, idempotent, label = 'http', redirect = 'follow' } = {}) {
+  if (aside() && label !== 'ai') throw new HttpError(`${label}: the example portal reaches no other service`, { status: 403 });
   const verb = String(method).toUpperCase();
   const tries = (idempotent ?? REPEATABLE.has(verb)) ? Math.max(0, Number(retries) || 0) : 0;
   let lastErr;

@@ -694,8 +694,18 @@ function heard(utterance) {
   const said = plain(utterance).replace(NOT_SAID, ' ');
   return decide(said) || (lastNet(said) || fedUp(said) || (!EXPLAINED.test(said) && (familyNet(said) || partsNet(cut(said, HARMLESS)))) ? 'maybe' : null);
 }
+// "GST number hatwana hai", "PAN se mobile number hatana hai": a job for the office, in the words of "take my number off".
+// Left standing: "list se mera naam hata do" and everything where no record is named beside the number.
+const RECORD = '(?:gst(?:in)?|g\\s*s\\s*t|pan(?:\\s+card)?|tan|aad?ha+r(?:\\s+card)?|udyam|udyog|msme|registration|licen[cs]e|fssai|iec|din|uan|epf|pf|esic|portal|income\\s+tax|traces|bank|account|khata|khate|passbook|digilocker|voter|ration|passport|vehicle|gaa?di|policy|order|invoice|bill|token|jeeyesti|jeesti|jiesti|jiesati|pain|pein|aadhar|portl|baink|khaate)';
+const RECORD_NUMBER = [
+  new RegExp(`\\b${RECORD}\\s+(?:(?:ka|ki|ke|wala|waala|se|mein|me|from|in)\\s+)?(?:(?:mera|meri|apna|hamara|purana|old|my|our|the|registered)\\s+)?(?:(?:phone|mobile)\\s+)?(?:number|nambar)\\b[^.,?!|\\u0964]{0,40}\\b(?:hata|hatwa|nika+l|kaa?t|cancel|delete|remove|band|surrender)\\w*`, 'gi'),
+  new RegExp(`\\b(?:remove|delete|cancel|surrender)\\s+(?:my|our|the)?\\s*${RECORD}\\s+(?:number|registration)\\b|\\b(?:remove|delete)\\s+(?:my|our|the|this)\\s+(?:(?:phone|mobile)\\s+)?number\\s+from\\s+(?:my\\s+|the\\s+)?${RECORD}\\b`, 'gi'),
+  new RegExp(`\\b(?:number|nambar)\\s+(?:hata|hatwa|nika+l|kaa?t|cancel|delete|remove)\\w*[^.,?!|\\u0964]{0,16}\\b${RECORD}\\s+(?:se|mein|me|from)\\b`, 'gi'),
+  new RegExp(`(?:नंबर|नम्बर|number)\\s+(?:हटा|हटवा|निकाल|काट|कैंसिल|डिलीट|cancel|delete|remove)${HI}*[^.,?!|\\u0964]{0,16}(?:GST|जीएसटी|PAN|पैन|आधार|Aadhaar|पोर्टल|portal|बैंक|bank|खाते|अकाउंट)${HI}*\\s+(?:से|में|मे)`, 'gi'),
+  new RegExp(`(?:जीएसटी|जी\\s*एस\\s*टी|GST|जीएसटीआईएन|PAN|पैन|TAN|आधार|Aadhaar|उद्यम|लाइसेंस|रजिस्ट्रेशन|पोर्टल|बैंक|खाते|अकाउंट|पासपोर्ट|गाड़ी)${HI}*\\s+(?:(?:का|की|के|वाला|से|में)\\s+)?(?:(?:मेरा|अपना|हमारा|पुराना)\\s+)?(?:(?:फोन|फ़ोन|मोबाइल|mobile|phone)\\s+)?(?:नंबर|नम्बर|number)[^.,?!|\\u0964]{0,40}?(?:हटा|हटवा|निकाल|निकलवा|काट|कैंसिल|डिलीट|cancel|delete|remove|बंद)${HI}*`, 'gi'),
+];
 function decide(said) {
-  let u = cut(said, HARMLESS);
+  let u = cut(cut(said, HARMLESS), RECORD_NUMBER);
   if (!u.replace(/[\s,]+/g, '')) return null;
   let check = false; // something a person should look at, whatever else is found
   for (const list of [[STOP_WONDER], NUMBER_OFF]) {
@@ -943,6 +953,11 @@ export function engineOptOut(extracted) {
 //   optOut  true = block this number for good
 //   unsure  'stop' = may have asked not to be called; 'times' = asked not to be called at certain times, days or
 //           about certain people. Nothing is blocked for either: a person listens and decides.
+// "मेरे GST में पुराने accountant का number है, वो हटाना है": the only sign is a number to be taken out, and a record is named in the
+// same turn. When the engine's own answer is that no calls were refused, a person listens; nothing is blocked.
+const RECORD_NAMED = new RegExp(`\\b${RECORD}\\b|(?:जीएसटी|जी\\s*एस\\s*टी|पैन|आधार|उद्यम|पोर्टल|बैंक|खाते|लाइसेंस|रजिस्ट्रेशन)`, 'i');
+const numberInARecord = (text) => RECORD_NAMED.test(text) && inBothScripts((t) => heard(cut(plain(t), NUMBER_OFF)), text) !== 'yes';
+
 export function optOutSignal({ transcript = '', extracted } = {}) {
   const engine = engineOptOut(extracted);
   if (engine === 'yes') return { optOut: true, unsure: null };
@@ -956,6 +971,7 @@ export function optOutSignal({ transcript = '', extracted } = {}) {
     // The engine's AI heard a limit ("unsure") and the words hold nothing final: "before 10 don't call please, after that
     // any time". The rules read a plain "don't call" there; a person decides. "Stop calling me" still blocks.
     if (r === 'yes' && engine === 'unsure' && (!labelled || t.who === 'user') && !isFinal(t.text)) { unsure = 'stop'; continue; }
+    if (r === 'yes' && engine === 'no' && numberInARecord(t.text)) { unsure = 'stop'; continue; }
     if (r === 'yes') return { optOut: true, unsure: null };
     if (r === 'maybe') unsure = 'stop';
     else if (r === 'time' && !unsure) unsure = 'times';

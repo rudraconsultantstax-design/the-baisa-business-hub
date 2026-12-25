@@ -16,6 +16,7 @@ import { audit } from './audit.js';
 import { windowFor } from './compliance.js';
 import { isPublicHttpsUrl } from '../util/net.js';
 import { isGstStateCode, gstinCheckChar, gstinFault } from '../util/money.js';
+import { aside } from '../util/scope.js';
 import { notifyTeam } from '../integrations/notify.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -95,8 +96,9 @@ function validate(c, fresh = null) {
   }
   for (const k of NUMERIC) if (c[k] != null && !(typeof c[k] === 'number' && Number.isFinite(c[k]) && c[k] >= 0)) bad(`${k} must be a number, 0 or more (or null to remove it).`);
   if (isNew('profile') || isNew('fromNumber')) { const why = transferLoop(c.profile?.transferPhone, c.fromNumber, c.phoneLine?.number); if (why) bad(why); }
+  if (isNew('crm') && c.crm?.type === 'zoho' && !c.internal) bad('Only your own account can be connected to Zoho: the Zoho login of this installation is yours, so a client\'s leads would land in your CRM. Use the client\'s webhook address instead.');
   if (c.alertOn != null && !ALERT_ON.includes(c.alertOn)) bad('alertOn must be "urgent" (only calls that need somebody) or "every_message" (every message taken on an incoming call).');
-  for (const k of ['webhookTranscript', 'dailySummary', 'monthlyReport', 'bookingNotice']) if (c[k] != null && typeof c[k] !== 'boolean') bad(`${k} must be true or false.`);
+  for (const k of ['webhookTranscript', 'dailySummary', 'monthlyReport', 'bookingNotice', 'callNotice']) if (c[k] != null && typeof c[k] !== 'boolean') bad(`${k} must be true or false.`);
   if (c.setupBilledMonth != null && !(typeof c.setupBilledMonth === 'string' && MONTH_RE.test(c.setupBilledMonth))) bad('setupBilledMonth must be a month written as YYYY-MM, for example 2026-07 (or null for none).');
 }
 
@@ -110,7 +112,7 @@ export const ALERT_ON = ['urgent', 'every_message'];
 const EDITABLE = ['name', 'contact', 'phone', 'email', 'gstin', 'stateCode', 'address', 'tier', 'vertical', 'engine', 'status',
   'profile', 'agentKeys', 'dlt', 'callWindow', 'webhookUrl', 'whatsapp', 'crm', 'monthlyOverride', 'overageOverride',
   'setupBilledMonth', 'minuteCap', 'fromNumber', 'enginePhoneNumberId', 'internal', 'notes', 'webhookTranscript', 'alertOn', 'dailySummary',
-  'diary', 'noticePhone', 'monthlyReport', 'bookingNotice'];
+  'diary', 'noticePhone', 'monthlyReport', 'bookingNotice', 'callNotice'];
 // Set by the service as the record changes; never taken from a request. Billing reads all of them:
 //   activatedAt     the first time the client became a paying one (null = it never has)
 //   churnedAt       when it left (cleared when it comes back)
@@ -133,7 +135,7 @@ const toNumber = (v) => (typeof v === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(v) 
 
 // A phone number being set now must be one we can ring or message: anything else is refused in plain words,
 // never stored as an empty value that looks like "no number given". (A value already on file is left alone.)
-const PHONE_FIELDS = { phone: 'phone (the contact number)', fromNumber: 'fromNumber (the number calls are made from)', noticePhone: 'The WhatsApp number for the monthly report and new appointments' };
+const PHONE_FIELDS = { phone: 'phone (the contact number)', fromNumber: 'fromNumber (the number calls are made from)', noticePhone: 'The WhatsApp number for messages' };
 function phoneField(c, input, k) {
   if (input[k] === undefined) return;
   if (input[k] == null || String(input[k]).trim() === '') { c[k] = input[k] == null ? null : ''; return; } // cleared on purpose
@@ -185,6 +187,8 @@ export async function createClient(input, actor = 'admin') {
     createdAt: now, at: now,
   });
   c.id = id;
+  // The website's example accounts have ids of this kind: one address must never lead to an example here and to a client there.
+  if (id.startsWith('example-') && !aside()) bad(`The id "${id}" is kept for the examples on the website. Use another name, or send a different id.`);
   // What came with the request is brought into shape like any later change, on top of the trade's samples.
   c.profile = { ...defaultProfile(vertical, input.name), ...normalizeProfile(input.profile) };
   if (!c.agentKeys?.length) c.agentKeys = planAgents(c);
@@ -253,10 +257,10 @@ export function normalizeProfile(p = {}) {
   return out;
 }
 
-// A diary in Cal.com needs the business's key and an e-mail address to book with, before the assistant is told that it can.
+// A diary in Cal.com needs the business's page there (or a key) and an e-mail address to book with, before the assistant is told that it can.
 async function calcomReady(c, changed) {
   if (!c.diary?.on || c.diary.kind !== 'calcom') return;
-  if (changed.includes('diary') && !(await db.get('client_secrets', c.id))?.calcomKey) bad('Enter the Cal.com key first, then switch the diary on.');
+  if (changed.includes('diary') && !c.diary.calcomUser && !(await db.get('client_secrets', c.id))?.calcomKey) bad('Enter the address of your Cal.com page first (or a Cal.com key), then switch the diary on.');
   if (!c.email) bad('Cal.com needs an e-mail address for each booking, and callers give none. Enter the e-mail address of the business first: the confirmations go there.');
 }
 export async function updateClient(id, patch, actor = 'admin') {
@@ -465,21 +469,33 @@ async function provisionNow(clientId, { only, force = false, actor = 'admin' } =
       const incomplete = action === 'unchanged' ? null : (await engine.finishAgent?.(engineAgentId, spec)) ?? null;
       await record(incomplete ? 'incomplete' : version);
       if (incomplete) halfDone = true;
-      // The client's phone number is tied to the receptionist's id. One that was made anew (deleted in the Bolna
-      // dashboard, or back from another engine) has another id: the number is pointed at it, or nobody would answer.
-      // Read again: making it anew takes a while, and the number may have been let go or changed meanwhile.
-      const phoneLine = key === 'receptionist' && !dry && engine.attachNumber ? (await db.get('clients', clientId))?.phoneLine : null;
-      if (phoneLine && phoneLine.agentId !== String(engineAgentId)) {
-        await engine.attachNumber({ agentId: engineAgentId, phoneNumberId: phoneLine.id });
-        await db.patch('clients', clientId, { phoneLine: { ...phoneLine, agentId: String(engineAgentId) } });
+      // The client's numbers are tied to the receptionist's id. One that was made anew (deleted in the Bolna dashboard,
+      // or back from another engine) has another id: they are pointed at it, or nobody would answer. The phone number
+      // comes first, and each is tried by itself: one that fails must not keep the other on an assistant that is gone.
+      const lost = [], why = [];
+      if (key === 'receptionist' && !dry && engine.attachNumber) for (const [line, calls, point] of [
+        ['phoneLine', 'calls to', (l) => engine.attachNumber({ agentId: engineAgentId, phoneNumberId: l.id })],
+        ['whatsappLine', 'WhatsApp calls to', (l) => engine.answerWhatsapp({ agentId: engineAgentId, numberId: l.id })],
+      ]) {
+        // Read again: making it anew takes a while, and the number may have been let go or changed meanwhile.
+        const l = (await db.get('clients', clientId))?.[line]; if (!l || l.agentId === String(engineAgentId)) continue;
+        try { await point(l); await db.patch('clients', clientId, { [line]: { ...l, agentId: String(engineAgentId) } }); }
+        catch (e) { lost.push(`${calls} ${l.number}`); why.push(e.message); }
       }
-      out.push({ key, engineAgentId, action: incomplete ? 'error' : action, ...(incomplete ? { error: incomplete, incomplete: true } : {}), category: spec.category });
+      const error = [incomplete, lost.length && `${lost.join(' and ')} could not be passed on to the new receptionist (${why.join('; ')})`].filter(Boolean).join('. ');
+      out.push({ key, engineAgentId, action: error ? 'error' : action, ...(error ? { error } : {}), ...(incomplete ? { incomplete: true } : {}), ...(lost.length ? { lost } : {}), category: spec.category });
     } catch (e) {
       out.push({ key, action: 'error', error: e.message });
     }
   }
   await audit(actor, 'client.provision', clientId, { results: out.map((r) => `${r.key}:${r.action}`) });
-  if (halfDone && !client.assistantsNeedUpdate) await db.patch('clients', clientId, { assistantsNeedUpdate: true, assistantsNeedUpdateSince: new Date().toISOString() });
+  // Nothing repairs a lost number by itself, and callers hear nobody: the account is marked and the team told, once.
+  const lost = out.find((r) => r.lost);
+  if (lost && client.assistantsNeedUpdateWhy !== 'line') {
+    await db.patch('clients', clientId, { assistantsNeedUpdate: true, assistantsNeedUpdateSince: new Date().toISOString(), assistantsNeedUpdateWhy: 'line' });
+    await notifyTeam(`${client.name}: the receptionist had to be set up anew at the voice engine, and ${lost.error}. Nobody may be answering there until that works. Open the client in the console and choose "Update assistants" in a few minutes; the account stays marked until it has worked.`, { clientId });
+  }
+  if (halfDone && !lost && !client.assistantsNeedUpdate) await db.patch('clients', clientId, { assistantsNeedUpdate: true, assistantsNeedUpdateSince: new Date().toISOString() });
   // An account flagged because its assistants were behind its record is cleared by the first full update that
   // reaches the engine for every assistant.
   if ((await db.get('clients', clientId))?.assistantsNeedUpdate && !only && !held && !out.some((r) => r.action === 'error')) await db.patch('clients', clientId, { assistantsNeedUpdate: null, assistantsNeedUpdateSince: null, assistantsNeedUpdateWhy: null });
@@ -520,7 +536,8 @@ export async function syncAssistants(clientId, { actor = 'system', why = 'its bu
   catch (e) { failed = [e.message]; }
   // The new script is on the engine and only the questions for its AI are missing: another thing to tell than a
   // script that did not arrive. The team hears it once, not with every save until it is put right.
-  if (failed.length && results.every((r) => r.action !== 'error' || r.incomplete)) {
+  if (failed.length && results.every((r) => r.action !== 'error' || r.incomplete || r.lost)) {
+    if (results.some((r) => r.lost)) return { ok: false, partly: true, line: true, failed }; // a number is what is missing: provisionNow has told the team
     try {
       const c = await db.get('clients', clientId);
       if (c?.assistantsNeedUpdateWhy !== 'questions') {

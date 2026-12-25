@@ -2,111 +2,162 @@
 <html lang="en-IN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>AI phone receptionist for Indian businesses | The Consulting Crew</title>
-<meta name="description" content="An AI receptionist that answers every business call in Hindi, Hinglish or English, notes what the caller needs, sends the WhatsApp and tells your team who to call back. From ₹6,000 a month.">
+<meta name="description" content="An AI receptionist that answers every business call in Hindi, Hinglish or English, notes what the caller needs, and tells your team on WhatsApp who to call back.">
+<meta name="theme-color" content="#12205A">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Har call ka jawab. Pehli ring par.">
+<meta property="og:description" content="An AI receptionist for your business phone. It answers in Hindi, Hinglish or English, books the appointment or takes the message, and tells your team who to call back.">
+<meta property="og:image" content="/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Har call ka jawab. Pehli ring par. Beside it a pink phone message: Ravi Sharma needs a reply to a GST notice, due tomorrow.">
+<meta property="og:locale" content="en_IN">
+<meta property="og:locale:alternate" content="hi_IN">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/AnekLatin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/site.css">
+<script type="module" src="/assets/site.js"></script>
 </head>
 <body>
+<a class="skip" href="#main" data-t>Skip to the content</a>
+<div class="wall">
 <header class="wrap top">
   <a class="brand" href="/" id="brand">The Consulting Crew</a>
-  <nav aria-label="Main">
-    <a href="#work">What it does</a>
-    <a href="#steps">Getting started</a>
-    <a href="#rules">Calling rules</a>
-    <a href="#pricing">Plans</a>
-    <a class="signin" href="/portal">Client sign in</a>
+  <nav aria-label="Main" data-t-label>
+    <a href="#try" data-try hidden data-t>Talk to it</a>
+    <a href="#work" data-t>What it does</a>
+    <a href="#pricing" data-t>Plans</a>
+    <a href="#questions" data-t>Questions</a>
   </nav>
+  <div class="tongue" role="group" aria-label="Language" data-t-label>
+    <button type="button" data-lang="hi" lang="hi" aria-pressed="false">हिन्दी</button>
+    <button type="button" data-lang="en" lang="en" aria-pressed="true">English</button>
+  </div>
+  <a class="signin" href="/portal"><span class="long" data-t>Client sign in</span><i data-icon="person" data-size="22"></i></a>
 </header>
 
-<main>
 <div class="wrap hero">
-  <div>
-    <h1><span>Har call ka jawab.</span><span>Pehli ring par.</span></h1>
-    <p class="lede">An AI receptionist for your business phone. It answers every call in Hindi, Hinglish or English, notes what the caller needs, sends the WhatsApp, and tells your team who to call back.</p>
-    <div class="acts">
-      <a class="btn" href="#ask">Request a demo</a>
-      <a class="btn quiet" href="#pricing">See plans</a>
+  <h1><span class="say"><span data-t>Har call</span> <span data-t>ka jawab.</span></span> <span class="say"><span data-t>Pehli ring</span> <span data-t>par.</span></span></h1>
+  <div class="pitch">
+    <p class="lede" data-t>An AI receptionist for your business phone. It answers every call in Hindi, Hinglish or English, notes what the caller needs, and tells your team on WhatsApp who to call back.</p>
+    <div class="acts" id="hero-acts">
+      <a class="btn on-wall" href="#ask" data-t>Request a demo</a>
+      <a class="btn off-wall" id="second" href="#pricing" data-t>See plans</a>
     </div>
-    <ul class="facts">
-      <li>Answers day and night, including Sundays and festivals</li>
-      <li>Keep your number. Forward calls to the assistant when you are busy or closed</li>
-      <li>Every call opens by saying it is an AI, and stops calling anyone who asks</li>
-    </ul>
+    <p class="ring" data-ring hidden><span data-t>Or ring our own assistant, day or night:</span> <a class="num" data-ring-to></a></p>
   </div>
 
-  <div aria-label="Example call">
-    <div class="call ringing" id="call">
-      <div class="call-head"><span class="live"><span class="dot"></span><span id="call-state">Incoming call</span></span><span class="num" id="call-time">0:00</span></div>
-      <div class="lines" id="lines" aria-live="off">
-        <p class="line ai"><span class="who">Sahayak</span><span>Namaste! Main Sahayak, The Consulting Crew ka AI assistant hoon, aur yeh call record ho sakti hai. Boliye, main aapki kya madad kar sakta hoon?</span></p>
-        <p class="line caller"><span class="who">Caller</span><span>Ji, mujhe GST department se ek notice aaya hai. Kal tak reply karna hai.</span></p>
-        <p class="line ai"><span class="who">Sahayak</span><span>Samajh gaya, yeh urgent hai. Aapka naam bata dijiye?</span></p>
-        <p class="line caller"><span class="who">Caller</span><span>Ravi Sharma, Sharma Textiles se.</span></p>
-        <p class="line ai"><span class="who">Sahayak</span><span>Ravi ji, hamare expert aaj shaam 5 baje tak aapko call karenge. Notice ki photo WhatsApp par bhej dijiye, link abhi bhej raha hoon.</span></p>
-        <p class="line caller"><span class="who">Caller</span><span>Theek hai, dhanyavaad.</span></p>
-      </div>
-      <button class="replay" id="replay" type="button" hidden>Play the call again</button>
+  <article class="slip" id="slip" aria-label="Phone message" data-t-label>
+    <div class="top"><h2 data-t>Phone message</h2><small class="num" data-t>48 seconds</small></div>
+    <dl>
+      <dt data-t>Caller</dt><dd><span data-t>Ravi Sharma, Sharma Textiles</span></dd>
+      <dt data-t>Needs</dt><dd><span data-t>Reply to a GST notice, due tomorrow</span></dd>
+      <dt data-t>Call back</dt><dd><span data-t>Today, before 5 pm</span></dd>
+    </dl>
+    <ul class="marks">
+      <li class="urgent"><i data-icon="alert" data-size="18"></i><span data-t>Urgent</span></li>
+      <li><i data-icon="check" data-size="18"></i><span data-t>Name and number noted</span></li>
+      <li><i data-icon="check" data-size="18"></i><span data-t>On your call-back list</span></li>
+      <li><i data-icon="check" data-size="18"></i><span data-t>Team alerted</span></li>
+    </ul>
+  </article>
+
+  <section class="call" id="call" aria-label="Example call" data-t-label>
+    <div class="call-head"><span class="live"><span class="dot"></span><span id="call-state" data-t>The call behind this message</span></span><span class="num" id="call-time">0:48</span></div>
+    <div class="lines" id="lines">
+      <p class="line ai"><b data-t>Sahayak</b> <span><span data-t>Namaste!</span> <span data-seller>The Consulting Crew</span> <span data-t>se Sahayak bol raha hoon, AI assistant. Yeh call record ho sakti hai. Bataiye, kya madad karoon?</span></span></p>
+      <p class="line"><b data-t="Caller, on the line">Caller</b> <span data-t>Ji, mujhe GST department se ek notice aaya hai. Kal tak reply karna hai.</span></p>
+      <p class="line ai"><b data-t>Sahayak</b> <span data-t>Samajh gaya, yeh urgent hai. Aapka naam bata dijiye?</span></p>
+      <p class="line"><b data-t="Caller, on the line">Caller</b> <span data-t>Ravi Sharma, Sharma Textiles se.</span></p>
+      <p class="line ai"><b data-t>Sahayak</b> <span data-t>Ravi ji, hamare expert aaj shaam 5 baje tak aapko call karenge. Notice ki photo WhatsApp par bhej dijiye.</span></p>
+      <p class="line"><b data-t="Caller, on the line">Caller</b> <span data-t>Theek hai, dhanyavaad.</span></p>
     </div>
-    <div class="slip" id="slip">
-      <h3>Phone message</h3>
-      <dl>
-        <dt>Caller</dt><dd>Ravi Sharma, Sharma Textiles</dd>
-        <dt>Needs</dt><dd>Reply to a GST notice, due tomorrow</dd>
-        <dt>Call back</dt><dd>Today, before 5 pm</dd>
-        <dt>Call length</dt><dd class="num">48 seconds</dd>
-      </dl>
-      <ul>
-        <li class="urgent">Urgent</li><li>WhatsApp sent</li><li>Saved to CRM</li><li>Team alerted</li>
-      </ul>
-    </div>
-  </div>
+    <button class="replay" id="replay" type="button" hidden><i data-icon="play" data-size="18"></i><span data-t>Play the call</span></button>
+  </section>
+</div>
+<div class="tiles" aria-hidden="true"></div>
 </div>
 
-<section class="band" id="work">
+<main id="main">
+<ul class="wrap facts">
+  <li data-t>Answers day and night, including Sundays and festivals</li>
+  <li data-t>Keep your number. Forward calls to the assistant when you are busy or closed</li>
+  <li data-t>Every call opens by saying it is an AI, and stops calling anyone who asks</li>
+</ul>
+
+<section class="band" id="try" hidden></section>
+
+<section id="work">
   <div class="wrap">
     <div class="sec-head">
-      <h2>One assistant, trained for your kind of business</h2>
-      <p>Pick your trade to hear how the assistant opens a call, and which calls it can take off your team's hands.</p>
+      <h2 data-t>One day at the front desk</h2>
+      <p data-t>An example, at a dental clinic. The names and figures are made up; what happens is what the assistant does.</p>
+    </div>
+    <ol class="day">
+      <li>
+        <div class="when"><b class="num" data-t>8:10 am</b><span data-t>Before you open</span></div>
+        <div class="what"><h3 data-t>It books the appointment</h3><p data-t>The assistant looks in your diary while the caller is on the line, offers the times that are free and books one. Only in hours you have opened.</p></div>
+        <div class="piece diary">
+          <h4 data-t>Today in the diary</h4>
+          <ul>
+            <li><b class="num" data-t>10:00 am</b><span><span data-t>Komal Sethi</span><small data-t>Cleaning</small></span></li>
+            <li class="new"><b class="num" data-t>11:30 am</b><span><span data-t>Sunita Meena</span><small data-t>Toothache for two days</small></span><em data-t>Booked by the assistant</em></li>
+            <li><b class="num" data-t>12:30 pm</b><span><span data-t>Karan Malhotra</span><small data-t>Check-up</small></span></li>
+          </ul>
+        </div>
+      </li>
+      <li>
+        <div class="when"><b class="num" data-t>1:20 pm</b><span data-t>While you are with a patient</span></div>
+        <div class="what"><h3 data-t>It takes a proper message</h3><p data-t>Who rang, what they want, when to ring back. Your team reads it on WhatsApp: only the calls that need somebody, or every message, as you choose.</p></div>
+        <div class="piece chat">
+          <p class="from"><i data-icon="chat" data-size="18"></i><b data-t>WhatsApp to your team</b><span class="num" data-t>1:21 pm</span></p>
+          <p class="msg" data-t>Demo Dental Clinic: message from Mohit Bansal (+91 50000 11644). They want: braces for a daughter of 13. Call back: after 6 pm.</p>
+        </div>
+      </li>
+      <li>
+        <div class="when"><b class="num" data-t>9:40 pm</b><span data-t>After you have closed</span></div>
+        <div class="what"><h3 data-t>It knows what cannot wait</h3><p data-t>When a caller is upset, asks for a person or has something urgent, your team is alerted straight away with a summary. The assistant itself gives no medical advice.</p></div>
+        <div class="piece bare">
+          <article class="slip small" aria-label="Phone message" data-t-label>
+            <div class="top"><h4 data-t>Rakesh Jain</h4><small class="num" data-t>9:41 pm</small></div>
+            <dl><dt data-t>Needs</dt><dd data-t>To speak to the doctor now. Face swollen after a tooth was removed yesterday</dd></dl>
+            <ul class="marks"><li class="urgent"><i data-icon="alert" data-size="18"></i><span data-t>Urgent</span></li><li><i data-icon="check" data-size="18"></i><span data-t>Team alerted</span></li></ul>
+          </article>
+        </div>
+      </li>
+      <li>
+        <div class="when"><b data-t>On the 1st</b><span data-t>Every month</span></div>
+        <div class="what"><h3 data-t>It tells you what you paid for</h3><p data-t>A short report on WhatsApp, and the whole of it in your portal: calls answered, how many came while you were closed, appointments, messages, minutes used.</p></div>
+        <div class="piece report">
+          <h4 data-t>Report for November</h4>
+          <dl>
+            <div><dt data-t>Calls answered</dt><dd class="num">187</dd></div>
+            <div><dt data-t>Came in while closed</dt><dd class="num">64</dd></div>
+            <div><dt data-t>Appointments booked</dt><dd class="num">39</dd></div>
+            <div class="wait"><dt data-t>Messages waiting for an answer</dt><dd class="num">3</dd></div>
+          </dl>
+        </div>
+      </li>
+    </ol>
+    <p class="look"><span data-t>All of this is in your own portal. You can walk through one now, filled with example data.</span> <a class="btn quiet" href="/portal/example" data-t>Look around the client portal</a></p>
+  </div>
+</section>
+
+<section class="band" id="trades">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 data-t>One assistant, trained for your kind of business</h2>
+      <p data-t>Pick your trade to hear how the assistant opens a call, and which calls it can take off your team's hands.</p>
     </div>
     <div class="trades">
-      <div role="tablist" aria-label="Type of business" id="tabs"></div>
+      <div role="tablist" aria-label="Type of business" data-t-label class="picks" id="tabs"></div>
       <div class="trade-panel" id="panel" role="tabpanel" tabindex="0">
-        <p class="muted">Loading examples.</p>
+        <p class="muted" data-t>Loading examples.</p>
       </div>
-    </div>
-  </div>
-</section>
-
-<section id="steps">
-  <div class="wrap">
-    <div class="sec-head">
-      <h2>From first conversation to first answered call in about a week</h2>
-    </div>
-    <ol class="steps">
-      <li><h3>Tell us how you work</h3><p>Your hours, services, prices you are happy to share, and the questions callers ask most. One short form.</p></li>
-      <li><h3>We build your assistant</h3><p>Its script, voice and language, your phone number, and the WhatsApp messages it sends after a call.</p></li>
-      <li><h3>You test it on your own phone</h3><p>Call it, argue with it, try to confuse it. We tune the wording until it sounds like your front desk.</p></li>
-      <li><h3>It starts answering</h3><p>See every call, summary and lead in your portal. One GST invoice a month.</p></li>
-    </ol>
-  </div>
-</section>
-
-<section class="band" id="rules">
-  <div class="wrap">
-    <div class="sec-head">
-      <h2>Built for Indian calling rules, so you never have to think about them</h2>
-      <p>The assistant will not place a call the rules do not allow. These limits are enforced by the software itself, on every call.</p>
-    </div>
-    <div class="rules">
-      <div><h3>Calls only in permitted hours</h3><p id="rule-window">Outgoing calls are made only inside the calling hours set for this service, and loan reminders inside the shorter hours kept for lenders.</p></div>
-      <div><h3>Says it is an AI, every time</h3><p>The first sentence of every call tells the person they are speaking to an AI assistant and that the call may be recorded.</p></div>
-      <div><h3>"Stop calling" means stop</h3><p id="rule-stop">If someone asks not to be called, the assistant ends the call. Their number is blocked as soon as the call's result reaches us, a moment after the call ends, and stays blocked until they ask for it to be removed.</p></div>
-      <div><h3>Marketing calls need consent</h3><p>Sales and follow-up calls go only to people who agreed to be contacted, under your own DLT registration. Reminders to existing customers are kept separate.</p></div>
-      <div><h3>Your customers' data stays yours</h3><p id="rule-retain">After the retention period the service erases its transcript and summary of each call and its link to the recording. The recording itself is held by the voice provider, under that provider's own retention setting. You can see or erase everything this service holds about any phone number.</p></div>
-      <div><h3>A person is one step away</h3><p>When a caller is upset, asks for a human, or has something urgent, your team is alerted straight away with a summary.</p></div>
     </div>
   </div>
 </section>
@@ -114,56 +165,158 @@
 <section id="pricing">
   <div class="wrap">
     <div class="sec-head">
-      <h2>Plans</h2>
-      <p>Pay for the minutes your assistant spends on calls. Unanswered calls cost nothing.</p>
+      <h2 data-t>What does a missed call cost you?</h2>
+      <p data-t>Put in your own numbers and hold the result against the price of a plan.</p>
     </div>
-    <table class="plans" id="plans">
-      <thead><tr><th scope="col"><span class="sr">Feature</span></th>
-        <th scope="col">Reception<span class="price num">₹6,000 <span class="per">a month</span></span></th>
-        <th scope="col" class="pick">Growth<span class="price num">₹16,000 <span class="per">a month</span></span></th>
-        <th scope="col">Scale<span class="price num">₹40,000 <span class="per">a month</span></span></th></tr></thead>
-      <tbody>
-        <tr><th scope="row">Call minutes included</th><td data-plan="Reception" class="num">500</td><td data-plan="Growth" class="num pick">1,500</td><td data-plan="Scale" class="num">4,000</td></tr>
-        <tr><th scope="row">Each extra minute</th><td data-plan="Reception" class="num">₹15</td><td data-plan="Growth" class="num pick">₹12</td><td data-plan="Scale" class="num">₹10</td></tr>
-        <tr><th scope="row">One-time setup</th><td data-plan="Reception" class="num">₹15,000</td><td data-plan="Growth" class="num pick">₹30,000</td><td data-plan="Scale" class="num">₹60,000</td></tr>
-        <tr><th scope="row">Kinds of call it handles</th><td data-plan="Reception">Up to 3</td><td data-plan="Growth" class="pick">Up to 7</td><td data-plan="Scale">All of them</td></tr>
-        <tr><th scope="row">Suits</th><td data-plan="Reception">A single clinic, office or shop that misses calls</td><td data-plan="Growth" class="pick">A busy front desk plus reminders and follow-ups</td><td data-plan="Scale">High call volumes: lenders, online stores, multi-branch</td></tr>
-      </tbody>
-    </table>
-    <p class="fine">Prices exclude 18% GST. Minimum term is 3 months. WhatsApp messages go out from your own WhatsApp Business account.</p>
+    <form class="calc" id="calc" novalidate>
+      <div class="asks">
+        <div class="field"><label for="c-missed" data-t>Calls you miss in a week</label><input id="c-missed" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="10"></div>
+        <div class="field"><label for="c-buy" data-t>Of ten such callers, how many would have become customers?</label><div class="slide"><input id="c-buy" type="range" min="0" max="10" step="1" value="2"><output for="c-buy" class="num" id="c-buy-out">2</output></div></div>
+        <div class="field"><label for="c-worth" data-t>What one customer is worth to you, in rupees</label><input id="c-worth" type="text" inputmode="numeric" maxlength="7" autocomplete="off" value="1500"></div>
+      </div>
+      <div class="sum">
+        <p class="whose" id="c-whose" data-t>Example figures. Change them to yours.</p>
+        <div class="bars" role="status">
+          <p class="lost"><span data-t>Missed calls, in a month</span><b class="num" id="c-sum">₹12,000</b><i style="--w:100%"></i></p>
+          <p class="cost"><span id="c-plan">Reception plan, a month</span><b class="num" id="c-price">₹6,000</b><i style="--w:50%"></i></p>
+        </div>
+        <p id="c-says"></p>
+        <p class="fine" data-t>An estimate from these figures, with four weeks to a month. It is not a promise: not every caller will book. Plan prices are before 18% GST and the one-time setup.</p>
+      </div>
+    </form>
+
+    <div class="sec-head plans-head">
+      <h2 data-t>Plans</h2>
+      <p data-t>Pay for the minutes your assistant spends on calls. Unanswered calls cost nothing.</p>
+    </div>
+    <div class="plans" id="plans">
+      <article data-tier="reception">
+        <h3>Reception</h3>
+        <p class="suits" data-t>A single clinic, office or shop that misses calls</p>
+        <p class="price num"><b data-f="monthly">₹6,000</b> <span data-t>a month</span></p>
+        <dl>
+          <div><dt data-t>Call minutes included</dt><dd class="num" data-f="minutes">500</dd></div>
+          <div><dt data-t>Each extra minute</dt><dd class="num" data-f="extra">₹15</dd></div>
+          <div><dt data-t>One-time setup</dt><dd class="num" data-f="setup">₹15,000</dd></div>
+          <div><dt data-t>Kinds of call it handles</dt><dd data-f="kinds">Up to 3</dd></div>
+        </dl>
+      </article>
+      <article data-tier="growth" class="usual">
+        <p class="mark" data-t>The usual choice</p>
+        <h3>Growth</h3>
+        <p class="suits" data-t>A busy front desk plus reminders and follow-ups</p>
+        <p class="price num"><b data-f="monthly">₹16,000</b> <span data-t>a month</span></p>
+        <dl>
+          <div><dt data-t>Call minutes included</dt><dd class="num" data-f="minutes">1,500</dd></div>
+          <div><dt data-t>Each extra minute</dt><dd class="num" data-f="extra">₹12</dd></div>
+          <div><dt data-t>One-time setup</dt><dd class="num" data-f="setup">₹30,000</dd></div>
+          <div><dt data-t>Kinds of call it handles</dt><dd data-f="kinds">Up to 7</dd></div>
+        </dl>
+      </article>
+      <article data-tier="scale">
+        <h3>Scale</h3>
+        <p class="suits" data-t>High call volumes: online stores, several branches</p>
+        <p class="price num"><b data-f="monthly">₹40,000</b> <span data-t>a month</span></p>
+        <dl>
+          <div><dt data-t>Call minutes included</dt><dd class="num" data-f="minutes">4,000</dd></div>
+          <div><dt data-t>Each extra minute</dt><dd class="num" data-f="extra">₹10</dd></div>
+          <div><dt data-t>One-time setup</dt><dd class="num" data-f="setup">₹60,000</dd></div>
+          <div><dt data-t>Kinds of call it handles</dt><dd data-f="kinds">All of them</dd></div>
+        </dl>
+      </article>
+    </div>
+    <p class="fine" id="plan-terms">Prices exclude 18% GST. Setup and the first month are paid in advance, and the minimum term is 3 months. The first month counts as a full calendar month, whatever day you start. The assistant's phone number is included; your own phone company may charge for the calls you forward to it. Automatic WhatsApp messages to your own customers are an extra: they need your own WhatsApp Business account.</p>
   </div>
 </section>
 
-<section class="band" id="ask">
-  <div class="wrap ask">
-    <div class="side">
-      <h2>Hear it handle a call for your business</h2>
-      <p>Leave your number. We will call you, show you a live call in your trade, and tell you honestly whether it fits.</p>
+<section class="band" id="steps">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 data-t>From first conversation to first answered call in about a week</h2>
     </div>
-    <form id="lead" novalidate>
-      <div class="two">
-        <div class="field"><label for="f-name">Your name</label><input id="f-name" name="name" autocomplete="name" required></div>
-        <div class="field"><label for="f-phone">Mobile number</label><input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="98290 12345" required></div>
-      </div>
-      <div class="two">
-        <div class="field"><label for="f-biz">Business name</label><input id="f-biz" name="business" autocomplete="organization"></div>
-        <div class="field"><label for="f-trade">Type of business</label><select id="f-trade" name="vertical"><option value="">Choose one</option></select></div>
-      </div>
-      <div class="hp" aria-hidden="true"><label for="f-web">Website</label><input id="f-web" name="website" tabindex="-1" autocomplete="off"></div>
-      <label class="consent"><input type="checkbox" name="consent" id="f-consent" required><span id="consent-text">I agree to be contacted by phone and WhatsApp, including by an automated AI assistant, about this enquiry. I can opt out at any time.</span></label>
-      <div><button class="btn" type="submit" id="send">Request a demo</button></div>
-      <p role="status" id="lead-status"></p>
-    </form>
+    <ol class="steps">
+      <li><h3 data-t>Tell us how you work</h3><p data-t>Your hours, services, prices you are happy to share, and the questions callers ask most. One short form.</p></li>
+      <li><h3 data-t>We build your assistant</h3><p data-t>Its script, voice and language, its phone number, your diary, and the WhatsApp messages you get after a call.</p></li>
+      <li><h3 data-t>You test it on your own phone</h3><p data-t>Call it, argue with it, try to confuse it. We tune the wording until it sounds like your front desk.</p></li>
+      <li><h3 data-t>It starts answering</h3><p data-t>See every call, summary and lead in your portal. One GST invoice a month.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="rules">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 data-t>Built around the Indian calling rules</h2>
+      <p data-t>These limits are part of the software and hold for every call it makes. Three things stay with you: asking people before you ring them with an offer, your DLT registration for such calls, and telling your phone company that the calls are automated. We show you how.</p>
+    </div>
+    <div class="folds rules">
+      <details open><summary><h3 data-t>Calls only in permitted hours</h3></summary><p id="rule-window">Outgoing calls are made only inside the calling hours set for this service, and loan reminders inside the shorter hours kept for lenders.</p></details>
+      <details open><summary><h3 data-t>Says it is an AI, every time</h3></summary><p data-t>The first sentence of every call tells the person they are speaking to an AI assistant and that the call may be recorded.</p></details>
+      <details open><summary><h3 data-t>"Stop calling" means stop</h3></summary><p id="rule-stop">If someone asks not to be called, the assistant ends the call. Their number is blocked as soon as the call's result reaches us, a moment after the call ends, and stays blocked until they ask for it to be removed.</p></details>
+      <details open><summary><h3 data-t>Marketing calls need consent</h3></summary><p data-t>Sales and follow-up calls go only to people who agreed to be contacted, under your own DLT registration. Reminders to existing customers are kept separate.</p></details>
+      <details open><summary><h3 data-t>Your customers' data stays yours</h3></summary><p id="rule-retain">After the retention period the service erases its transcript and summary of each call and its link to the recording. The recording itself is held by the voice provider, under that provider's own retention setting. You can see or erase everything this service holds about any phone number.</p></details>
+      <details open><summary><h3 data-t>A person is one step away</h3></summary><p data-t>When a caller is upset, asks for a human, or has something urgent, your team is alerted straight away with a summary.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="questions">
+  <div class="wrap narrow">
+    <div class="sec-head"><h2 data-t>What owners ask us</h2><p><span data-t>Something else? Leave your number and ask us.</span> <a href="#ask" data-t>Go to the form</a></p></div>
+    <div class="folds faq">
+      <details><summary><h3 data-t>Will callers know that it is an AI?</h3></summary><p data-t>Yes. The first sentence of every call says so, and that the call may be recorded. A caller can ask for a person at any time; the request goes to your team and stays on your follow-up list until somebody has dealt with it.</p></details>
+      <details><summary><h3 data-t>Do I have to change my phone number?</h3></summary><p data-t>No. You keep your number and forward calls from it to the assistant: always, or only when you are busy or do not answer.</p></details>
+      <details><summary><h3 data-t>What happens when it does not know the answer?</h3></summary><p data-t>It answers only from the facts you gave us. For anything else it says that your team will confirm, and notes the question. It names a price only if it is on your list, and it gives no medical, legal, tax or financial advice.</p></details>
+      <details><summary><h3 data-t>Which languages does it speak?</h3></summary><p data-t>Hindi, the Hinglish people really speak on the phone, and English.</p></details>
+      <details><summary><h3 data-t>Does it make mistakes?</h3></summary><p data-t>It can mishear a word now and then, as people do on a bad line. In the first weeks we read the conversations with you and correct the facts it works from.</p></details>
+      <details><summary><h3 data-t>Can it change an appointment that is already in the diary?</h3></summary><p data-t>No. It books new appointments, in the hours you have opened. If someone wants to move or cancel an earlier one, it notes the wish and your team does it.</p></details>
+      <details><summary><h3 data-t>What does it cost?</h3></summary><p id="q-cost">From ₹6,000 a month with 500 call minutes, plus a one-time setup from ₹15,000. Prices exclude 18% GST.</p></details>
+      <details><summary><h3 data-t>Can I try it before I pay?</h3></summary><p id="q-trial">Yes. A free trial has 100 call minutes in all, with your own callers. After that you decide.</p></details>
+      <details><summary><h3 data-t>Can I stop again?</h3></summary><p id="q-stop">Yes. The minimum term is 3 months. After that it runs from month to month, and you can end it with 30 days' written notice.</p></details>
+      <details><summary><h3 data-t>What happens to what my callers say?</h3></summary><p><span id="q-data">After 90 days this service erases the transcript, the summary, the caller's name and its link to the recording. The recording is held by the voice provider, under its own retention setting. Personal data is not sold or used for advertising.</span> <a href="/privacy" data-t>Read the privacy notice</a></p></details>
+    </div>
   </div>
 </section>
 </main>
 
+<div class="wall foot">
+<div class="tiles" aria-hidden="true"></div>
+<section id="ask">
+  <div class="wrap ask">
+    <div class="side">
+      <h2 data-t>Hear it handle a call for your business</h2>
+      <p data-t>Leave your number. We will call you, show you a live call in your trade, and tell you honestly whether it fits.</p>
+      <p class="ring" data-ring hidden><span data-t>Or ring our own assistant, day or night:</span> <a class="num" data-ring-to></a></p>
+      <p id="wa-side" hidden><a class="btn off-wall" data-wa><i data-icon="chat"></i><span data-t>Ask us on WhatsApp</span></a></p>
+    </div>
+    <form id="lead" novalidate>
+      <div class="two">
+        <div class="field"><label for="f-name" data-t>Your name</label><input id="f-name" name="name" autocomplete="name" required aria-describedby="lead-status"></div>
+        <div class="field"><label for="f-phone" data-t>Mobile number</label><input id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="98290 12345" required aria-describedby="lead-status"></div>
+      </div>
+      <div class="two">
+        <div class="field"><label for="f-biz" data-t>Business name</label><input id="f-biz" name="business" autocomplete="organization"></div>
+        <div class="field"><label for="f-trade" data-t>Type of business</label><select id="f-trade" name="vertical"><option value="" data-t>Choose one</option></select></div>
+      </div>
+      <div class="hp" aria-hidden="true"><label for="f-web">Website</label><input id="f-web" name="website" tabindex="-1" autocomplete="off"></div>
+      <label class="consent"><input type="checkbox" name="consent" id="f-consent" required aria-describedby="lead-status"><span><span id="consent-hi" lang="hi" hidden></span><span id="consent-text" lang="en">I agree to be contacted by phone and WhatsApp, including by an automated AI assistant, about this enquiry. I can opt out at any time.</span></span></label>
+      <div><button class="btn" type="submit" id="send" data-t>Request a demo</button></div>
+      <p role="status" id="lead-status"></p>
+    </form>
+  </div>
+</section>
+
 <footer>
   <div class="wrap">
     <span id="foot-name">The Consulting Crew, Jaipur</span>
-    <span><a href="/privacy">Privacy notice</a> &nbsp; <a href="/portal">Client sign in</a></span>
+    <span class="links"><a href="#steps" data-t>Getting started</a><a href="#rules" data-t>Calling rules</a><a href="/privacy" data-t>Privacy notice</a><a href="/terms" data-t>Terms in short</a><a href="/portal/example" data-t>Example portal</a><a href="/portal" data-t>Client sign in</a></span>
   </div>
 </footer>
-<script src="/assets/site.js" defer></script>
+</div>
+
+<div class="dock" id="dock" inert>
+  <a class="btn" href="#ask" data-t>Request a demo</a>
+  <a class="btn quiet" data-wa hidden><i data-icon="chat"></i><span>WhatsApp</span></a>
+</div>
 </body>
 </html>

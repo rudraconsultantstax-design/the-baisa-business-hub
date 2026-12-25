@@ -1,113 +1,208 @@
-// Marketing site behaviour. No third-party scripts; all text is inserted with textContent.
-const $ = (s, r = document) => r.querySelector(s);
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); for (const k of kids) n.append(k); return n; };
+// The website. No third-party scripts; every word that comes from the server goes in as text. Hindi is fetched only when
+// somebody reads it (hindi.js), and is looked up by the English sentence, so a new sentence is English until it is there.
+import { icon } from '/assets/icons.js';
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k != null && k !== '')); return n; };
 const inr = (n) => '₹' + Number(n).toLocaleString('en-IN');
-const hour = (h) => (h === 0 || h === 24 ? '12 midnight' : h === 12 ? '12 noon' : h < 12 ? `${h} am` : `${h - 12} pm`);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const n of $$('[data-icon]')) n.replaceWith(icon(n.dataset.icon, Number(n.dataset.size) || 20));
 
-// ---- the example call, then the message slip ----
-(function playCall() {
-  const call = $('#call'), lines = [...document.querySelectorAll('#lines .line')], slip = $('#slip'), time = $('#call-time'), state = $('#call-state'), replay = $('#replay');
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let timers = [];
-  const fmt = (s) => `0:${String(s).padStart(2, '0')}`;
-  function finish() { call.classList.remove('ringing'); state.textContent = 'Call ended'; time.textContent = fmt(48); slip.classList.add('on'); replay.hidden = false; }
-  function run() {
-    timers.forEach(clearTimeout); timers = [];
-    lines.forEach((l) => l.classList.remove('on')); slip.classList.remove('on'); replay.hidden = true;
-    call.classList.add('ringing'); state.textContent = 'Incoming call'; time.textContent = fmt(0);
-    if (reduce) { lines.forEach((l) => l.classList.add('on')); return finish(); }
-    const at = [900, 3400, 5400, 7000, 8800, 11600]; // when each line is spoken
-    lines.forEach((l, i) => timers.push(setTimeout(() => { if (i === 0) state.textContent = 'Answered by the assistant'; l.classList.add('on'); time.textContent = fmt(Math.round((i + 1) * 8)); }, at[i])));
-    timers.push(setTimeout(finish, 13200));
+// ---- two languages ----
+let lang = 'en', words = {};
+const fill = (s, v) => s.replace(/\{(\w+)\}/g, (raw, k) => (k in v ? v[k] : raw));
+const t = (english, v = {}) => fill((lang === 'hi' && words[english]) || english, v);
+// data-t="..." names another sentence to look up, where one English word has two in Hindi.
+const still = $$('[data-t]').map((n) => [n, n.textContent.replace(/\s+/g, ' ').trim(), n.dataset.t]), labels = $$('[data-t-label]').map((n) => [n, n.getAttribute('aria-label')]);
+const redraw = []; // the parts that are drawn from the server's figures draw themselves again in the other language
+async function read(to) {
+  if (to === 'hi' && !words.hour) { try { const m = await import('/assets/hindi.js'); words = { ...m.HINDI, hour: m.hour }; } catch { return; } }
+  lang = to; document.documentElement.lang = to === 'hi' ? 'hi' : 'en-IN';
+  for (const [n, s, as] of still) n.textContent = (lang === 'hi' && words[as]) || t(s);
+  for (const [n, s] of labels) n.setAttribute('aria-label', t(s));
+  for (const b of $$('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === to));
+  for (const f of redraw) f();
+}
+const store = { get: () => { try { return localStorage.getItem('site-language'); } catch { return null; } }, set: (v) => { try { localStorage.setItem('site-language', v); } catch { /* a private window: asked again next time */ } } };
+for (const b of $$('[data-lang]')) b.addEventListener('click', () => { store.set(b.dataset.lang); read(b.dataset.lang); });
+
+// ---- the example call: it is there to be read, and can be played ----
+(function theCall() {
+  const box = $('#call'), lines = $$('.line', box), slip = $('#slip'), state = $('#call-state'), time = $('#call-time'), replay = $('#replay');
+  const facts = $$('dd>span', slip), marks = $('.marks', slip), AT = [600, 3600, 5600, 7200, 9000, 12200], NOTED = { 1: [1], 3: [0], 4: [2] }; // which line gives which line of the message
+  let timers = [], end = null;
+  const say = (s) => { state.textContent = t(s); };
+  function stop() { timers.forEach(clearTimeout); timers = []; box.classList.remove('playing', 'ringing'); lines.forEach((l) => l.classList.remove('on')); [...facts, marks].forEach((n) => n.classList.remove('later')); time.textContent = '0:48'; end = null; redrawCall(); }
+  const redrawCall = () => { say(end ? 'Answered by the assistant' : 'The call behind this message'); $('span', replay).textContent = t(end ? 'Stop' : 'Play the call'); $('.icon', replay).replaceWith(icon(end ? 'close' : 'play', 18)); };
+  const wait = (ms, f) => timers.push(setTimeout(f, ms));
+  function play() {
+    end = true; redrawCall(); say('Incoming call'); time.textContent = '0:00';
+    box.classList.add('playing', 'ringing'); [...facts, marks].forEach((n) => n.classList.add('later'));
+    lines.forEach((l, i) => wait(AT[i], () => { if (!i) { say('Answered by the assistant'); box.classList.remove('ringing'); } l.classList.add('on'); time.textContent = `0:${String((i + 1) * 8 - 6).padStart(2, '0')}`; for (const f of NOTED[i] || []) wait(900, () => facts[f].classList.remove('later')); }));
+    wait(14000, stop);
   }
-  replay.addEventListener('click', run);
-  // Start when the call is on screen, not before.
-  if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver((e) => { if (e[0].isIntersecting) { io.disconnect(); run(); } }, { threshold: 0.4 });
-    io.observe(call);
-  } else run();
+  replay.addEventListener('click', () => (end ? stop() : play())); replay.hidden = calm; redraw.push(redrawCall);
 })();
 
-// ---- catalogue-driven sections: trades, plans, rules, form options ----
-const KIND = { inbound: 'answers calls', service: 'reminder', promotional: 'needs consent' };
-function showTrade(v, agents) {
-  const panel = $('#panel');
-  panel.replaceChildren(
-    el('h3', { textContent: v.label }),
-    el('p', { className: 'muted', textContent: `The assistant introduces itself as ${v.persona}. You can rename it.` }),
-    v.sample ? el('p', { className: 'says' }, el('b', { textContent: `Example: ${v.sample.label}, for a business we have called ${v.sample.brand}` }), v.sample.line) : '',
-    el('ul', { className: 'jobs' }, ...v.agents.map((k) => { const a = agents[k]; return el('li', {}, a.label, el('small', { textContent: KIND[a.category] || '' })); })),
-  );
+// ---- the bar at the bottom of a phone: there when neither the button at the top nor the form is in sight ----
+if ('IntersectionObserver' in window) {
+  const dock = $('#dock'), seen = new Map();
+  const io = new IntersectionObserver((all) => { for (const e of all) seen.set(e.target, e.isIntersecting); const up = ![...seen.values()].some(Boolean); dock.classList.toggle('up', up); dock.inert = !up; }, { rootMargin: '-2px' });
+  for (const n of [$('#hero-acts'), $('#ask'), $('#try')]) io.observe(n);
 }
-function plans(tiers) {
-  const t = Object.fromEntries(tiers.map((x) => [x.key, x]));
-  const order = ['reception', 'growth', 'scale'];
-  if (!order.every((k) => t[k])) return;
-  const heads = document.querySelectorAll('#plans thead th .price');
-  order.forEach((k, i) => { heads[i].firstChild.textContent = inr(t[k].monthly) + ' '; });
-  const rows = document.querySelectorAll('#plans tbody tr');
-  const set = (row, f) => order.forEach((k, i) => { rows[row].children[i + 1].textContent = f(t[k]); });
-  set(0, (x) => x.includedMinutes.toLocaleString('en-IN'));
-  set(1, (x) => inr(x.overagePerMin));
-  set(2, (x) => inr(x.setup));
-  set(3, (x) => (x.agentLimit >= 50 ? 'All of them' : `Up to ${x.agentLimit}`));
-}
+// The rules are open where there is room for them, and folded on a phone, where the headline says what matters.
+if (matchMedia('(max-width: 820px)').matches) for (const d of $$('.rules details')) d.open = false;
 
-fetch('/api/public/catalog').then((r) => r.json()).then((c) => {
-  if (!c.ok) return;
+// ---- what a missed call costs, from the visitor's own figures ----
+const calc = { monthly: 6000, setup: 15000, name: 'Reception', touched: false };
+function count() {
+  const number = (id) => Number($(id).value.replace(/[^\d]/g, '')) || 0;
+  const missed = number('#c-missed'), buy = Number($('#c-buy').value), worth = number('#c-worth'), sum = Math.round(missed * buy / 10 * worth * 4), top = Math.max(sum, calc.monthly, 1);
+  $('#c-buy-out').textContent = buy; $('#c-buy').style.setProperty('--at', `${buy * 10}%`);
+  $('#c-sum').textContent = inr(sum); $('#c-price').textContent = inr(calc.monthly); $('#c-plan').textContent = t('{plan} plan, a month', { plan: calc.name });
+  $('.lost i').style.setProperty('--w', `${sum / top * 100}%`); $('.cost i').style.setProperty('--w', `${calc.monthly / top * 100}%`);
+  $('#c-whose').textContent = t(calc.touched ? 'By your figures' : 'Example figures. Change them to yours.');
+  $('#c-says').textContent = !missed || !buy || !worth ? t('Fill in all three to see the sum.') : sum < calc.monthly
+    ? t('That is less than the {plan} plan costs. At this size you do not need it yet, and we would tell you so.', { plan: calc.name })
+    : sum === calc.monthly ? t('That is just what the {plan} plan costs.', { plan: calc.name }) : t('That is {more} a month more than the {plan} plan costs.', { more: inr(sum - calc.monthly), plan: calc.name });
+}
+$('#calc').addEventListener('input', () => { calc.touched = true; count(); });
+$('#calc').addEventListener('submit', (e) => e.preventDefault());
+redraw.push(count); count();
+
+// ---- the parts that come from the catalogue: trades, plans, rules, prices, the form ----
+const KIND = { inbound: 'answers calls', service: 'reminder', promotional: 'needs consent' };
+const SHORT = { clinic: 'Clinic', ca_tax: 'Tax or CA office', ecommerce: 'Online shop', real_estate: 'Property', education: 'Coaching or school', nbfc: 'Lender' };
+let c = null, trade = null, talk = null, chosen = '';
+const nameOf = (v) => t(SHORT[v.key] || v.label);
+// One choice for the whole page: the trade picked in one place is the trade everywhere, also in the form.
+function pickTrade(key, from) {
+  trade = key;
+  const f = $('#f-trade'); if (from && (!f.value || f.value === chosen)) { f.value = key; chosen = f.value; }
+  for (const b of $$('#tabs [role=tab]')) { const on = b.dataset.key === key; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+  showTrade(); if (from !== 'talk') talk?.trade(key);
+}
+function showTrade() {
+  const v = c?.verticals.find((x) => x.key === trade); if (!v) return;
   const agents = Object.fromEntries(c.agents.map((a) => [a.key, a]));
-  const tabs = $('#tabs'), select = $('#f-trade');
-  c.verticals.forEach((v, i) => {
-    const b = el('button', { type: 'button', textContent: v.label, id: `tab-${v.key}` });
-    b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(i === 0)); b.setAttribute('aria-controls', 'panel'); b.tabIndex = i === 0 ? 0 : -1;
-    b.addEventListener('click', () => { tabs.querySelectorAll('[role=tab]').forEach((x) => { x.setAttribute('aria-selected', 'false'); x.tabIndex = -1; }); b.setAttribute('aria-selected', 'true'); b.tabIndex = 0; showTrade(v, agents); });
-    tabs.append(b);
-    select.append(el('option', { value: v.key, textContent: v.label }));
-  });
-  tabs.addEventListener('keydown', (e) => {
-    const all = [...tabs.querySelectorAll('[role=tab]')], i = all.indexOf(document.activeElement);
-    const next = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? all[(i + 1) % all.length] : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? all[(i - 1 + all.length) % all.length] : null;
-    if (next) { e.preventDefault(); next.focus(); next.click(); }
-  });
-  if (c.verticals[0]) showTrade(c.verticals[0], agents);
-  plans(c.tiers);
+  $('#panel').setAttribute('aria-labelledby', `tab-${v.key}`);
+  $('#panel').replaceChildren(
+    el('div', {}, el('h3', { textContent: t(v.label) }), el('p', { className: 'muted', textContent: t('The assistant introduces itself as {name}. You can rename it.', { name: t(v.persona) }) }),
+      v.sample ? el('p', { className: 'line-said', textContent: t(v.sample.line) }) : null, v.sample ? el('small', { className: 'eg', textContent: t('Example: {call}, for a business we have called {brand}', { call: t(v.sample.label), brand: t(v.sample.brand) }) }) : null),
+    el('ul', { className: 'jobs' }, ...v.agents.filter((k) => agents[k]).map((k) => el('li', {}, t(agents[k].label), el('small', { textContent: KIND[agents[k].category] ? t(KIND[agents[k].category]) : '' })))));
+}
+const hour = (h) => (lang === 'hi' ? words.hour(h) : h === 0 || h === 24 ? '12 midnight' : h === 12 ? '12 noon' : h < 12 ? `${h} am` : `${h - 12} pm`);
+function drawCatalogue() {
+  if (!c) return;
+  for (const b of $$('#tabs [role=tab]')) b.textContent = nameOf(c.verticals.find((v) => v.key === b.dataset.key));
+  for (const o of $$('#f-trade option[value]:not([value=""])')) o.textContent = t(c.verticals.find((v) => v.key === o.value).label);
+  showTrade();
+  // Plans. The words for whom a plan is stay on the page; every figure is the server's.
+  const tiers = Object.fromEntries((c.tiers || []).map((x) => [x.key, x])), months = c.minTermMonths || 3;
+  for (const card of $$('#plans article')) {
+    const x = tiers[card.dataset.tier]; if (!x) { card.hidden = true; continue; }
+    const set = (f, s) => { $(`[data-f=${f}]`, card).textContent = s; };
+    set('monthly', inr(x.monthly)); set('minutes', x.includedMinutes.toLocaleString('en-IN')); set('extra', inr(x.overagePerMin)); set('setup', inr(x.setup));
+    set('kinds', x.agentLimit >= 50 ? t('All of them') : t('Up to {n}', { n: x.agentLimit }));
+  }
+  $('#plan-terms').textContent = t('Prices exclude 18% GST. Setup and the first month are paid in advance, and the minimum term is {n} months. The first month counts as a full calendar month, whatever day you start. The assistant\'s phone number is included; your own phone company may charge for the calls you forward to it. Automatic WhatsApp messages to your own customers are an extra: they need your own WhatsApp Business account.', { n: months });
+  $('#q-stop').textContent = t('Yes. The minimum term is {n} months. After that it runs from month to month, and you can end it with 30 days\' written notice.', { n: months });
+  const small = (c.tiers || []).reduce((a, b) => (!a || b.monthly < a.monthly ? b : a), null);
+  if (small) {
+    Object.assign(calc, { monthly: small.monthly, setup: small.setup, name: small.name || $(`#plans [data-tier=${small.key}] h3`)?.textContent || calc.name }); count();
+    $('#q-cost').textContent = t('From {price} a month with {minutes} call minutes, plus a one-time setup from {setup}. Prices exclude 18% GST.', { price: inr(small.monthly), minutes: small.includedMinutes.toLocaleString('en-IN'), setup: inr(small.setup) });
+  }
+  if (c.trialMinutes) $('#q-trial').textContent = t('Yes. A free trial has {n} call minutes in all, with your own callers. After that you decide.', { n: c.trialMinutes });
   // Calling hours as the software applies them, read from the catalogue: the general hours, and for loan reminders
   // the narrower of those and the hours kept for lenders (the trade that has the EMI reminder). No hour is written
   // here as a number of its own, so the page cannot say one thing while the dialer does another.
-  const w = c.window;
+  const w = c.window, rule = (id, s) => { $(id).textContent = s; };
   if (w && Number.isFinite(w.start) && Number.isFinite(w.end)) {
     const lender = c.verticals.find((v) => v.callWindow && v.agents.includes('emi_reminder'));
     const from = lender ? Math.max(w.start, lender.callWindow.start) : w.start, to = lender ? Math.min(w.end, lender.callWindow.end) : w.end;
     const allDay = w.end - w.start >= 24, shorter = to > from && (from !== w.start || to !== w.end);
-    $('#rule-window').textContent = (allDay ? 'On this service outgoing calls can be placed at any hour' : `Outgoing calls are made between ${hour(w.start)} and ${hour(w.end)}`)
-      + (shorter ? `${allDay ? ', but' : ', and'} loan reminders only between ${hour(from)} and ${hour(to)}` : '') + ', India time.';
-  }
-  // A do-not-call request stays until the person asks for it to be removed (the text already on the page).
-  // A number of days is promised only when the server is set to one. The block itself is made when the call's
-  // result arrives, a moment after the call ends: the page says that, not "at once".
-  if (!c.suppressionNeverExpires && Number(c.suppressionDays) > 0) $('#rule-stop').textContent = `If someone asks not to be called, the assistant ends the call. Their number is blocked as soon as the call's result reaches us, a moment after the call ends, and stays blocked for ${c.suppressionDays} days.`;
+    rule('#rule-window', t(allDay ? (shorter ? 'On this service outgoing calls can be placed at any hour, but loan reminders only between {c} and {d}, India time.' : 'On this service outgoing calls can be placed at any hour, India time.')
+      : shorter ? 'Outgoing calls are made between {a} and {b}, and loan reminders only between {c} and {d}, India time.' : 'Outgoing calls are made between {a} and {b}, India time.', { a: hour(w.start), b: hour(w.end), c: hour(from), d: hour(to) }));
+  } else rule('#rule-window', t('Outgoing calls are made only inside the calling hours set for this service, and loan reminders inside the shorter hours kept for lenders.'));
+  // A do-not-call request stays until the person asks for it to be removed. A number of days is promised only when the
+  // server is set to one. The block itself is made when the call's result arrives, a moment after the call ends: the
+  // page says that, not "at once".
+  const days = !c.suppressionNeverExpires && Number(c.suppressionDays) > 0;
+  rule('#rule-stop', t(days ? "If someone asks not to be called, the assistant ends the call. Their number is blocked as soon as the call's result reaches us, a moment after the call ends, and stays blocked for {n} days."
+    : "If someone asks not to be called, the assistant ends the call. Their number is blocked as soon as the call's result reaches us, a moment after the call ends, and stays blocked until they ask for it to be removed.", { n: c.suppressionDays }));
   // What the software itself erases, and what it does not hold: the audio stays with the voice provider.
-  if (c.retentionDays) $('#rule-retain').textContent = `After ${c.retentionDays} days the service erases its transcript and summary of each call and its link to the recording. The recording itself is held by the voice provider, under that provider's own retention setting. You can see or erase everything this service holds about any phone number.`;
+  const span = c.retentionDays ? t('{n} days', { n: c.retentionDays }) : t('the retention period');
+  rule('#rule-retain', t("After {span} the service erases its transcript and summary of each call and its link to the recording. The recording itself is held by the voice provider, under that provider's own retention setting. You can see or erase everything this service holds about any phone number.", { span }));
+  rule('#q-data', t("After {span} this service erases the transcript, the summary, the caller's name and its link to the recording. The recording is held by the voice provider, under its own retention setting. Personal data is not sold or used for advertising.", { span }));
+  // What is kept as the proof of consent is the English sentence, so that one stays on the page in Hindi too.
   if (c.consentText) $('#consent-text').textContent = c.consentText;
-  if (c.seller?.name) { $('#brand').textContent = c.seller.name; $('#foot-name').textContent = [c.seller.name, c.seller.phone, c.seller.email].filter(Boolean).join(', '); }
-}).catch(() => { $('#panel').replaceChildren(el('p', { className: 'muted', textContent: 'Examples could not be loaded. Request a demo and we will show you a live call.' })); });
+  const inHindi = lang === 'hi' && words[$('#consent-text').textContent]; $('#consent-hi').hidden = !inHindi; $('#consent-hi').textContent = inHindi || '';
+  $('#consent-text').firstChild.data = (inHindi ? t('In English:') + ' ' : '') + (c.consentText || $('#consent-text').textContent);
+  const s = c.seller || {};
+  if (s.name) {
+    $('#brand').textContent = s.name; for (const n of $$('[data-seller]')) n.textContent = lang === 'hi' ? t(s.name) : s.name;
+    $('#foot-name').textContent = [s.name, s.phone, s.email].filter(Boolean).join(', ');
+    document.title = `${t('AI phone receptionist for Indian businesses')} | ${s.name}`;
+  }
+  // Our own number is there only when the server is told to show it (SITE_SHOW_LINE): every call to it costs something.
+  if (c.line?.phone) { const n = c.line.phone, said = n.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2'); for (const a of $$('[data-ring-to]')) { a.href = `tel:${n}`; a.textContent = said; } for (const p of $$('[data-ring]')) p.hidden = false; }
+  const digits = String(s.phone || '').replace(/\D/g, '').replace(/^0+/, ''), to = digits.length === 10 ? `91${digits}` : digits;
+  if (to.length >= 11) { for (const a of $$('[data-wa]')) { a.href = `https://wa.me/${to}?text=${encodeURIComponent(t('Namaste, I would like to hear the AI receptionist for my business.'))}`; a.rel = 'noopener'; a.hidden = false; } $('#wa-side').hidden = false; }
+}
+redraw.push(drawCatalogue);
 
-// ---- demo request form ----
+const failed = () => { $('#panel').replaceChildren(el('p', { className: 'muted', textContent: t('Examples could not be loaded. Request a demo and we will show you a live call.') })); };
+fetch('/api/public/catalog').then((r) => r.json()).then((got) => {
+  if (!got.ok) return failed();
+  c = got; const tabs = $('#tabs'), select = $('#f-trade'), order = Object.keys(SHORT), rank = (v) => (order.includes(v.key) ? order.indexOf(v.key) : 99);
+  const list = [...c.verticals].sort((a, b) => rank(a) - rank(b));
+  for (const v of list) {
+    const b = el('button', { type: 'button', id: `tab-${v.key}` }); b.dataset.key = v.key;
+    b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'panel'); b.addEventListener('click', () => pickTrade(v.key, 'tabs')); tabs.append(b);
+    select.append(el('option', { value: v.key }));
+  }
+  tabs.addEventListener('keydown', (e) => {
+    const all = $$('[role=tab]', tabs), i = all.indexOf(document.activeElement);
+    const next = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? all[(i + 1) % all.length] : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? all[(i - 1 + all.length) % all.length] : null;
+    if (next) { e.preventDefault(); next.focus(); next.click(); }
+  });
+  drawCatalogue(); if (list[0]) pickTrade(list[0].key);
+  tryIt(list);
+}).catch(failed);
+
+// ---- "talk to it": only where the server has it switched on ----
+async function tryIt(list) {
+  try {
+    const { mountTry } = await import('/assets/try.js');
+    talk = await mountTry({ root: $('#try'), t, el, icon, hindiTime: (h, m) => (lang === 'hi' ? words.hour(h, m) : null), trades: list.map((v) => ({ key: v.key, name: () => nameOf(v) })), trade, onTrade: (k) => pickTrade(k, 'talk') });
+  } catch { talk = null; }
+  if (!talk) return;
+  redraw.push(talk.draw); for (const n of $$('[data-try]')) n.hidden = false;
+  const second = $('#second'); second.href = '#try'; still.find(([n]) => n === second)[1] = 'Talk to it now'; second.textContent = t('Talk to it now');
+}
+
+// ---- the request for a demo ----
 $('#lead').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target, status = $('#lead-status'), send = $('#send');
-  const say = (text, cls) => { status.textContent = text; status.className = cls; };
+  const say = (text, cls, v) => { status.textContent = t(text, v); status.className = cls; };
+  const wrong = (box, text) => { box.setAttribute('aria-invalid', 'true'); box.focus(); say(text, 'err'); };
+  for (const n of [f.name, f.phone, f.consent]) n.removeAttribute('aria-invalid');
   const data = { name: f.name.value.trim(), phone: f.phone.value.trim(), business: f.business.value.trim(), vertical: f.vertical.value, website: f.website.value, consent: f.consent.checked, callMe: true };
-  if (data.name.length < 2) { f.name.focus(); return say('Enter your name.', 'err'); }
-  if (data.phone.replace(/\D/g, '').length < 10) { f.phone.focus(); return say('Enter a 10-digit mobile number.', 'err'); }
-  if (!data.consent) { f.consent.focus(); return say('Tick the box so we are allowed to call you.', 'err'); }
+  if (data.name.length < 2) return wrong(f.name, 'Enter your name.');
+  if (data.phone.replace(/\D/g, '').length < 10) return wrong(f.phone, 'Enter a 10-digit mobile number.');
+  if (!data.consent) return wrong(f.consent, 'Tick the box so we are allowed to call you.');
   send.disabled = true; say('Sending your request.', '');
   try {
     const r = await fetch('/api/public/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
     const j = await r.json();
     if (r.status === 429) say('Too many requests from this connection. Try again in a minute.', 'err');
-    else if (!j.ok) say(j.error || 'That did not go through. Check the details and try again.', 'err');
-    else { say(j.message || 'Request received. We will call you shortly.', 'ok'); f.reset(); }
+    else if (!j.ok) say((r.status < 500 && j.error) || 'That did not go through. Check the details and try again.', 'err'); // what went wrong inside the server says nothing to a visitor
+    else if (j.hours) { say('We call between {a} and {b}, India time. Our team will call you then.', 'ok', { a: hour(j.hours.start), b: hour(j.hours.end) }); f.reset(); chosen = ''; }
+    else { say(j.message || 'Request received. We will call you shortly.', 'ok'); f.reset(); chosen = ''; }
   } catch { say('No connection. Check your internet and try again.', 'err'); }
-  send.disabled = false;
+  send.disabled = false; if (document.activeElement === document.body) send.focus({ preventScroll: true }); // a switched-off button loses the keyboard
 });
+
+// The language of an earlier visit, or the one in the link (/?lang=hi), or the one the phone is set to.
+const asked = new URLSearchParams(location.search).get('lang'), first = ['hi', 'en'].includes(asked) ? asked : store.get() || (/^hi\b/i.test(navigator.language || '') ? 'hi' : 'en');
+if (first === 'hi') read('hi');

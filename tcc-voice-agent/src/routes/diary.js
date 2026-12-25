@@ -1,11 +1,12 @@
 // The diary as people work with it: in the client's portal, and in the console by the reseller acting for a client.
 // Mounted under /api/v1 beside the rest of the tenant API (routes/tenant.js), so every request is about one client.
+import { isDeepStrictEqual } from 'node:util';
 import { Router } from 'express';
 import { db } from '../db/index.js';
 import { wrap, rateLimit } from '../middleware.js';
 import { getClient, updateClient, ValidationError } from '../services/clients.js';
 import * as diary from '../services/diary.js';
-import { diaryOf, diaryOn, weekFromText, booksFor } from '../services/diary-settings.js';
+import { diaryOf, diaryOn, weekFromText, hoursBeside, booksFor } from '../services/diary-settings.js';
 import { bookingFacts } from '../services/booking-news.js';
 import { queueClientEvent, eventIdOf } from '../services/outbox.js';
 import { audit } from '../services/audit.js';
@@ -14,6 +15,7 @@ import { sampleFacts, spokenProfile, agentKeysFor, ARCHETYPES } from '../vertica
 import { sendToAssistants, whole } from './tenant.js';
 import * as calcom from '../integrations/calcom.js';
 import { newId } from '../util/ids.js';
+import { aside } from '../util/scope.js';
 
 export const diaryApi = Router();
 export const diaryFeed = Router();
@@ -28,9 +30,9 @@ const tell = (client, type, b, more = {}, once = '') => queueClientEvent(client,
 async function pageOf(req, client = req.client) {
   const p = spokenProfile(client), hours = sampleFacts(client).includes('hours') ? '' : p.hours;
   return {
-    settings: diaryOf(client), configured: !!client.diary, on: diaryOn(client), engineCanBook: client.engine !== 'elevenlabs', hours, proposedWeek: client.diary ? null : weekFromText(hours),
+    settings: diaryOf(client), configured: !!client.diary, on: diaryOn(client), engineCanBook: client.engine !== 'elevenlabs', hours, proposedWeek: client.diary ? null : weekFromText(hours), otherHours: hoursBeside(client, hours),
     forAssistants: agentKeysFor(client).filter((k) => booksFor({ ...client, diary: { on: true } }, k)).map((k) => ({ key: k, label: ARCHETYPES[k].label })),
-    hasCalcomKey: !!(await db.get('client_secrets', client.id))?.calcomKey, feedUrl: diary.feedUrl(client),
+    hasCalcomKey: !!(await db.get('client_secrets', client.id))?.calcomKey, feedUrl: aside() ? null : diary.feedUrl(client), // the example has no address that a calendar app could open
     days: await diary.agenda(client, { from: req.query.from, days: whole(req.query.days, 'days', { def: 7, min: 1, max: 42 }) }),
   };
 }
@@ -43,12 +45,26 @@ const NOTES = {
   held: 'Saved. The service is in test mode, so the assistant was not told yet.',
 };
 diaryApi.patch('/diary', wrap(async (req, res) => {
-  const b = req.body || {}, wish = Object.fromEntries(['on', 'kind', 'week', 'slotMinutes', 'capacity', 'noticeMinutes', 'daysAhead', 'calcomEventTypeId'].filter((k) => b[k] !== undefined).map((k) => [k, b[k]]));
+  const b = req.body || {}, wish = Object.fromEntries(['on', 'kind', 'week', 'slotMinutes', 'capacity', 'noticeMinutes', 'daysAhead', 'meet', 'calcomEventTypeId'].filter((k) => b[k] !== undefined).map((k) => [k, b[k]]));
   if (wish.on && req.client.engine === 'elevenlabs') throw new ValidationError('The assistants of this account run on a voice service that cannot look into a diary during a call, so it cannot be switched on.');
+  if (b.calcomUser !== undefined && calcom.pageName(b.calcomUser) !== diaryOf(req.client).calcomUser) throw new ValidationError('Enter the Cal.com page by itself first (PUT /diary/calcom): it is looked up there.');
+  // The form of a Cal.com event type can ask for things nobody can answer on the phone. That is found out here, when it is
+  // chosen, and not by the first caller. Cal.com is not asked about a change that has nothing to do with it: the other
+  // settings can be saved while it is down.
+  const cur = diaryOf(req.client), next = { ...cur, ...wish }, asks = !diaryOn(req.client) || next.kind !== cur.kind || Number(next.calcomEventTypeId) !== Number(cur.calcomEventTypeId);
+  if (next.kind === 'calcom' && next.on && next.calcomEventTypeId && asks) {
+    const access = await accessOf(req.client);
+    if (access.key || access.user) {
+      const type = (await asPerson(() => calcom.eventTypes(access))).find((t) => t.id === Number(next.calcomEventTypeId));
+      if (!type) throw new ValidationError('This event type is not on the Cal.com page any more. Load the list again and choose another one.');
+      if (type.cannot) throw new ValidationError(`"${type.title}" cannot be booked by the assistant. ${type.cannot}`);
+      wish.calcomAsk = type.ask || []; wish.calcomConfirm = !!type.toConfirm;
+    }
+  }
   const c = await updateClient(req.client.id, { diary: wish }, req.actor), was = diaryOn(req.client), is = diaryOn(c);
-  // The script changes only when the diary goes on or off; the times are looked up fresh on every call.
-  const sent = was !== is || c.assistantsNeedUpdate ? await sendToAssistants(c.id, { actor: req.actor, why: `its diary was switched ${is ? 'on' : 'off'}` }) : 'unchanged';
-  const assistants = sent === 'partly' ? 'updated' : sent;
+  // The script changes only when the diary goes on or off, or the way of meeting does; the times are looked up on every call.
+  const sent = was !== is || (is && diaryOf(req.client).meet !== diaryOf(c).meet) || c.assistantsNeedUpdate ? await sendToAssistants(c.id, { actor: req.actor, why: was === is ? 'its diary was changed' : `its diary was switched ${is ? 'on' : 'off'}` }) : 'unchanged';
+  const assistants = ['partly', 'line'].includes(sent) ? 'updated' : sent;
   res.json({ ok: true, ...(await pageOf(req, await getClient(c.id))), assistants, note: assistants === 'unchanged' ? 'Saved.' : NOTES[assistants] || NOTES[is ? 'on' : 'off'][assistants] });
 }));
 // A new address for calendar apps; the one given out before stops working at once.
@@ -60,19 +76,51 @@ diaryApi.post('/diary/feed', wrap(async (req, res) => {
 }));
 
 // ---- the business's own Cal.com ----
+// With the key when there is one, or else as anybody who opens the public page. The two are kept together only when they
+// are one account: with a key of another one, the list and the bookings would not be those of the page.
+const accessOf = async (client) => ({ key: (await db.get('client_secrets', client.id))?.calcomKey || '', user: calcom.pageName(diaryOf(client).calcomUser) });
 const asPerson = async (work) => { try { return await work(); } catch (e) { throw e instanceof ValidationError ? e : new ValidationError(calcom.calcomProblem(e)); } };
+const saveKey = async (id, calcomKey) => { if (!(await db.patch('client_secrets', id, { calcomKey }))) await db.put('client_secrets', id, { calcomKey, at: new Date().toISOString() }); };
+// After the page or the key was changed: the event type that callers are booked into has to be one of the new list. If it is
+// not, it is taken out and the diary is switched off, or callers would go on being booked into the old calendar.
+async function settle(req, types, user) {
+  const cur = diaryOf(req.client), type = types.find((t) => t.id === cur.calcomEventTypeId), fits = !cur.calcomEventTypeId || (type && !type.cannot), was = diaryOn(req.client), off = !fits && cur.on && cur.kind === 'calcom';
+  const want = { calcomUser: user, ...(type && fits ? { calcomAsk: type.ask || [], calcomConfirm: !!type.toConfirm } : {}), ...(fits ? {} : { calcomEventTypeId: null, calcomAsk: [], calcomConfirm: false }), ...(off ? { on: false } : {}) };
+  const c = Object.entries(want).some(([k, v]) => !isDeepStrictEqual(cur[k] || null, v || null)) ? await updateClient(req.client.id, { diary: want }, req.actor) : req.client;
+  if (off && was) await sendToAssistants(c.id, { actor: req.actor, why: 'its diary was switched off' });
+  return { on: diaryOn(c), calcomEventTypeId: diaryOf(c).calcomEventTypeId, said: off ? ` The event type chosen before ${type ? 'cannot be booked by the assistant' : 'is not there'}, so the diary was switched off: until it is on again, the assistant takes messages.` : '' };
+}
+const NO_TYPES = 'This Cal.com page shows no event type that people can book. Check the address, or make an event type there first.';
 diaryApi.put('/diary/calcom', wrap(async (req, res) => {
+  const cur = diaryOf(req.client), stays = { on: diaryOn(req.client), calcomEventTypeId: cur.calcomEventTypeId, said: '' };
+  if (req.body?.user !== undefined) {
+    const user = calcom.pageName(req.body.user), booking = stays.on && cur.kind === 'calcom'; let { key } = await accessOf(req.client);
+    if (!user && req.body.user) throw new ValidationError('That is not the address of a Cal.com page. It looks like cal.com/your-name.');
+    if (!user && booking && !key) throw new ValidationError('The assistant is booking on this page. Switch the diary off first, or enter another page.');
+    // A key that belongs to somebody else, or that Cal.com does not take any more, goes when a page is entered.
+    const other = user && key && (await asPerson(() => calcom.ownerOf(key).catch((e) => { if (e?.status >= 400 && e.status < 500 && e.status !== 429) return null; throw e; }))) !== user; if (other) key = '';
+    const types = user || (key && booking) ? await asPerson(() => calcom.eventTypes({ key, user })) : null;
+    if (user && !types.length) throw new ValidationError(NO_TYPES);
+    const after = types ? await settle(req, types, user) : (await updateClient(req.client.id, { diary: { calcomUser: user } }, req.actor), stays);
+    if (other) { await saveKey(req.client.id, null); await audit(req.actor, 'client.secrets', req.client.id, { keys: ['calcomKey'] }); }
+    return res.json({ ok: true, hasCalcomKey: !!key, calcomUser: user, on: after.on, calcomEventTypeId: after.calcomEventTypeId, eventTypes: types || [], note: user ? `The page was found.${other ? ' The saved key does not belong to this page, or does not work any more, so it was removed.' : ''}${after.said} Now choose the event type that callers are booked into.` : `The page was removed.${after.said}` });
+  }
   const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
   if (key && !/^[\x21-\x7e]{10,200}$/.test(key)) throw new ValidationError('That does not look like a Cal.com key. Copy it again from Cal.com (it is there under Settings, Developer, API keys). It begins with cal_.');
-  if (!key && diaryOn(req.client) && diaryOf(req.client).kind === 'calcom') throw new ValidationError('The assistant is booking with this key. Switch the diary off first, or enter another key.');
-  const types = key ? await asPerson(() => calcom.eventTypes({ key })) : [];
-  if (!(await db.patch('client_secrets', req.client.id, { calcomKey: key || null }))) await db.put('client_secrets', req.client.id, { calcomKey: key || null, at: new Date().toISOString() });
+  if (!key && stays.on && cur.kind === 'calcom' && !cur.calcomUser) throw new ValidationError('The assistant is booking with this key. Switch the diary off first, or enter another key.');
+  // The page of another account goes when a key is entered. Without a key, what is booked has to be on the page itself.
+  const page = calcom.pageName(cur.calcomUser), user = key && page && (await asPerson(() => calcom.ownerOf(key))) !== page ? null : page;
+  const types = key || (user && stays.on && cur.kind === 'calcom') ? await asPerson(() => calcom.eventTypes({ key, user })) : null;
+  if (key) await saveKey(req.client.id, key); // before the diary, which has to have one of the two at any time
+  const after = types ? await settle(req, types, user) : stays;
+  if (!key) await saveKey(req.client.id, null);
   await audit(req.actor, 'client.secrets', req.client.id, { keys: ['calcomKey'] });
-  res.json({ ok: true, hasCalcomKey: !!key, eventTypes: types, note: key ? (types.length ? 'The key works. Now choose the event type that callers are booked into.' : 'The key works, but this Cal.com account has no event type yet. Make one there first.') : 'The key was removed.' });
+  const dropped = page && !user ? ' The page that was saved is not from this account, so it was removed.' : '';
+  res.json({ ok: true, hasCalcomKey: !!key, calcomUser: user, on: after.on, calcomEventTypeId: after.calcomEventTypeId, eventTypes: types || [], note: key ? `The key works${types.length ? '.' : ', but this Cal.com account has no event type yet. Make one there first.'}${dropped}${after.said}${types.length ? ' Now choose the event type that callers are booked into.' : ''}` : `The key was removed.${after.said}` });
 }));
 diaryApi.get('/diary/calcom', wrap(async (req, res) => {
-  const key = (await db.get('client_secrets', req.client.id))?.calcomKey;
-  res.json({ ok: true, hasCalcomKey: !!key, eventTypes: key ? await asPerson(() => calcom.eventTypes({ key })) : [] });
+  const access = await accessOf(req.client);
+  res.json({ ok: true, hasCalcomKey: !!access.key, calcomUser: access.user, eventTypes: access.key || access.user ? await asPerson(() => calcom.eventTypes(access)) : [] });
 }));
 
 // ---- appointments ----

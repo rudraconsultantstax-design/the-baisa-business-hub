@@ -1,4 +1,4 @@
-// Bolna engine (India-native: Sarvam Hindi/Hinglish voices, Plivo/Exotel +91 numbers).
+// Bolna engine (made for India: Hindi and Hinglish voices, +91 numbers of Plivo, Vobiz and Exotel).
 //   POST /v2/agent  create      PUT /v2/agent/:id  update      POST /call  outbound      GET /executions/:id
 //   GET /dispositions/?agent_id=   POST /dispositions/bulk   PUT /dispositions/:id   what is read off each finished call
 //   GET /recordings/call/:id  what was said, as sound (needs the key as well, since 30 November 2026)
@@ -7,6 +7,7 @@
 import { cfg, isDryRun } from '../config/env.js';
 import { httpJson } from '../util/http.js';
 import { hmac, safeEqual, normalizePhone, isValidE164 } from '../util/ids.js';
+import { providerOf } from './voices.js';
 
 const SARVAM_LANG = { hinglish: 'hi', hindi: 'hi', english: 'en' };
 
@@ -28,11 +29,36 @@ const temperature = (model) => (/gpt-5/i.test(model) ? 1 : 0.2);
 // What the listening side is told: the kind of call, and the words to expect (the business's name, the trade's own).
 // Only saaras:v4 reads the words, at most 50 of up to 64 characters, and it refuses a list that is over the limit.
 // A comma ends a word and a colon would be read as its weight.
-function hearing(spec) {
-  const model = cfg.bolnaTranscriber;
+function hearing(spec, model) {
   if (!/^saaras:/.test(model)) return {};
   const words = [...new Set((spec.keywords || []).map((w) => String(w).replace(/[,:]+/g, ' ').replace(/\s+/g, ' ').trim()).filter((w) => w && w.length <= 64))].slice(0, 50);
   return { ...(spec.context ? { context: spec.context } : {}), ...(model === 'saaras:v4' && words.length ? { keywords: words.join(', ') } : {}) };
+}
+
+// Who listens. `syl` (Bolna's own) waits for a real pause before it takes a sentence as finished; saaras (Sarvam) took
+// every short breath for the end, so one sentence of a caller arrived in pieces and each piece threw away the answer
+// that was being made (docs/VOICE.md). 500 ms of silence end a turn: with less, somebody who stops to think of a date is
+// cut off. 0.55 is how sure it has to be that it hears speech: a shop's noise stays below it, a soft "haan" does not.
+// It follows Indian English as well (tried on a call), so an assistant that speaks only English listens with it too.
+// The other of the two takes over when one fails during a call.
+const saaras = (spec, lang, model) => ({ provider: 'sarvam', model, language: lang, stream: true, ...hearing(spec, model) });
+const syl = (lang) => ({ provider: 'bolna', model: 'syl', language: lang, stream: true, bolna_config: { vad_threshold: 0.55, silence_duration_ms: 500 } });
+function listener(spec, lang) {
+  const model = cfg.bolnaTranscriber;
+  return model === 'syl' ? { ...syl(lang), fallbacks: [saaras(spec, lang, 'saaras:v4')] } : saaras(spec, lang, model);
+}
+
+// Who speaks. The text goes to the voice when `buffer_size` characters are there or the reply is complete: with 200 a
+// caller waited for the whole reply to be written, with 80 the voice begins after the first few words.
+// A Hindi voice reads short forms as words or in its own way, so it is told how: only cartesia and elevenlabs take that.
+const SAY = { GST: 'जी एस टी', GSTIN: 'जी एस टी आई एन', ITR: 'आई टी आर', TDS: 'टी डी एस', PAN: 'पैन', ROC: 'आर ओ सी', LLP: 'एल एल पी', MSME: 'एम एस एम ई', FSSAI: 'एफ एस एस ए आई', DSC: 'डी एस सी', EMI: 'ई एम आई', CIBIL: 'सिबिल', UPI: 'यू पी आई', OTP: 'ओ टी पी', COD: 'सी ओ डी', OPD: 'ओ पी डी', BHK: 'बी एच के', RERA: 'रेरा', NEET: 'नीट', JEE: 'जे ई ई', PF: 'पी एफ', ESI: 'ई एस आई', IEC: 'आई ई सी', NRI: 'एन आर आई' };
+const pronunciation = Object.entries(SAY).map(([word, say_as]) => ({ word, say_as }));
+const SPARE = { female: { voice: 'Aparna (Customer)', voice_id: 'aparna_hi_customer', model: 'bulbul:v4-flash' }, male: { voice: 'Shubh', voice_id: 'shubh', model: 'bulbul:v3' } };
+function speaker(spec, lang) {
+  const model = spec.voice.model || cfg.bolnaVoiceModel, provider = providerOf(model);
+  const own = { provider, provider_config: { voice: spec.voice.name, voice_id: spec.voice.id, model, language: lang }, stream: true, buffer_size: 80, audio_format: 'wav' };
+  if (provider === 'sarvam') return own;
+  return { ...own, ...(lang === 'hi' ? { pronunciation_rules: pronunciation } : {}), fallbacks: [{ provider: 'sarvam', provider_config: { ...SPARE[spec.voice.gender], language: lang }, stream: true, buffer_size: 80 }] };
 }
 
 // Handing the call to a person. The name is the one Bolna's own description of the request uses, and `param` is
@@ -41,7 +67,7 @@ export const TRANSFER_TOOL = 'transfer_call_support';
 const transferTool = ({ phone, hours }, english) => ({
   tools: [{
     key: 'transfer_call', name: TRANSFER_TOOL,
-    description: `Connects the caller to a person of the team. Use it only when the caller asks to speak to a person or there is an emergency, and only during these hours, India time: ${hours}.`,
+    description: `Connects the caller to a person of the team. Use it only when the caller asks to speak to a person, and only during these hours, India time: ${hours}.`,
     pre_call_message: english ? 'One moment, please stay on the line.' : 'जी, एक moment, line पर बने रहिए।', // left out, Bolna says an English sentence of its own
     parameters: { type: 'object', properties: { call_sid: { type: 'string', description: 'unique call id' } }, required: ['call_sid'] },
   }],
@@ -86,14 +112,22 @@ export const lineOf = (provider) => (LINES.includes(provider) ? provider : cfg.t
 
 // When Bolna's own AI may hang up. Without this the line stays open after the goodbye until 15 seconds of silence have
 // passed, all of them paid for, and somebody who asked for no more calls would be asked whether they are still there.
-const OVER = `The conversation is over only when one of these has happened:
+const OVER = `The conversation is over when one of these has happened, and only then:
 1. The assistant has said goodbye at the end of the talk (for example "धन्यवाद, आपका दिन शुभ हो", "thank you, goodbye") and the other person has answered, said nothing, or said only "ok", "ठीक है", "धन्यवाद" or "bye".
-2. The person asked not to be called again and the assistant has confirmed that it will not happen.
-3. The person said it is a wrong number, or that they cannot talk now, and the assistant has said goodbye.
+2. The person asked not to be called again, the assistant has confirmed that it will not happen, and the person has answered anything at all, also only "ठीक है", or nothing.
+3. The person said it is a wrong number, or that they cannot talk now, and the assistant has said sorry or goodbye.
+4. The person says goodbye or thanks at the end of the talk ("ठीक है, धन्यवाद, नमस्ते", "okay, thank you, bye") and asks nothing more. Nothing needs to be said before it.
 "नमस्ते" at the start is a greeting, not a goodbye. It is not over while the person is still asking or answering something, while the assistant waits for an answer, or when the person only said "ok" or "हाँ" in the middle of the conversation. When in doubt, it is not over.`;
+// Hanging up is a function that the talking AI has to call itself, and it comes BEFORE the goodbye: Bolna answers the call
+// with "say a brief goodbye", has that spoken, and then puts the phone down. A model that says goodbye in words has used up
+// its turn, and the line stays open until the silence runs out: gpt-5.6-luna did so on every call until it was told this. (docs/VOICE.md: which models were tried, and why this one.)
+const HANG_UP = `ENDING THE CALL: you hang up with the function end_call. Nobody else does it, and until you do the line stays open and costs money. It comes INSTEAD of a spoken reply: write no words, only call it. You are then asked for the goodbye, in English whatever was spoken: say it then, two or three words, in the language of this call ("धन्यवाद, नमस्ते!" after a Hindi one, "Thank you, goodbye!" after an English one).
+- Call it when the person says goodbye or a closing thanks, and at whatever they answer to your own goodbye. RIGHT: they say "ठीक है, धन्यवाद, नमस्ते", you call end_call and write nothing. WRONG: they say "ठीक है, धन्यवाद, नमस्ते", you write "धन्यवाद, नमस्ते". That leaves them on an open line.
+- They want no more calls, or it is a wrong number: this one time speak first. No more calls: "माफ़ कीजिए। आपके नंबर पर अब हमारी तरफ़ से कोई call नहीं आएगी।" (in English: "I am sorry. We will not call this number again.") Wrong number: one word of sorry. Then call it at whatever they answer, also a bare "ठीक है".
+- A "ठीक है" or "ok" in the middle of the talk, with something still open, is not an end: go on with your next sentence. Every turn of yours is either spoken words or this function, never nothing. Never speak about this function.`;
 // Said by Bolna itself after a silence, in the language it thinks it has heard. A phone's own "please stay on the line"
 // or a "thanks" is enough for it to think of English, so a Hindi assistant asks in Hindi either way.
-const stillThere = (lang) => ({ hi: 'जी, क्या आप line पर हैं?', en: lang === 'en' ? 'Are you still there?' : 'Hello, क्या आप line पर हैं?' });
+const stillThere = (lang) => ({ hi: 'Hello, आवाज़ आ रही है?', en: lang === 'en' ? 'Hello, can you hear me?' : 'Hello, आवाज़ आ रही है?' });
 
 // Only fields that Bolna lists for creating an assistant are sent (its page "Create agent", v2), and one that its
 // answers show but the page does not: check_user_online_message.
@@ -112,11 +146,8 @@ export function buildBody(spec, { clientId }) {
         toolchain: { execution: 'sequential', pipelines: [['transcriber', 'llm', 'synthesizer']] },
         tools_config: {
           llm_agent: { agent_type: 'simple_llm_agent', agent_flow_type: 'streaming', llm_config: { provider: cfg.llmProvider, model: cfg.llmModel, max_tokens: 150, temperature: temperature(cfg.llmModel) } },
-          // Sarvam = best Hindi/Hinglish. The voice needs its display name as well as its id, and both belong to one model.
-          synthesizer: { provider: 'sarvam', provider_config: { voice: spec.voice.name, voice_id: spec.voice.id, model: cfg.bolnaVoiceModel, language: lang }, stream: true, buffer_size: 200, audio_format: 'wav' },
-          // No sampling_rate or encoding: Bolna takes them from the phone line. 500 ms of silence end a turn: with
-          // less, somebody who stops to think of a date is cut off.
-          transcriber: { provider: 'sarvam', model: cfg.bolnaTranscriber, language: lang, stream: true, endpointing: 500, ...hearing(spec) },
+          synthesizer: speaker(spec, lang),
+          transcriber: listener(spec, lang), // no sampling_rate or encoding: Bolna takes them from the phone line
           input: line,
           output: line,
           ...apiTools(spec, clientId),
@@ -127,14 +158,14 @@ export function buildBody(spec, { clientId }) {
           // and only after 15 does it hang up.
           check_if_user_online: true, trigger_user_online_message_after: 8, hangup_after_silence: 15, check_user_online_message: stillThere(lang),
           hangup_after_LLMCall: true, call_cancellation_prompt: OVER,
-          incremental_delay: 400, // Bolna's own advice is 400 to 500 ms; left out, the real service puts in 900 and every reply comes late
+          incremental_delay: cfg.bolnaTranscriber === 'syl' ? 100 : 500, // syl has already waited; behind saaras this wait keeps one sentence from being answered twice. Left out, the service puts in 900
           number_of_words_for_interruption: 2, // a "haan" or a cough does not stop the assistant in mid-sentence
           noise_cancellation_level: 85, // shops and streets are loud
           voicemail: spec.category !== 'inbound', // a machine that picks up our call is not talked to; a caller is never taken for one
         },
       }],
     },
-    agent_prompts: { task_1: { system_prompt: spec.systemPrompt } },
+    agent_prompts: { task_1: { system_prompt: `${spec.systemPrompt}\n${HANG_UP}` } },
   };
 }
 
@@ -238,6 +269,27 @@ export async function listNumbers() {
   const company = (n) => String(n.telephony_provider || '').trim().toLowerCase() || null;
   return list.filter((n) => n?.id && n.phone_number && company(n) !== 'whatsapp')
     .map((n) => { const number = normalizePhone(n.phone_number); return { id: String(n.id), number: isValidE164(number) ? number : String(n.phone_number), provider: company(n), agentId: n.agent_id || null, price: n.price || null, renewsAt: n.renewal_at || null }; });
+}
+// WhatsApp calls. A WhatsApp Business number that was connected in the Bolna dashboard (Deploy, My Numbers, WhatsApp) can
+// be rung from any phone with WhatsApp, for the caller and for the business without a telephone charge. Calls come in
+// only. `state` is created, calling_enabled, live (an assistant answers) or error, with Meta's reason in `problem`.
+// -> null when Bolna does not know of such a list (404): that says nothing about a number that was connected before.
+export async function listWhatsapp() {
+  if (isDry()) return [];
+  let got; try { got = await api('GET', '/whatsapp/integrations', undefined, SCREEN); } catch (e) { if (e?.status === 404) return null; throw e; }
+  if (!Array.isArray(got?.integrations) || !got.integrations.every((i) => Array.isArray(i?.numbers))) throw new Error('bolna: the answer is not a list of WhatsApp numbers');
+  return got.integrations.flatMap((i) => i.numbers).filter((n) => n?.id && n.phone_number).map((n) => {
+    const number = normalizePhone(n.phone_number);
+    return { id: String(n.id), number: isValidE164(number) ? number : String(n.phone_number), state: String(n.state || ''), problem: n.last_error ? String(n.last_error).slice(0, 300) : null, agentId: n.agent_id || null };
+  });
+}
+export async function answerWhatsapp({ agentId, numberId }) {
+  if (isDry() || String(agentId).startsWith('dry-')) return { dryRun: true };
+  await api('POST', `/whatsapp/numbers/${encodeURIComponent(numberId)}/map-agent`, { agent_id: agentId }); return { ok: true };
+}
+export async function leaveWhatsapp({ numberId }) {
+  if (isDry()) return { dryRun: true };
+  await api('POST', `/whatsapp/numbers/${encodeURIComponent(numberId)}/unlink-agent`); return { ok: true };
 }
 // The list gives an id as 32 letters and digits, the two requests below want the same id with its dashes.
 const uuid = (id) => (/^[0-9a-f]{32}$/i.test(id) ? String(id).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5') : String(id));

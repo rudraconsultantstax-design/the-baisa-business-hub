@@ -11,6 +11,7 @@ import { listClients, listAgents, isSimulated, findOutdatedAssistants } from './
 import { ist } from './compliance.js';
 import { backupProblem, lastBackup } from './backup.js';
 import { channelsOn, channelLabel, halfSet, lastDeliveries, notifyTeam } from '../integrations/notify.js';
+import { canMessage } from '../integrations/client-message.js';
 import { sha256 } from '../util/ids.js';
 
 export const LOW_USD = 2;                 // below this the voice engine's credit is worth a warning
@@ -56,7 +57,7 @@ async function storage() {
 }
 // What is set for ElevenLabs is the ID of a number, which nobody can ring: so it is described, not shown.
 const engineOf = (own) => (own?.engine === 'elevenlabs' ? { name: 'elevenlabs', label: 'ElevenLabs', key: cfg.elevenKey, setting: 'ELEVENLABS_API_KEY', number: (own.enginePhoneNumberId || cfg.elevenPhoneNumberId) && 'the number you connected in ElevenLabs' }
-  : { name: 'bolna', label: 'Bolna', key: cfg.bolnaKey, setting: 'BOLNA_API_KEY', number: own?.phoneLine?.number || own?.fromNumber || cfg.bolnaFrom });
+  : { name: 'bolna', label: 'Bolna', key: cfg.bolnaKey, setting: 'BOLNA_API_KEY', number: own?.phoneLine?.number || own?.fromNumber || cfg.bolnaFrom, whatsapp: own?.whatsappLine?.number || null });
 const lowUsd = (e) => (e.name === 'bolna' && e.number ? RENT_USD : LOW_USD);
 const RENT = ' Your phone number there costs 5 dollars a month, and Bolna takes the number away if they are missing on the day.';
 async function engineKey(e) {
@@ -80,10 +81,13 @@ async function assistants(own, e) {
   return old ? item('assistants', title, 'todo', 'They still use earlier details: something was changed since they were last sent to the voice service.', 'Open your own account under Clients and press "Update assistants".')
     : item('assistants', title, 'done', `All ${want.length} are there, with your latest details.`);
 }
+const RENT_HOW = 'Rent a +91 number in your Bolna account: about 5 dollars a month, after an identity check. A proprietor chooses the provider Vobiz there and needs PAN and Aadhaar (about five minutes); Plivo is for registered companies. Then open your own account under Clients and connect it under "Phone number": from then on your receptionist answers it. You can test before that: verify your own mobile once in Bolna, and calls to it work without a number.';
 function phoneNumber(e) {
   const title = 'A phone number of your own', ok = !!e.number;
+  // People can ring by WhatsApp already: a number for ordinary phone calls is then an addition, not a gap.
+  if (!ok && e.whatsapp) return item('number', title, 'optional', `People can already reach your assistant with a WhatsApp call to ${e.whatsapp}. For ordinary phone calls it needs a number of its own; until then your calls go out from a number that Bolna shares among its customers, and nobody can ring that one back.`, RENT_HOW);
   return item('number', title, ok ? 'done' : 'todo', ok ? `It is ${e.number}.` : 'There is no number yet that customers can ring, or that your calls come from.',
-    e.name === 'bolna' ? 'Rent a +91 number in your Bolna account (about 5 dollars a month, after a short identity check). Then open your own account under Clients and connect it under "Phone number": from then on your receptionist answers it. You can test before that: verify your own mobile once in Bolna, and calls to it work without a number.'
+    e.name === 'bolna' ? RENT_HOW
       : 'Connect a number in your ElevenLabs account and set its ID as ELEVENLABS_PHONE_NUMBER_ID.');
 }
 // Without a key every call is simulated as well, whatever DRY_RUN says (isDryRun in config/env.js).
@@ -97,6 +101,13 @@ async function alerts() {
   if (failing.length) return item('alerts', title, 'todo', `The last alert did not arrive everywhere. ${failing.map((k) => last[k].error).join(' ')}`, 'Put that right, then press "Send a test alert".', 'us');
   if (untried.length) return item('alerts', title, 'todo', `They are set up for ${names}, but nothing has been delivered ${untried.length < on.length ? `through ${and(untried.map(named))} ` : ''}yet.${half ? ` ${half}` : ''}`, 'Press "Send a test alert" and see whether it reaches you.');
   return item('alerts', title, 'done', `They go to ${names}. The last one arrived on ${when(on.map((k) => last[k].deliveredAt).sort().at(-1))}.${cfg.dryRun ? ' As long as calls are only simulated, nothing but test alerts is sent.' : ''}${half ? ` ${half}` : ''}`);
+}
+// The seller's own account gets none of these messages, but a client relies on the one about a waiting caller.
+function clientMessages() {
+  const title = 'WhatsApp messages to your clients', off = [['new_appointment', 'a new appointment'], ['monthly_report', 'the report of the month']].filter(([k]) => !canMessage(k)).map(([, what]) => what);
+  if (!canMessage('caller_waiting')) return item('client_messages', title, 'todo', 'You can test your own account without them, but switch them on before your first client starts. Until then no message tells a client that a caller is waiting for them: they have to look into their portal, or you have to ring them.',
+    'Set CLIENT_MESSAGE_URL to a web address of yours that sends the message (n8n, for example). Or have a WhatsApp template approved at Interakt and set INTERAKT_API_KEY and INTERAKT_TPL_CLIENT_CALL. Then restart. Section 5 of docs/GO-LIVE.md says how.', 'us');
+  return item('client_messages', title, 'done', `Your clients get a WhatsApp when a caller waits for them.${off.length ? ` There is no template yet for ${and(off)}, so those messages are not sent.` : ' They also get one for a new appointment, and their report every month.'}${cfg.dryRun ? ' As long as calls are only simulated, none of these is sent.' : ''}`);
 }
 function practice() {
   const title = 'Practice calls in the browser', ai = aiSetup();
@@ -115,6 +126,11 @@ function gstin() {
   const why = issuingProblem();
   return item('gstin', 'Your GSTIN, for invoices', why ? 'todo' : 'done', why || `Invoices carry ${cfg.seller.gstin}.`, 'Clients can be called without it; only their invoices wait.', 'us');
 }
+function contact() {
+  const ways = [cfg.seller.email, cfg.seller.phone].filter(Boolean);
+  return item('contact', 'How people reach you about their data', ways.length ? 'done' : 'todo', ways.length ? `The privacy page and the terms name ${and(ways)}.` : 'The privacy page names no e-mail address and no phone number, so nobody can ask you to show or erase what is kept about them.',
+    'Set SELLER_EMAIL and SELLER_PHONE, then restart. Everybody can read them on the website.', 'us');
+}
 // The facts the assistant may state. Where the account says nothing it states the samples of its trade (as
 // buildAgentSpec does): nobody has said that those hours and answers are true for this business, so they do not count.
 const NEED_FAQS = 5;
@@ -132,12 +148,13 @@ export function missingFacts(client) {
 function facts(own) {
   const miss = missingFacts(own);
   return item('facts', 'What the assistant knows about your business', miss.length ? 'todo' : 'done', miss.length ? `Still missing: ${miss.join('; ')}.` : 'Address, opening hours, a number for people, and answers to common questions are there.',
-    'Open your own account under Clients, press "Edit details" and fill them in. The assistant says only what stands there.');
+    'Open your own account under Clients, choose "Business details", press "Edit" and fill them in. The assistant says only what stands there.');
 }
 function sales(own) {
-  const ok = !!(own.dlt?.entityId && own.dlt?.promoHeader), rule = 'Whatever you call about, tell your telecom company beforehand that you make automated calls, and from which numbers: calls that were not declared are treated as spam.';
-  return item('sales', 'Sales calls', ok ? 'done' : 'optional', `${ok ? `Your DLT registration (${own.dlt.entityId}) is saved.` : 'Only needed if you want to call people to sell something. Reminders and incoming calls work without it.'} ${rule}`,
-    'Register your business on the DLT portal of a telecom company, then enter the entity ID and the 140-series header under "Edit details" of your own account.');
+  // One number is behind every call of an account. ElevenLabs knows it by an ID only, so there it cannot be judged.
+  const saved = !!(own.dlt?.entityId && own.dlt?.promoHeader), from = own.fromNumber || cfg.bolnaFrom, ok = saved && (own.engine === 'elevenlabs' || /^\+91140\d{7}$/.test(from || '')), rule = 'Whatever you call about, tell your telecom company beforehand that you make automated calls, and from which numbers: calls that were not declared are treated as spam.';
+  return item('sales', 'Sales calls', ok ? 'done' : saved ? 'todo' : 'optional', `${saved ? `Your DLT registration (${own.dlt.entityId}) is saved${ok ? '.' : `, but ${from ? `your calls go out from ${from}, which is not` : 'no number of yours is connected, so your calls do not go out from one'} of the 140 series. Sales calls must.`}` : 'Only needed if you want to call people to sell something. Reminders and incoming calls work without it.'} ${rule}`,
+    'Register your business on the DLT portal of a telecom company, then enter the entity ID and the 140-series header under "More", "Edit details" of your own account. The number the calls go out from must itself be of the 140 series (it begins with +91140): connect it under "Phone number".');
 }
 // Sample calls, practice calls and simulated ones do not count. Once one was found it is remembered: the list of
 // calls grows, and old calls are deleted when their time is up.
@@ -149,7 +166,7 @@ async function firstCall(own, e, now) {
     const c = (await db.list('calls', { where: { clientId: own.id, direction: 'inbound', status: 'completed' }, limit: 200 })).filter((x) => !x.practice && !x.dryRun && !x.simulated && !PRETEND.test(x.callId || '')).at(-1);
     if (c) await db.insert('jobs', id, first = { clientId: own.id, callAt: c.endedAt || c.at, at: new Date(now).toISOString() });
   }
-  return first ? item('first_call', title, 'done', `It came in on ${when(first.callAt)}.`) : item('first_call', title, 'waiting', 'No real call has come in yet.', e.number ? `Ring ${e.number} from your mobile and talk to your assistant.` : 'Once your number is attached to the receptionist, ring it from your mobile.');
+  return first ? item('first_call', title, 'done', `It came in on ${when(first.callAt)}.`) : item('first_call', title, 'waiting', 'No real call has come in yet.', !e.number && e.whatsapp ? `Open the chat with ${e.whatsapp} in WhatsApp on your mobile, press the call button and talk to your assistant.` : e.number ? `Ring ${e.number} from your mobile and talk to your assistant.` : 'Once your number is attached to the receptionist, ring it from your mobile.');
 }
 
 // The reseller's own account: the internal one, whatever it is called.
@@ -160,7 +177,7 @@ export async function checklist({ now = Date.now() } = {}) {
   const items = await Promise.all([
     address(), storage(), engineKey(e), realCalls(e),
     own ? assistants(own, e) : none('assistants', 'Set up your assistants on the voice service'), phoneNumber(e),
-    own ? facts(own) : none('facts', 'What the assistant knows about your business'), practice(), alerts(), backups(now), gstin(),
+    own ? facts(own) : none('facts', 'What the assistant knows about your business'), practice(), alerts(), clientMessages(), backups(now), gstin(), contact(),
     own ? sales(own) : none('sales', 'Sales calls'), own ? firstCall(own, e, now) : none('first_call', 'Your first real call'),
   ]);
   const n = (...s) => items.filter((i) => s.includes(i.state)).length;

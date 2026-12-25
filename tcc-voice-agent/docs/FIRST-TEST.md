@@ -38,9 +38,9 @@ The Bolna prices are the ones on its website in December 2026. Look there before
 
 ### 1. Open the Setup page
 
-Open `https://<your host>/admin`, sign in with your admin key and choose **Setup** in the menu. It lists 13 steps and works out by itself which are done. Under each open step stands what to do. After a change, press **Check again**.
+Open `https://<your host>/admin`, sign in with your admin key and choose **Setup** in the menu. It lists 15 steps and works out by itself which are done. Under each open step stands what to do. After a change, press **Check again**.
 
-For stage 1, four settings are needed on the server:
+For stage 1, five settings are needed on the server:
 
 | Setting | What it is for |
 |---|---|
@@ -48,12 +48,13 @@ For stage 1, four settings are needed on the server:
 | `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, or another way from [GO-LIVE.md](GO-LIVE.md), section 5 | Alerts to your team |
 | `BACKUP_KEY` | The daily backup. A long random text: `openssl rand -hex 32`. Keep a copy of it away from the server |
 | `SELLER_GSTIN` | Your invoices. Not needed for calls |
+| `SELLER_EMAIL` and `SELLER_PHONE`, at least one of them | How people reach you about their data. The privacy page on your website names them |
 
 Leave `DRY_RUN=true` for now: calls stay simulated.
 
 ### 2. Read what the assistant knows
 
-**Clients** > your own account > **Edit details**, the part "What the assistant knows". The assistant says only what stands there, so this list matters more than anything else.
+**Clients** > your own account > **Business details** > **Edit**, the part "What callers are told". The assistant says only what stands there, so this list matters more than anything else.
 
 - [ ] The note "These are samples, and callers are told them" on your account's page is gone. While it is there, callers hear opening hours, services or answers that nobody at your firm has written.
 - [ ] Opening hours and the address that callers are told are right.
@@ -63,13 +64,13 @@ Leave `DRY_RUN=true` for now: calls stay simulated.
 - [ ] **Number for a human callback** is a number that callers may be told.
 - [ ] **Connect the caller to a person on this number** is still empty. You fill it in during stage 2.
 
-Then open **Read script** beside "Inbound receptionist" and read it once. That is everything it is told.
+Then open **Assistants**, press **Read script** beside "Inbound receptionist" and read it once. That is everything it is told.
 
-On the same page, under **Alerts and summary**, set "Tell the team straight away about" to **Every message taken on an incoming call**, and save. With the other choice you get an alert only for calls that need somebody: a caller who asks for a person or a call back, is unhappy, or is ready to buy. A caller who only leaves a message is then on the list to follow up, without an alert.
+On the same page, under **Alerts and connections** > **Alerts and summary**, set "Tell the team straight away about" to **Every message taken on an incoming call**, and save. With the other choice you get an alert only for calls that need somebody: a caller who asks for a person or a call back, is unhappy, or is ready to buy. A caller who only leaves a message is then on the list to follow up, without an alert.
 
 ### 3. Ten practice calls
 
-Open the console in **Microsoft Edge**: it has the best free Hindi voices. Choose **Practice call** in the menu, choose the kind of call, press **Start practice call** and allow the microphone. You can also type. **Interrupt** stops the assistant in the middle of a sentence. When you have finished, say goodbye or press **End call**.
+Open the console in **Microsoft Edge**: it has the best free Hindi voices. Choose **Practice call** in the menu, choose the kind of call, press **Ring now** (or **Take the call** when it is the assistant that rings) and allow the microphone. You can also type. **Interrupt** stops the assistant in the middle of a sentence. When you have finished, say goodbye or press **Hang up**.
 
 The first five and number 8 use "Inbound receptionist". The others name their kind of call. The blanks are filled with examples; leave them as they are.
 
@@ -107,7 +108,7 @@ Then do conversation 4 once more. Under the result, tick "Send this to the team 
 
 ### 5. The test event
 
-Only if your own software (n8n, for example) should get the results. Your account's page > **Edit details** > **Send call results to**: enter its https address. Press **Create new signing secret** and enter the secret in your software. Then press **Send a test event** under "Events to its own system". The answer says in words whether it arrived. In n8n, use the address of the workflow that is switched on, not the test address.
+Only if your own software (n8n, for example) should get the results. Your account's page > **More** > **Edit details** > **Send call results to**: enter its https address. Then, under **Alerts and connections**, press **Create new signing secret** and enter the secret in your software. Press **Send a test event** under "Events to its own system". The answer says in words whether it arrived. In n8n, use the address of the workflow that is switched on, not the test address.
 
 ### 6. A backup, and its check
 
@@ -150,7 +151,7 @@ Cancel the made-up appointment and open the closed day again. If you do not want
 - [ ] If the diary is on: the five conversations about it came out as in the table.
 - [ ] The test alert and the "Practice call:" message arrived on your team's phone.
 - [ ] `backup:check` says that the backup is complete.
-- [ ] The Setup page shows 7 of 13 done: web address, storage, what the assistant knows, practice calls, alerts, backup, GSTIN.
+- [ ] The Setup page shows 8 of 15 done: web address, storage, what the assistant knows, practice calls, alerts, backup, GSTIN, and how people reach you.
 
 ## Stage 2: your own mobile
 
@@ -167,7 +168,7 @@ The software's own tests use a stand-in for Bolna, not the real service. Expect 
 1. Open an account at bolna.ai and make an API key. You need no other AI key and no number yet.
 2. In the server settings, set `BOLNA_API_KEY` to that key and `DRY_RUN=false`. Restart.
 3. **Setup** > **Check again**. "Connect the voice service" now says "Credit left", with the amount, and that it looks like a trial account. "Switch on real calls" is done.
-4. **Clients** > your own account > **Set up assistants**. In the table above that button, the column "On the voice engine" must say **Live** seven times.
+4. **Clients** > your own account > **Assistants** > **Set up assistants**. In the table below that button, the column "On the voice engine" must say **Live** seven times.
 5. Now verify two mobiles, yours and a second one, for example a colleague's; you need that one for call B. In Bolna's dashboard, open the receptionist (its name ends with "Inbound receptionist"), choose **Get a call from agent**, enter the number, press **Send code** and type in the code from the SMS. It is valid for 10 minutes. The button after that is **Verify and call**: the phone rings straight away. On your own mobile that is already call A below, so read the table first.
 
 The names of the buttons in Bolna's dashboard are the ones in its help pages. They may have changed.
@@ -178,12 +179,12 @@ Do them during your opening hours: outside them the assistant connects nobody (c
 
 | Call | How | Say and do | Look at this afterwards |
 |---|---|---|---|
-| **A.** The receptionist | In Bolna's dashboard, on the receptionist: **Get a call from agent**, to your mobile | Conversation 4 from the table above | **Calls**: the call with what was said, and **Listen to the recording**. **Leads**: your made-up name. **Overview** > **Calls to follow up**: "Ring back". The alert on your team's phone |
-| **B.** Handing over | First: **Edit details** > **Connect the caller to a person on this number**: the second mobile. Save. Then, in the same table of assistants, **Place a call** beside "Appointment confirmation / reschedule" | Talk into its sentence. Stay silent for ten seconds once. Then: "Mujhe kisi insaan se baat karni hai" | It says that it is connecting you, and the second mobile rings. The alert afterwards says "The assistant may have connected them already: check before you ring." Bolna's pages do not say whether a trial account may do this. If that phone stays silent, try again in stage 3 |
-| **C.** No more calls | **Place a call** again, same assistant | "Mujhe dobara call mat karna" | It says sorry and ends the call. Your account's page > **Do not call**: your number is there. In Bolna, the call shows `opt_out` = `true` under "Call result" |
+| **A.** The receptionist | In Bolna's dashboard, on the receptionist: **Get a call from agent**, to your mobile | Conversation 4 from the table above | **Calls**: the call with what was said, and **Listen to the recording**. **Leads**: your made-up name. **Overview**: your number as somebody who is waiting, with "Asked for a person" beside **Why**. The alert on your team's phone |
+| **B.** Handing over | First: **More** > **Edit details** > **Connect the caller to a person on this number**: the second mobile. Save. Then, in the same table of assistants, **Place a call** beside "Appointment confirmation / reschedule" | Talk into its sentence. Stay silent for ten seconds once. Then: "Mujhe kisi insaan se baat karni hai" | It says that it is connecting you, and the second mobile rings. The alert afterwards says "The assistant may have connected them already: check before you ring." Bolna's pages do not say whether a trial account may do this. If that phone stays silent, try again in stage 3 |
+| **C.** No more calls | **Place a call** again, same assistant | "Mujhe dobara call mat karna" | It says sorry and ends the call. Your account's page > **Phone number** > **Do not call**: your number is there. In Bolna, the call shows `opt_out` = `true` under "Call result" |
 | **D.** The refusal | **Place a call** a third time | Nothing: no phone may ring | "Not placed. This number asked not to be called. It is on the do-not-call list." |
 
-Afterwards take your number off the list: **Do not call** > **Remove from do-not-call list**. The reason needs at least three words, for example "Test call to my own mobile".
+Afterwards take your number off the list: **Phone number** > **Do not call** > **Remove from do-not-call list**. The reason needs at least three words, for example "Test call to my own mobile".
 
 At most three calls a day go to one number, and calls A, B and C are three. So if you want to be rung again on the same day, for example with another voice, use **Get a call from agent** in Bolna's dashboard, or your second mobile. The console goes on the next day.
 
@@ -210,10 +211,10 @@ The way the assistant uses the diary was tested with a stand-in for Bolna, like 
 
 | Listen for | Good | If not |
 |---|---|---|
-| Hindi | Sounds like a person from here. "GST" and "ITR" are said as letters. Names of places are right | Try another voice: **Edit details** > **Voice**. Save, and ring again |
-| "Raha hoon" or "rahi hoon" | A man's voice says "bol raha hoon", a woman's "bol rahi hoon", through the whole call | Choose the voice under **Edit details** again and save. If it still mixes them up, note the call |
+| Hindi | Sounds like a person from here. "GST" and "ITR" are said as letters. Names of places are right | Try another voice: **More** > **Edit details** > **Voice**. Save, and ring again |
+| "Raha hoon" or "rahi hoon" | A man's voice says "bol raha hoon", a woman's "bol rahi hoon", through the whole call | Choose the voice there again and save. If it still mixes them up, note the call |
 | Interruptions | It stops when you say two words or more. A "haan" does not stop it | Note how long it goes on talking |
-| Silence | After about 8 seconds it asks "Ji, kya aap line par hain?", after about 15 it hangs up | **The question may still come in English**: "are you still there" is a question of Bolna's own, and its help pages do not say that the wording can be changed. We send the Hindi words all the same. If you hear English, note it |
+| Silence | After about 8 seconds it asks "Hello, aawaaz aa rahi hai?", after about 15 it hangs up | **The question may still come in English**: "are you still there" is a question of Bolna's own, and its help pages do not say that the wording can be changed. We send the Hindi words all the same. If you hear English, note it |
 | Speed | You do not feel that you have to say "hello?" | Note the time of the call. Try again at another hour |
 | Handing over | Only when you ask for a person, and only during the hours you set | Outside the hours it must take a message instead. Try both |
 | The end | It repeats what was agreed and says goodbye. Then the line closes by itself. Every call also has a longest time: 5 minutes for the receptionist, 4 for a lead call and for every assistant that books in the diary, one and a half to two for the others | If it stays on the line after the goodbye, or cuts you off too soon, note the time of the call |
@@ -224,7 +225,7 @@ The way the assistant uses the diary was tested with a stand-in for Bolna, like 
 - [ ] If the diary is on: an appointment booked by phone was in the diary with the right day, time and name, and the alert came.
 - [ ] Two people who did not know about it listened to a call, or took one, and understood everything.
 - [ ] You wrote down the price of a minute from Bolna's dashboard.
-- [ ] The Setup page shows 10 of 13 done.
+- [ ] The Setup page shows 11 of 15 done.
 
 ## Stage 3: a real number
 
@@ -260,9 +261,9 @@ Look at this every day:
 
 | Look at | Where | Do |
 |---|---|---|
-| Who is waiting | **Overview** > **Calls to follow up** | Ring them back. Mark each one, with a note |
-| New do-not-call entries | Your account's page > **Do not call** | Read or listen to that call. Did the person really want no more calls? If they only meant another time or another number, take the entry off, and write down why in a few words |
-| Calls marked "Check the call" | **Overview** > **Calls to follow up** | Listen. Decide whether the number goes on the do-not-call list. The software does not keep a limit such as "not on Sundays" |
+| Who is waiting | **Calls** > **Show** > **To follow up**. The newest are on **Overview** too | Ring them back, or do what was agreed. Mark each one, with a note |
+| New do-not-call entries | Your account's page > **Phone number** > **Do not call** | Read or listen to that call. Did the person really want no more calls? If they only meant another time or another number, take the entry off, and write down why in a few words |
+| Calls where **Why** says "please check" | **Calls** > **Show** > **To follow up** | Listen. Decide whether the number goes on the do-not-call list. The software does not keep a limit such as "not on Sundays" |
 | Missed results | Compare the number of calls for the day in Bolna's dashboard with **Calls** in the console | Every call in Bolna must be in the console, with a result. If one is missing, write down its time and tell whoever looks after the software |
 | Wrong facts | Read three calls from beginning to end | Did it say anything that is not in your details? Correct the details |
 | The summary at 7 pm | Your team's phone | Do the numbers match what you saw? |
@@ -278,17 +279,17 @@ Open **Clients** > your own account > **Report** after a few days with calls. It
 
 Then press **Send this report now**. The report of your own account goes to your team as an alert, not to a WhatsApp number. It can be sent three times a day.
 
-**The message to a client is a different one.** It needs one of the two ways in [GO-LIVE.md](GO-LIVE.md), section 5. Test it before the first 1st of a month: add a trial client, open its **Report**, enter your own mobile under **WhatsApp number** and save, press **Send this report now**, and look at your phone. "Sent" means that WhatsApp took it. Only the phone shows that it arrived.
+**The messages to a client are different ones.** They need one of the two ways in [GO-LIVE.md](GO-LIVE.md), section 5, and must work before your first client starts, because one of them tells a client that a caller is waiting. Test the way: add a trial client, open its **Report**, enter your own mobile under **WhatsApp number** and save, press **Send this report now**, and look at your phone. "Sent" means that WhatsApp took it. Only the phone shows that it arrived.
 
 ### 5. At the end of the week
 
-Download the calls: **Calls** > **Download CSV**. The file holds names and numbers of real people, so keep it safe and delete it when you are done. Decide now too whether your team still wants an alert for every message, or only for calls that need somebody (**Alerts and summary**).
+Download the calls: **Calls** > **Download for Excel**. The file holds names and numbers of real people, so keep it safe and delete it when you are done. Decide now too whether your team still wants an alert for every message, or only for calls that need somebody (**Alerts and connections** > **Alerts and summary**).
 
 ### Stage 3 is done when
 
 - [ ] Seven days have passed, and you have a real figure for each line of the table below.
 - [ ] **Report** shows the same figures as your own count, and a test report arrived.
-- [ ] The Setup page shows 12 of 13 done. The last one, "Sales calls", is only for those who want to call people to sell something. If it shows 11, look at the credit: it may be under 6 dollars.
+- [ ] The Setup page shows 13 of 15 done, or 14 once the messages to your clients are set up; those can wait until just before your first client. The last one, "Sales calls", is only for those who want to call people to sell something. If it shows fewer, look at the credit: it may be under 6 dollars.
 
 ## Good enough to sell when ...
 
@@ -300,7 +301,7 @@ These figures are a suggestion. Change them if you have a good reason, but decid
 | Real calls | At least 30 incoming calls in 7 days. With fewer, go on for another week | **Calls** |
 | Missed results | 0. Every call in Bolna is in the console | Bolna's list beside **Calls** |
 | Wrong facts | 0 wrong prices, dates or documents in the last 20 calls | Read them |
-| People who asked for a person | All of them were on the list, and all were called back the same working day | **Calls to follow up** |
+| People who asked for a person | All of them were on the list, and all were called back the same working day | **Calls** > **Show** > **To follow up** |
 | "Call mat karna" | Every clear request was blocked. Nobody was blocked who did not ask for it, in the last 7 days | **Do not call** |
 | Alerts | 10 of the last 10 arrived within two minutes | Your team's phone |
 | Appointments, if the diary is on | The last 10 were booked for the day, time and name the caller said, and no time was given away twice | Listen to the calls, and compare with the diary |

@@ -1,9 +1,9 @@
-// A WhatsApp message to the client itself, the business that rents the assistant: its monthly report, and each new
-// appointment. It goes out from the reseller's own WhatsApp number, as an approved template, in one of two ways:
+// A WhatsApp message to the client itself, the business that rents the assistant: its monthly report, each
+// new appointment, and each caller who waits for an answer. It goes out from the reseller's own WhatsApp number, as an approved template, in one of two ways:
 //   CLIENT_MESSAGE_URL  any address of the reseller's (an n8n or Make webhook) that sends it. It gets
 //                       { kind, to, clientId, client, values, text } and answers { "ok": true } once the message is on its way,
 //                       or { "ok": false, "error": "why" }.
-//   Interakt            the templates named in INTERAKT_TPL_CLIENT_REPORT and INTERAKT_TPL_CLIENT_APPOINTMENT.
+//   Interakt            the templates named in INTERAKT_TPL_CLIENT_REPORT, _APPOINTMENT and _CALL.
 // Never throws: the caller is told what became of it.
 import { cfg, envStr } from '../config/env.js';
 import { httpJson, neverSent } from '../util/http.js';
@@ -11,7 +11,7 @@ import { hmac } from '../util/ids.js';
 import { sendTemplate } from './interakt.js';
 import { log } from '../util/log.js';
 
-export const KINDS = { monthly_report: 'INTERAKT_TPL_CLIENT_REPORT', new_appointment: 'INTERAKT_TPL_CLIENT_APPOINTMENT' };
+export const KINDS = { monthly_report: 'INTERAKT_TPL_CLIENT_REPORT', new_appointment: 'INTERAKT_TPL_CLIENT_APPOINTMENT', caller_waiting: 'INTERAKT_TPL_CLIENT_CALL' };
 const WAIT_MS = 45000; // a sender that waits to hear from WhatsApp whether the message arrived needs a while
 const template = (kind) => envStr(KINDS[kind]).trim();
 export const canMessage = (kind) => !!cfg.clientMessageUrl || !!(cfg.interaktKey && template(kind));

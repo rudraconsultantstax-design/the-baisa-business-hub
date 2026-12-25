@@ -1,0 +1,110 @@
+// What the audit before 3.0 found on practice calls: things people agreed to and nobody heard of, a reason told to
+// whoever picked up, and values from a shop owner's own list that break the first sentence.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { analyzeCall, afterBooking } from '../src/services/analysis.js';
+import { followUpAlert, callerWaiting } from '../src/services/alerts.js';
+import { detectOptOut, optOutSignal } from '../src/services/compliance.js';
+import { buildAgentSpec, ARCHETYPES, VERTICALS } from '../src/verticals/index.js';
+import { asSpoken } from '../src/verticals/say.js';
+
+const call = (agentKey, words, extracted = {}) => analyzeCall({ agentKey, transcript: `assistant: नमस्ते\nuser: ${words}`, extracted, seconds: 40 });
+const client = (vertical, more = {}) => ({ id: 'firm', name: 'Firm A', vertical, ...more });
+
+test('a GST number that is to be cancelled is work for the office, not a refusal of calls', () => {
+  for (const said of ['मुझे GST number हटाना है, कल 11 बजे call कर लीजिए', 'GST number हटवाना है, business बंद कर दिया', 'mera GST number hatana hai', 'PAN se mera mobile number hatana hai', 'जीएसटी नंबर कैंसिल करवाना है, नंबर हटा दीजिए portal से', 'please remove my number from the GST portal', 'Aadhaar se purana number hatwana hai', 'bank khate se mobile number hatana hai']) {
+    assert.equal(detectOptOut({ transcript: `user: ${said}` }), false, said);
+  }
+  for (const said of ['mera number hata do', 'मेरा number हटा दो', 'list se mera naam hata do', 'please remove my number', 'GST ka kaam ho gaya, ab mera number hata do aur call mat karna', 'remove my number from your list']) {
+    assert.equal(optOutSignal({ transcript: `user: ${said}` }).optOut, true, said);
+  }
+  // Said in more words than any pattern holds: the engine's own answer "no calls were refused" sends it to a person.
+  for (const said of ['मेरे GST में पुराने accountant का number है, वो हटाना है', 'GST portal में मेरा number गलत है, हटवाना है', 'old CA का number GST में लगा है उसे हटवाना है', 'PAN में पापा का number है, हटाना है', 'GST number निकलवाना है']) assert.equal(optOutSignal({ transcript: `user: ${said}`, extracted: { opt_out: 'false' } }).optOut, false, said);
+  for (const said of ['GST वालों, मेरा number अपनी list से हटा दो', 'मुझे GST नहीं चाहिए, मेरा number हटा दो', 'मुझे GST नहीं चाहिए, मुझे call मत करना']) { const r = optOutSignal({ transcript: `user: ${said}`, extracted: { opt_out: 'false' } }); assert.ok(r.optOut || r.unsure, said); }
+  const a = call('receptionist', 'मुझे GST number हटाना है, कल 11 बजे call कर लीजिए, मेरा नाम राकेश है', { opt_out: 'false', needs_human: 'true', callback_time: 'कल 11 बजे' });
+  assert.equal(a.optOut, false); assert.equal(a.escalate, true);
+});
+
+test('what was agreed and waits for a person is on the follow-up list, with what it is', () => {
+  const recall = call('recall_reminder', 'हाँ, गुरुवार को 11 बजे रख दीजिए', { wants_booking: 'true', preferred_time: 'गुरुवार 11 बजे' });
+  assert.equal(recall.escalate, true); assert.equal(recall.followUpKind, 'to_do'); assert.match(recall.escalateReason, /Wants an appointment \(गुरुवार 11 बजे\)/);
+  const cancel = call('ndr_resolution', 'अब नहीं चाहिए, cancel कर दो', { wants_cancel: 'true', cancel_reason: 'बहुत देर हो गई' });
+  assert.notEqual(cancel.outcome, 'confirmed'); assert.match(cancel.escalateReason, /Wants to cancel the order \(बहुत देर हो गई\)/);
+  const address = call('cod_confirm', 'हाँ भेज दीजिए, पर नया पता है, 12 Civil Lines', { order_confirmed: 'true', corrected_address: '12 Civil Lines' });
+  assert.equal(address.outcome, 'confirmed'); assert.match(address.escalateReason, /Gave another address \(12 Civil Lines\)/);
+  assert.match(call('payment_reminder', 'हाँ link भेज दीजिए, परसों कर दूँगा', { promised_pay_date: 'परसों', to_send: 'payment link' }).escalateReason, /Was promised on WhatsApp: payment link/);
+  assert.match(call('cart_recovery', 'हाँ link भेज दो', { wants_link: 'true' }).escalateReason, /the link on WhatsApp/);
+  for (const nothing of ['', 'none', 'Nothing', 'N/A', null]) assert.equal(call('gst_reminder', 'हाँ, documents ready हैं', { documents_ready: 'true', to_send: nothing }).escalate, false, String(nothing));
+  assert.equal(call('recall_reminder', 'मुझे दोबारा call मत करना', { wants_booking: 'true', to_send: 'details' }).toDo.length, 0); // somebody who wants no more calls gets nothing sent either
+});
+
+test('somebody who does not confirm has not confirmed, whatever they say in goodbye', () => {
+  const a = call('appointment', 'नहीं आ पाऊँगी, appointment cancel कर दीजिए\nassistant: जी, team को बता देती हूँ\nuser: ठीक है', { confirmed: 'false' });
+  assert.equal(a.outcome, 'needs_human'); assert.match(a.escalateReason, /Did not confirm the appointment/);
+  assert.match(call('cod_confirm', 'देखते हैं, ठीक है', { order_confirmed: 'false' }).escalateReason, /Did not confirm the order/);
+  assert.match(call('site_visit', 'Sunday नहीं, Monday को आऊँगा', { confirmed: 'false', new_preferred_time: 'Monday' }).escalateReason, /^Asked for a new time \(Monday\)$/);
+  assert.equal(call('appointment', 'हाँ ठीक है, आ रहा हूँ', { confirmed: 'true' }).escalate, false);
+});
+
+test('the team and the business read what is to be done, in one alert', () => {
+  const a = call('cod_confirm', 'हाँ भेज दीजिए, पर नया पता है', { order_confirmed: 'true', corrected_address: '12 Civil Lines' });
+  assert.equal(followUpAlert({ client: { name: 'Shop A' }, customer: '+919800000001', agentKey: 'cod_confirm', a, message: false }), 'Shop A: something to do after the call with +919800000001. Gave another address (12 Civil Lines). (COD order confirmation)');
+  const m = call('receptionist', 'GST registration karana hai, kal gyarah baje call kar lijiye', { intent: 'GST registration', callback_time: 'कल 11 बजे', to_send: 'list of papers' });
+  const line = followUpAlert({ client: { name: 'Firm A', alertOn: 'every_message' }, customer: '+919800000001', agentKey: 'receptionist', a: m, message: true });
+  assert.match(line, /They want: GST registration\. Call back: कल 11 बजे\. To do: Was promised on WhatsApp: list of papers\./);
+  const { values } = callerWaiting({ client: { name: 'Firm A' }, customer: '+919800000001', a: m, name: 'Ravi' });
+  assert.equal(values.length, 5); assert.equal(values[1], 'Ravi'); assert.match(values[3], /GST registration\. To do: Was promised on WhatsApp: list of papers/); assert.equal(values[4], 'कल 11 बजे');
+});
+
+test('an appointment made on the call leaves only the other work open', () => {
+  const a = afterBooking(call('recall_reminder', 'हाँ गुरुवार ठीक है', { wants_booking: 'true', preferred_time: 'गुरुवार', to_send: 'the address' }));
+  assert.equal(a.outcome, 'booked'); assert.equal(a.escalateReason, 'Was promised on WhatsApp: the address'); assert.equal(a.followUpKind, 'to_do');
+  assert.equal(afterBooking(call('recall_reminder', 'हाँ गुरुवार ठीक है', { wants_booking: 'true', preferred_time: 'गुरुवार' })).escalate, false);
+});
+
+test('a private reason is told only to the person it concerns', () => {
+  const asksFirst = [['clinic', 'recall_reminder'], ['clinic', 'reactivation'], ['nbfc', 'lead_qualify'], ['nbfc', 'emi_reminder'], ['ca_tax', 'payment_reminder']];
+  for (const [vertical, key] of asksFirst) for (const language of ['hinglish', 'english']) {
+    const s = buildAgentSpec(client(vertical, { profile: { language } }), key);
+    assert.match(s.welcome, language === 'english' ? /Am I speaking with \{customer_name\}\?$/ : /क्या मेरी बात \{customer_name\} जी से हो रही है\?$/, `${vertical}/${key}`);
+    assert.doesNotMatch(s.welcome, /\{(?:reason|service|interest|amount)\}/); assert.match(s.systemPrompt, /GOAL: \(1\) FIRST confirm you are speaking to \{customer_name\}: say nothing of what the call is about/);
+    assert.match(s.systemPrompt, /WHO IS ON THE LINE: until \{customer_name\} has said that it is them, what this call is about is a secret/);
+    assert.ok(s.extract.includes('identity_confirmed')); assert.ok(s.required.includes('customer_name'));
+  }
+  assert.match(buildAgentSpec(client('nbfc'), 'lead_qualify').systemPrompt, /then say why you are calling \("आपने \{interest\}/);
+  assert.match(buildAgentSpec(client('education'), 'lead_qualify').welcome, /\{interest\}/); // a coaching class has nothing to hide
+});
+
+test('without the diary nobody says "fixed", and nobody cancels an order on the phone', () => {
+  for (const [vertical, key] of [['clinic', 'receptionist'], ['clinic', 'recall_reminder'], ['clinic', 'appointment'], ['real_estate', 'site_visit'], ['education', 'lead_qualify'], ['ca_tax', 'reactivation']]) assert.match(buildAgentSpec(client(vertical), key).systemPrompt, /You cannot see the diary\. Never say that an appointment, a visit, a demo or a call back is booked, fixed or confirmed/, key);
+  for (const key of ['cod_confirm', 'ndr_resolution']) assert.match(buildAgentSpec(client('ecommerce'), key).systemPrompt, /never that it is cancelled or changed/);
+  const diary = { on: true, kind: 'own', week: {}, meet: 'phone' };
+  const s = buildAgentSpec(client('ca_tax', { diary }), 'receptionist').systemPrompt;
+  assert.doesNotMatch(s, /You cannot see the diary/); assert.match(s, /THE NEXT STEP to offer: a consultation, booked now with the diary\./); assert.doesNotMatch(s, /call कल सुबह रखें/);
+});
+
+test('each trade answers "is there a guarantee?" and "what does it cost?" as that trade does', () => {
+  const priced = (vertical) => buildAgentSpec(client(vertical, { profile: { prices: [{ item: 'One', price: '1499' }] } }), 'receptionist').systemPrompt;
+  assert.match(priced('ecommerce'), /"Do you guarantee it\?": say what the business facts say about colour/); assert.doesNotMatch(priced('ecommerce'), /in writing before the work starts/);
+  assert.match(priced('clinic'), /the doctor explains what can be expected/); assert.match(priced('ca_tax'), /honestly say that nobody can/); assert.match(priced('ca_tax'), /in writing before the work starts/);
+  for (const v of Object.values(VERTICALS)) assert.doesNotMatch(`${v.choice.hi} ${v.choice.en}`, /Sunday|Saturday/);
+});
+
+test('an emergency at a clinic goes to 112, never to a ringing line', () => {
+  const s = buildAgentSpec(client('clinic', { engine: 'bolna', profile: { transferPhone: '+919800000001' } }), 'receptionist').systemPrompt;
+  assert.match(s, /call 112 immediately/); assert.doesNotMatch(s, /or there is an emergency/); assert.doesNotMatch(s, /take their number/);
+});
+
+test('times, dates and amounts from a list are spoken as people say them', () => {
+  const t = (time, lang = 'hi') => asSpoken({ time }, lang).time;
+  assert.deepEqual(['4 pm', '16:00', '4:30 PM', '11:00', '10.15 am', '1:30 pm', '12:45 pm', '9 baje', '4', '4:30', '20:00'].map((x) => t(x)), ['शाम 4', 'शाम 4', 'शाम साढ़े 4', 'सुबह 11', 'सुबह सवा 10', 'दोपहर डेढ़', 'दोपहर पौने 1', '9', '4', 'साढ़े 4', 'रात 8']);
+  assert.deepEqual(['16:30', '11 am', '4', '9:00'].map((x) => t(x, 'english')), ['4:30 pm', '11 am', '4', '9 am']);
+  assert.deepEqual(['शाम 4 बजे', 'शाम 4', '4 baje shaam', 'subah 10:30 baje', '4 PM IST', '16:00 hrs', '4-5 बजे'].map((x) => t(x)), ['शाम 4', 'शाम 4', 'शाम 4', 'सुबह साढ़े 10', 'शाम 4', 'शाम 4', '4-5']); assert.equal(t('शाम 4 बजे', 'english'), '4 pm');
+  assert.equal(t('शाम 4'), 'शाम 4'); assert.equal(t('after lunch'), 'after lunch'); assert.equal(t('25:00'), '25:00'); assert.equal(t(''), '');
+  assert.deepEqual(asSpoken({ amount: 'Rs 1,499/-', date: '2026-12-28', due_date: '05/01/2027', order_id: '16:00' }, 'hi'), { amount: '1,499', date: '28 December', due_date: '5 January', order_id: '16:00' });
+  assert.deepEqual(['₹2,000', '1499 रुपये', 'INR 500', '1,499', 'free'].map((amount) => asSpoken({ amount }, 'hi').amount), ['2,000', '1499', '500', '1,499', 'free']);
+});
+
+test('on every kind of call the assistant is asked what it promised to send', () => {
+  for (const [key, a] of Object.entries(ARCHETYPES)) assert.ok(a.capture.includes('to_send'), key);
+});

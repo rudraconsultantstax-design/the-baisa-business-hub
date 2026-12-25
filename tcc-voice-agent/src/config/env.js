@@ -1,5 +1,6 @@
 // Central, lazily-evaluated configuration. Every getter reads process.env at call time so
 // tests (and `docker compose` env overrides) never see stale values.
+import { aside } from '../util/scope.js';
 import 'dotenv/config';
 import { stateName, gstinFault } from '../util/money.js';
 
@@ -51,8 +52,8 @@ export const cfg = {
   get elevenVoiceId() { return str(process.env.ELEVENLABS_VOICE_ID); },
   get llmProvider() { return str(process.env.BOLNA_LLM_PROVIDER, 'openai'); },
   get llmModel() { return str(process.env.BOLNA_LLM_MODEL, 'gpt-5.4-mini').trim(); }, // gpt-4.1-mini stops working at Bolna on 31 December 2026
-  get bolnaTranscriber() { return str(process.env.BOLNA_TRANSCRIBER_MODEL, 'saaras:v4').trim(); },
-  get bolnaVoiceModel() { return str(process.env.BOLNA_VOICE_MODEL, 'bulbul:v3').trim(); },
+  get bolnaTranscriber() { return str(process.env.BOLNA_TRANSCRIBER_MODEL, 'syl').trim(); },
+  get bolnaVoiceModel() { return str(process.env.BOLNA_VOICE_MODEL, 'sonic-3.6').trim(); },
   get telephony() { return str(process.env.BOLNA_TELEPHONY_PROVIDER, 'plivo'); },
 
   // ---- compliance ----
@@ -121,7 +122,7 @@ export const cfg = {
   get seedDemo() { return bool(process.env.SEED_DEMO, !this.prod); },
 };
 
-export const isDryRun = (liveKey) => cfg.dryRun || !liveKey;
+export const isDryRun = (liveKey) => cfg.dryRun || !liveKey || !!aside();
 
 // GST rule 46: an invoice number has at most 16 characters, and only letters, digits, "-" and "/".
 // Ours is PREFIX/YY-YY/0001 (the prefix plus 11), so the prefix can have 5 characters at most.

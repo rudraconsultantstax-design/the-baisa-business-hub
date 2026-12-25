@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { cfg } from './config/env.js';
 import { securityHeaders, accessLog, rateLimit, keyRateLimit, adminOnly, tenant, errorHandler, wrap } from './middleware.js';
@@ -10,6 +11,7 @@ import { opsApi, opsAdmin } from './routes/ops.js';
 import { tools } from './routes/tools.js';
 import { diaryApi, diaryFeed } from './routes/diary.js';
 import { reportApi } from './routes/report.js';
+import { exampleGate } from './routes/example.js';
 import { tenantApi, phoneFrom, subject, NEED_PHONE } from './routes/tenant.js';
 import { placeCall } from './services/calls.js';
 import * as compliance from './services/compliance.js';
@@ -38,6 +40,7 @@ export function createApp() {
   // The signed-in APIs are limited per API key (see keyRateLimit); webhooks and the public form stay per address.
   app.use('/api/admin', keyRateLimit({ bucket: 'admin' }), adminOnly, opsAdmin, adminApi);
   app.use('/api/v1', keyRateLimit({ bucket: 'tenant' }), tenant, diaryApi, reportApi, tenantApi);
+  app.use('/api/example', exampleGate, diaryApi, reportApi, tenantApi); // made-up records, for looking only (services/example.js)
   app.get('/metrics', keyRateLimit({ bucket: 'metrics' }), adminOnly, wrap(async (_req, res) => res.type('text/plain').send(renderMetrics({ clients: await db.count('clients'), calls_stored: await db.count('calls') }))));
 
   // ---- v1.x endpoints, kept so existing n8n workflows and scripts keep working unchanged ----
@@ -74,6 +77,11 @@ export function createApp() {
   // Pages, scripts and styles belong together: a browser that kept an old one of them for an hour could show an empty
   // page after an update. So it asks each time (and mostly hears "unchanged"); only fonts and pictures are kept.
   const keep = (res, file) => { if (/\.(html|js|css)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); };
+  // The picture a chat app shows for a link needs its whole address, which only the running service knows.
+  app.get('/', wrap(async (_req, res) => {
+    const page = await readFile(path.join(pub, 'index.html'), 'utf8'), base = String(cfg.publicBaseUrl || '').replace(/\/+$/, '');
+    res.set('Cache-Control', 'no-cache').type('html').send(base ? page.replace(/content="(\/(?:assets\/og\.png)?)"/g, (_m, p) => `content="${base}${p}"`) : page);
+  }));
   app.use(express.static(pub, { extensions: ['html'], maxAge: cfg.prod ? '1h' : 0, index: 'index.html', setHeaders: keep }));
   app.use((_req, res) => res.status(404).json({ ok: false, error: 'not found' }));
   app.use(errorHandler);

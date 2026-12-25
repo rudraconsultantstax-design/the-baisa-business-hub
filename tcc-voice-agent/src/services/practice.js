@@ -6,6 +6,7 @@
 // (services/analysis.js, alerts.js and events.js) and told in plain words. Something leaves this server only when
 // the person ticked "send", and it is marked as practice.
 import { buildAgentSpec, agentKeysFor, describeVars, varLabel, VERTICALS } from '../verticals/index.js';
+import { asSpoken } from '../verticals/say.js';
 import { chat, aiSetup, AiError } from './ai.js';
 import { analyzeCall, afterBooking, pickName, userText } from './analysis.js';
 import { freeTimes, checkOnCall, bookingLine, samePerson, MAX, NOT_NOW } from './diary.js';
@@ -33,9 +34,27 @@ export const PER_DAY = { client: 80, reseller: 400, sends: 10 };
 const used = new Map();
 export const resetPractice = () => used.clear();
 class Enough extends Error { constructor(m) { super(m); this.status = 429; this.expose = true; this.code = 'PRACTICE_LIMIT'; } }
+// The example businesses of the website answer anybody, without a key. So they have a day of their own, which leaves
+// the clients theirs: about two test calls for one visitor (`client.visitor` is the address, see routes/example.js), a
+// share for each kind of business, and a total for all of them.
+export const EXAMPLE_DAY = { visitor: 24, trade: 150, all: 300 };
+const countOf = (id, day) => {
+  let u = used.get(id); if (u?.day === day) return u;
+  for (const [k, x] of used) if (x.day !== day) used.delete(k);
+  used.set(id, u = { day, answers: 0, sends: 0 }); return u;
+};
+function takeExample({ id, visitor }, now) {
+  const counts = [];
+  for (const [k, max] of [['example', EXAMPLE_DAY.all], [`example:${id}`, EXAMPLE_DAY.trade], [`visitor:${visitor}`, EXAMPLE_DAY.visitor]]) {
+    const u = countOf(k, ist(now).day); counts.push(u);
+    if (u.answers >= max) throw new Enough(`${k.startsWith('visitor:') ? "You have used up today's test calls with the example." : "Today's test calls with this example are used up."} There are new ones tomorrow.`);
+  }
+  for (const u of counts) u.answers++;
+  return () => { for (const u of counts) u.answers--; };
+}
 function take(client, isAdmin, what, now) {
-  const own = isAdmin || client.internal, day = ist(now).day, id = `${client.id}:${own ? 'reseller' : 'client'}`;
-  let u = used.get(id); if (u?.day !== day) used.set(id, u = { day, answers: 0, sends: 0 });
+  if (client.visitor) return takeExample(client, now);
+  const own = isAdmin || client.internal, u = countOf(`${client.id}:${own ? 'reseller' : 'client'}`, ist(now).day);
   const max = what === 'sends' ? PER_DAY.sends : own ? PER_DAY.reseller : PER_DAY.client;
   if (u[what] >= max) {
     throw new Enough(what === 'sends' ? `Only ${max} test messages can be sent in one day, and today's are used up. You can send more tomorrow.`
@@ -87,7 +106,7 @@ function readVars(spec, vars) {
   const filled = Object.fromEntries(spec.vars.map((v) => [v, one(vars && Object.hasOwn(Object(vars), v) ? vars[v] : '', 300)]));
   const missing = spec.required.filter((v) => !filled[v]);
   if (missing.length) throw new ValidationError(`The assistant says these on the call, so they cannot be left blank: ${describeVars(missing)}.`);
-  return filled;
+  return asSpoken(filled, spec.language === 'english' ? 'english' : 'hi');
 }
 // In one pass, so that a value which itself holds "{date}" is spoken as it is.
 const fill = (text, filled) => text.replace(/\{([a-z_][a-z0-9_]*)\}/gi, (raw, k) => (Object.hasOwn(filled, k) ? filled[k] : raw));
@@ -96,7 +115,7 @@ const fill = (text, filled) => text.replace(/\{([a-z_][a-z0-9_]*)\}/gi, (raw, k)
 // A call that has become too long gets no further answer, but it can always be ended: then the latest part is judged.
 // What the assistant would have booked so far. Nothing is stored on a practice call, so the browser carries it along
 // beside the line in which it was said.
-const readBooked = (b) => { const day = one(b?.day, 10), time = one(b?.time, 5), name = one(b?.name, 80); return isDay(day) && fromHhmm(time) != null && name ? { day, time, name, reason: one(b.reason, 200) } : null; };
+const readBooked = (b) => { const day = one(b?.day, 10), time = one(b?.time, 5), name = one(b?.name, 80); return isDay(day) && fromHhmm(time) != null && name ? { day, time, name, reason: one(b.reason, 200), ...(b.toConfirm === true ? { toConfirm: true } : {}) } : null; };
 // One person has one appointment at the end, however often the time was changed on the way.
 const bookedIn = (lines) => lines.reduce((all, { booked: b }) => (b ? [...all.filter((x) => !samePerson(x.name, b.name)), b] : all), []).slice(0, MAX.perCall);
 function readHistory(raw, opening, { ended = false } = {}) {
@@ -117,7 +136,7 @@ const clock = (now) => {
 const LIVE = (opening, hindi) => [
   'THIS IS A LIVE PHONE CALL.',
   `You have already opened the call with: "${opening}" Do not introduce yourself again.`,
-  'Answer with the next thing you say out loud and nothing else: one or two short sentences. No lists, no formatting, no notes, no speaker name in front. Never say the names of the fields under CAPTURE; they are filled in after the call.',
+  'Answer with the next thing you say out loud and nothing else: one or two short sentences. No lists, no formatting, no notes, no speaker name in front.',
   // The line is read out by the browser's own Hindi voice, which reads Hindi in English letters like English.
   hindi && 'Whenever you speak Hindi, write the Hindi words in Devanagari and keep English words in English letters.',
   'The words of the person come from speech recognition and may be slightly wrong: go by the likely meaning, and ask when it is unclear.',
@@ -233,7 +252,7 @@ const teamReached = () => channelsOn().length > 0;
 async function effectsOf({ client, isAdmin, spec, a, customer, name, alerts, message, bookings }) {
   const who = customer || 'the person\'s number', out = [];
   const add = (what, on, detail) => out.push({ what, on, detail });
-  for (const b of bookings) add('Diary', true, `${capital(b.name)} would be booked for ${bookingLine(b)}${b.reason ? ` (${b.reason})` : ''}. Because this is a practice call, the time stays free.`);
+  for (const b of bookings) add('Diary', true, `${capital(b.name)} would be booked for ${bookingLine(b)}${b.reason ? ` (${b.reason})` : ''}${b.toConfirm ? ', and you confirm it in Cal.com' : ''}. Because this is a practice call, the time stays free.`);
   if (a.optOut) add('Do-not-call list', true, `${capital(who)} goes on the do-not-call list at once. No assistant of ${client.name} rings it again, and no lead or WhatsApp message follows.`);
   if (alerts.length) {
     for (const text of alerts) add('Message to the team', true, text);

@@ -1,0 +1,42 @@
+// The blanks of a script (time, date, amount), brought into the form they are spoken in. Lists come from a shop owner's
+// own sheet: "4 pm", "16:00", "Rs 1,499/-", "2026-12-28". Put into "{time} बजे" or "{amount} रुपये" as they are, the
+// first sentence the customer hears is broken. What is not recognised stays as it was written.
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const PART = { hi: ['रात', 'सुबह', 'दोपहर', 'शाम'], roman: ['raat', 'subah', 'dopahar', 'shaam'] };
+const HALF = { hi: { q: 'सवा', h: 'साढ़े', t: 'पौने', 1: 'डेढ़', 2: 'ढाई' }, roman: { q: 'sawa', h: 'saadhe', t: 'paune', 1: 'dedh', 2: 'dhaai' } };
+
+// The part of the day as a sheet in Hindi has it: "शाम 4 बजे", "4 baje shaam".
+const SAID = [/(?:रात|raat|night)/i, /(?:सुबह|subah|morning)/i, /(?:दोपहर|dopahar|dopeher|afternoon)/i, /(?:शाम|shaam|sham|evening)/i];
+const SAID_ANY = new RegExp(SAID.map((r) => r.source).join('|'), 'i');
+function time(written, lang) {
+  const raw = written.replace(/\s*\b(?:IST|hrs?|hours)\b\.?$/i, '').trim();
+  if (SAID_ANY.test(raw)) { // it says so itself: only the clock is brought into form
+    const part = SAID.findIndex((r) => r.test(raw)), clock = time(raw.replace(SAID_ANY, ' ').replace(/\s+/g, ' ').trim(), lang).replace(SAID_ANY, '').replace(/\b[ap]m$/, '').trim();
+    if (!/^(?:सवा|साढ़े|पौने|sawa|saadhe|paune)?\s*\d[\d:]*$|^(?:डेढ़|ढाई|dedh|dhaai)$/.test(clock)) return raw.replace(/\s*(?:बजे|baje|bje)\s*$/i, '').trim();
+    return lang === 'english' ? `${clock} ${part === 1 ? 'am' : 'pm'}` : `${PART[lang][part]} ${clock}`;
+  }
+  const m = /^(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?\s*(?:baje|bje|बजे|o'?clock)?$/i.exec(raw);
+  if (!m) return raw.replace(/\s*(?:बजे|baje|bje|o'?clock)\s*$/i, '').trim(); // the script says "बजे" after it
+  let h = Number(m[1]); const min = Number(m[2] || 0), half = (m[3] || '')[0]?.toLowerCase();
+  if (h > 24 || min > 59 || (half && (h < 1 || h > 12))) return raw;
+  if (half) h = (h % 12) + (half === 'p' ? 12 : 0);
+  // "4" and "4:30" without am or pm: nobody can tell, so the part of the day is left out.
+  const known = !!half || h > 12 || /^0\d:/.test(raw) || (m[2] && h >= 8);
+  const h12 = h % 12 || 12, digits = min ? `${h12}:${String(min).padStart(2, '0')}` : String(h12);
+  if (lang === 'english') return known ? `${digits} ${h % 24 >= 12 ? 'pm' : 'am'}` : digits;
+  const w = HALF[lang], next = (h12 % 12) + 1;
+  const clock = min === 0 ? String(h12) : min === 15 ? `${w.q} ${h12}` : min === 30 ? w[h12] || `${w.h} ${h12}` : min === 45 ? `${w.t} ${next}` : digits;
+  return known ? `${PART[lang][h < 4 || h >= 20 ? 0 : h < 12 ? 1 : h < 16 ? 2 : 3]} ${clock}` : clock;
+}
+
+function date(raw) {
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(raw), dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](?:\d{4}|\d{2})$/.exec(raw); // in India the day comes first
+  const [d, mo] = iso ? [Number(iso[3]), Number(iso[2])] : dmy ? [Number(dmy[1]), Number(dmy[2])] : [0, 0];
+  return d >= 1 && d <= 31 && MONTHS[mo - 1] ? `${d} ${MONTHS[mo - 1]}` : raw;
+}
+
+const amount = (raw) => { const n = raw.replace(/^(?:rs\.?|inr|₹|रु\.?)\s*/i, '').replace(/\s*(?:\/-|rs\.?|rupees?|rupaye|rupay|रुपये|रुपए|रूपये)\s*$/i, '').trim(); return /\d/.test(n) ? n : raw; };
+
+const FORM = { time, date, due_date: date, amount };
+/** `lang` is 'english', 'hi' (Devanagari, what is spoken) or 'roman' (the same in Latin letters, only shown). */
+export const asSpoken = (vars, lang) => Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, FORM[k] && String(v).trim() ? FORM[k](String(v).trim(), lang) : v]));

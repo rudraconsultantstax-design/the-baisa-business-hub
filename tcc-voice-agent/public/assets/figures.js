@@ -16,7 +16,7 @@ export const todayKpis = (t) => [
   h('h2', { class: 'sub first', text: 'Today' }),
   kpis([
     { label: 'Calls answered', value: num(t.answered) }, { label: 'Did not connect', value: num(t.notConnected) }, { label: 'Hot leads', value: num(t.hotLeads) },
-    { label: 'Waiting for a call back', value: num(t.toCallBack), alert: t.toCallBack > 0, note: t.toCheck ? `and ${num(t.toCheck)} ${t.toCheck === 1 ? 'call' : 'calls'} to check` : 'from today and earlier' },
+    { label: 'Waiting for your team', value: num(t.toCallBack), alert: t.toCallBack > 0, note: t.toCheck ? `and ${num(t.toCheck)} ${t.toCheck === 1 ? 'call' : 'calls'} to check` : 'from today and earlier' },
   ]),
 ];
 

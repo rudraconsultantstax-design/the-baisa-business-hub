@@ -7,6 +7,7 @@ import { catalog } from './admin.js';
 import { ARCHETYPES, VERTICALS, buildAgentSpec } from '../verticals/index.js';
 import { engineStatus } from '../engines/index.js';
 import { getClient } from '../services/clients.js';
+import { ownAccount } from '../services/setup.js';
 import * as billing from '../services/billing.js';
 import * as compliance from '../services/compliance.js';
 import { placeCall } from '../services/calls.js';
@@ -24,13 +25,20 @@ publicApi.get('/health', (_req, res) => res.json({ ok: true, service: 'tcc-voice
 publicApi.get('/ready', wrap(async (_req, res) => { try { await db.ping(); res.json({ ok: true, storage: db.kind }); } catch { res.status(503).json({ ok: false, storage: 'unavailable' }); } }));
 
 const demoCallsOn = () => envBool('SITE_DEMO_CALLS');
-publicApi.get('/api/public/catalog', (_req, res) => {
+// The number a visitor can ring to hear the seller's own receptionist. Every call to it costs money, so the site shows it
+// only when that was asked for, and only while an assistant really answers it.
+async function ownLine() {
+  if (!envBool('SITE_SHOW_LINE')) return null;
+  const own = await ownAccount(), phone = own?.phoneLine?.number || null, whatsapp = own?.whatsappLine?.number || null;
+  return phone || whatsapp ? { phone, whatsapp } : null;
+}
+publicApi.get('/api/public/catalog', wrap(async (_req, res) => {
   res.set('Cache-Control', 'public, max-age=300');
   // A do-not-call request never ends by itself unless OPTOUT_SUPPRESSION_DAYS brings an expiry back. The site
   // prints a number of days only when there is one: suppressionDays is 0 and suppressionNeverExpires is true otherwise.
   const days = compliance.suppressionDays();
-  res.json({ ok: true, ...catalog(), consentText: CONSENT_TEXT, window: { start: cfg.windowStart, end: cfg.windowEnd }, retentionDays: cfg.retentionDays, suppressionDays: days, suppressionNeverExpires: days === 0, seller: { name: cfg.seller.name, phone: cfg.seller.phone, email: cfg.seller.email, address: cfg.seller.address }, demoCalls: demoCallsOn() });
-});
+  res.json({ ok: true, ...catalog(), consentText: CONSENT_TEXT, window: { start: cfg.windowStart, end: cfg.windowEnd }, retentionDays: cfg.retentionDays, suppressionDays: days, suppressionNeverExpires: days === 0, seller: { name: cfg.seller.name, phone: cfg.seller.phone, email: cfg.seller.email, address: cfg.seller.address }, demoCalls: demoCallsOn(), line: await ownLine() });
+}));
 
 // Website enquiry form. Consent is mandatory, timestamped and stored with the exact wording shown.
 // Free text from strangers ends up in alerts and, for demo calls, in what the assistant says. Keep letters only.
@@ -91,12 +99,12 @@ publicApi.post('/api/public/lead', rateLimit({ bucket: 'lead', perMin: 5 }), rat
 
   // Optional "our AI calls you in 30 seconds" demo. Off by default: it lets a visitor trigger a call to
   // any number, so it is capped per day and still passes the full compliance gate.
-  let calling = false, reason = null;
+  let calling = false, reason = null, hours = null;
   try {
     if (demoCallsOn() && b.callMe === true) {
       const tcc = await getClient('tcc');
       const LIMIT = 'demo limit reached — our team will call you';
-      if (!tcc) reason = 'not configured';
+      if (!tcc) reason = 'our team will call you shortly';
       else if (!/^\+91[6-9]\d{9}$/.test(phone)) reason = 'our team will call you shortly'; // demo calls go to Indian mobiles only
       // Calls already on record count too: demo calls made before places were kept, and a number we rang today for another reason.
       else if ((await db.count('calls', { clientId: 'tcc', source: 'website', day })) >= DEMO_PER_DAY() || (await db.count('calls', { clientId: 'tcc', to: phone, day })) >= 1) reason = LIMIT;
@@ -111,6 +119,7 @@ publicApi.post('/api/public/lead', rateLimit({ bucket: 'lead', perMin: 5 }), rat
           if (!r.ok && !['DIAL_UNCONFIRMED', 'CALL_FAILED'].includes(r.code)) await releaseDemoCall(slots);
           // Outside calling hours the visitor is told the hours that are really set, not the usual ones.
           const w = compliance.windowFor(tcc);
+          if (r.code === 'OUTSIDE_WINDOW') hours = { start: w.start, end: w.end }; // the page says it in the visitor's own language
           calling = !!r.ok; reason = r.ok ? null : (r.code === 'OUTSIDE_WINDOW' ? `We call between ${hourName(w.start)} and ${hourName(w.end)}, India time. Our team will call you then.` : 'our team will call you shortly');
         }
       }
@@ -122,7 +131,7 @@ publicApi.post('/api/public/lead', rateLimit({ bucket: 'lead', perMin: 5 }), rat
   }
   // Nobody is signed in on the website, so the "who" of this row is the form itself.
   await audit('website', 'lead.create', id, { vertical, demoCall: calling });
-  res.status(201).json({ ok: true, id, calling, message: calling ? 'Our AI assistant is calling you now.' : (reason || 'Thank you — our team will contact you shortly.') });
+  res.status(201).json({ ok: true, id, calling, ...(hours ? { hours } : {}), message: calling ? 'Our AI assistant is calling you now.' : (reason || 'Thank you — our team will contact you shortly.') });
 }));
 
 // Signed invoice link, safe to send over WhatsApp / email.

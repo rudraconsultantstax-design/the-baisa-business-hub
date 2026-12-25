@@ -81,7 +81,7 @@ test('a message to a client: only to an Indian number, only when it is set up, a
 });
 test('the page: any month up to now, the client\'s own only, and sending by hand has a limit', async () => {
   const { key } = await client('pager'); await call('pager', '2026-11-02T03:00'); const get = (q = '') => env.get(`/api/v1/report${q}`, key);
-  const r = (await get('?month=2026-11')).json; assert.equal(r.report.answered, 1); assert.equal(r.report.whileClosed, 1); assert.equal(r.sent, null); assert.deepEqual(r.monthly, { on: true, to: '+91982****001', ready: false, noticesReady: false }); assert.equal((await get()).status, 200);
+  const r = (await get('?month=2026-11')).json; assert.equal(r.report.answered, 1); assert.equal(r.report.whileClosed, 1); assert.equal(r.sent, null); assert.deepEqual(r.monthly, { on: true, to: '+91982****001', ready: false, noticesReady: false, callsReady: false }); assert.equal((await get()).status, 200);
   for (const q of ['?month=2099-01', '?month=nov', '?month=2026-13']) assert.equal((await get(q)).status, 400); assert.equal((await env.get('/api/v1/report')).status, 401);
   const send = () => env.post('/api/v1/report/send', { month: '2026-11' }, key), no = await send(); assert.equal(no.status, 400); assert.match(no.json.error, /ask us/); assert.doesNotMatch(no.json.error, /CLIENT_MESSAGE_URL/);
   process.env.CLIENT_MESSAGE_URL = 'https://n8n.example/client'; for (let i = 0; i < 3; i++) assert.equal((await send()).json.state, 'dry'); assert.equal((await send()).status, 429);
@@ -115,4 +115,26 @@ test('sending: an error that may follow a message that went out is no reason to 
 test('the page: a contact number abroad is not promised a message', async () => {
   const { key } = await client('abroad'); await db.patch('clients', 'abroad', { phone: '+447700900123' }); process.env.CLIENT_MESSAGE_URL = 'https://n8n.example/client';
   assert.equal((await env.get('/api/v1/report', key)).json.monthly.to, null); const no = await env.post('/api/v1/report/send', { month: '2026-11' }, key); assert.equal(no.status, 400); assert.match(no.json.error, /Enter the WhatsApp number/);
+});
+test('a caller who waits: the business hears of it once, with what is to be done, and the team when that fails', async () => {
+  const { processCallEvent } = await import('../src/services/events.js');
+  process.env.CLIENT_MESSAGE_URL = 'https://n8n.example/client'; process.env.CLIENT_MESSAGE_KEY = 'secret-key'; process.env.DRY_RUN = 'false';
+  const got = []; let fail = false; globalThis.fetch = async (u, o) => { if (!String(u).startsWith('https://n8n.example')) return realFetch(u, o); if (fail) return new Response('nope', { status: 500 }); got.push(JSON.parse(o.body)); return Response.json({ ok: true }); };
+  await client('waiting'); let i = 0;
+  const ring = async (extracted, words = 'GST registration karana hai', more = {}) => { const e = { kind: 'completed', engine: 'bolna', callId: `cw${++i}`, clientId: 'waiting', agentKey: 'receptionist', direction: 'inbound', fromNumber: '+919800000077', seconds: 60, transcript: `assistant: नमस्ते\nuser: ${words}`, extracted, ...more }; await processCallEvent(e); await new Promise((r) => setTimeout(r, 60)); return e; };
+  const e = await ring({ name: 'Ravi', intent: 'GST registration', callback_time: 'tomorrow 11 am', to_send: 'list of papers' });
+  assert.equal(got.length, 1); assert.equal(got[0].kind, 'caller_waiting'); assert.deepEqual(got[0].values, ['Client waiting', 'Ravi', '+919800000077', 'GST registration. To do: Was promised on WhatsApp: list of papers', 'tomorrow 11 am']);
+  await processCallEvent(e); await new Promise((r) => setTimeout(r, 40)); assert.equal(got.length, 1, 'the same call reported twice is told once');
+  await ring({ intent: 'opening hours' }, 'kal office kab khulega'); assert.equal(got.length, 1, 'nobody waits, nobody is told');
+  await ring({}, 'mujhe dobara call mat karna'); assert.equal(got.length, 1, 'no message about somebody who wants no more calls');
+  await updateClient('waiting', { callNotice: false }); await ring({ callback_time: 'today 5 pm' }); assert.equal(got.length, 1, 'switched off by the client');
+  await updateClient('waiting', { callNotice: true }); fail = true; alerts.length = 0; await ring({ callback_time: 'today 5 pm' });
+  assert.ok(alerts.some((a) => /WhatsApp message about a waiting caller \(\+919800000077\) could not be sent/.test(JSON.stringify(a))), 'a failed message is not lost');
+  // The same for an appointment, and for a client whose record has no Indian number: that one is said once a day.
+  const { tellBusiness, tellOfCaller } = await import('../src/services/booking-news.js'), said = () => JSON.stringify(alerts);
+  const visit = { ref: 'r1', day: '2027-01-04', minute: 660, minutes: 30, name: 'Ravi', number: '+919800000077', reason: 'GST' };
+  alerts.length = 0; await tellBusiness(await getClient('waiting'), visit); assert.match(said(), /message about an appointment \(Ravi, .*could not be sent.*tell the client yourself/);
+  await db.patch('clients', 'waiting', { phone: '+447700900123', noticePhone: null }); fail = false; got.length = 0; alerts.length = 0;
+  for (let n = 0; n < 3; n++) await tellOfCaller(await getClient('waiting'), { customer: '+919800000077', a: {}, name: 'Ravi' });
+  assert.equal(got.length, 0); assert.equal(alerts.length, 1, 'once a day, not for every call'); assert.match(said(), /no Indian number for messages/);
 });

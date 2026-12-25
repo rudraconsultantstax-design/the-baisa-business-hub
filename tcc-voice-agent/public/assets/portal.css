@@ -1,0 +1,189 @@
+/* The client portal: what belongs to its own pages. The rows (.prow) are drawn by people.js. */
+.isexample{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0 var(--s4);background:var(--cobalt-t);border-bottom:1px solid var(--cobalt-l);color:var(--ink);font-size:15px;padding:7px var(--s4)}
+.isexample a{font-weight:600;padding:3px 0}
+/* there is nobody to sign out in the example */
+[data-example] .side .out,[data-example] .morelist > .navb:last-child,[data-example] .morelist > .grp:nth-last-child(2){display:none}
+
+/* ---- overview: is it answering, who is waiting, what is on today ---- */
+.hello .head{margin-bottom:var(--s3)}
+.duty{display:flex;align-items:center;gap:var(--s3) var(--s4);background:var(--paper);border:1px solid var(--line);border-radius:var(--r2);padding:var(--s3) var(--s5) var(--s3) var(--s4);margin-bottom:var(--s5)}
+.duty .sign{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#EEF1F8;color:var(--ink-2);flex:none}
+.duty.on .sign{background:var(--turq-t);color:var(--turq-text)}
+.duty .words{flex:1;min-width:0}
+.duty strong{font-size:18px;font-stretch:106%;line-height:1.25;display:block}
+.duty p{color:var(--ink-2);font-size:15.5px}
+.duty dl{display:flex;margin:0;gap:var(--s5)}
+.duty dl div{display:flex;flex-direction:column-reverse;min-width:64px}
+.duty dt{font-size:14px;line-height:1.2;color:var(--ink-2)}
+.duty dd{margin:0;font-size:26px;font-weight:700;font-stretch:108%;line-height:1.15;font-variant-numeric:tabular-nums}
+.morning .sechead{margin-top:0;align-items:center;min-height:38px}
+.sechead .btn.plain{margin-right:calc(-1*var(--s3))}
+.morning.two{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:var(--s5);align-items:start}
+.slips{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:var(--s4)}
+.slips .slip{grid-template-rows:auto 1fr auto}
+.slips .slip dt{padding-top:3px}.slips .slip dl{grid-template-columns:58px minmax(0,1fr);align-content:start}.slips .slip dd .tag{background:var(--paper);margin:0 8px 0 0;vertical-align:1px}
+.slips .slip dd:last-child{border-bottom:0}
+.slipacts{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2);width:100%}
+.slipacts .btn{padding:0 var(--s2);font-size:15.5px}
+.slipacts .btn.quiet,.slipacts .btn.plain{background:rgba(255,255,255,.62)}.slipacts .btn.plain{background:none}
+.slipacts .btn.quiet:hover{background:#fff}
+.seeall{display:none}
+.calm{display:flex;gap:var(--s4);align-items:flex-start}.calm > .icon{color:var(--turq);margin-top:1px}
+.calm summary{font-weight:500}
+.soon h3{font-size:16px;font-stretch:104%;display:flex;justify-content:space-between;align-items:baseline;gap:var(--s2);padding-bottom:var(--s2)}
+.soon h3 small{font-weight:400;font-stretch:100%;color:var(--ink-2);font-size:14px}
+.soon .panel{padding:var(--s4);display:grid;gap:var(--s5)}
+.soon ul{list-style:none;margin:0;padding:0}
+.soon li{display:grid;grid-template-columns:74px minmax(0,1fr);gap:var(--s2);padding:8px 0;border-top:1px solid var(--line)}
+.soon time{font-variant-numeric:tabular-nums;font-weight:600;color:var(--cobalt-d)}
+.soon li strong{font-weight:600;display:block;line-height:1.35}.soon li span{color:var(--ink-2);font-size:15px;display:block;overflow-wrap:anywhere}
+.soon li.past{opacity:.6}
+.aside{margin-top:var(--s4)}p.aside .btn{vertical-align:baseline;margin-left:calc(-1*var(--s2))}
+/* the month: a sentence first, then the figures behind it */
+.month{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:var(--s4)}
+.month > div{display:grid;gap:var(--s4);align-content:start}.month .panel + .panel{margin-top:0}.did{overflow:hidden}
+.deeds{font-size:21px;line-height:1.42;max-width:34em;text-wrap:pretty}
+.deeds b{font-weight:700;font-stretch:106%;color:var(--cobalt)}
+.did .kpis{border:0;border-top:1px solid var(--line);border-radius:0;margin:var(--s4) calc(-1*var(--s5)) calc(-1*var(--s5));grid-template-columns:repeat(3,minmax(0,1fr))}
+.did .kpi dd{font-size:26px}.did .kpi dd.quiet{font-size:16px}
+.month .plan{margin-top:var(--s3);display:grid;gap:var(--s2);font-size:15.5px}
+.begin{margin-bottom:var(--s4)}
+.begin ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.begin li{padding:var(--s5);display:grid;gap:var(--s2);align-content:start;grid-template-rows:auto 1fr auto;box-shadow:1px 0 0 var(--line)}
+.begin li:last-child{box-shadow:none}
+.begin h3{font-size:18px}.begin p{color:var(--ink-2);margin-bottom:var(--s2)}.begin .btn{justify-self:start}
+
+/* ---- lists of calls and of people ---- */
+.panel.plainlist{background:none;border:0;padding:0}
+.listbar .choose{flex:1 1 100%}
+.choose .lab{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.plainlist .listbar .field:first-child label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.plainlist input[type=search]{padding-left:42px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234A5579' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.500'/%3E%3Cpath d='M16 16l4.500 4.500'/%3E%3C/svg%3E") 12px center/20px no-repeat}
+.countbar p{font-size:15px}
+.plainlist .empty{background:var(--paper);border:1px solid var(--line);border-radius:var(--r2);max-width:none}
+.dayhead{font-size:16px;font-stretch:104%;margin:var(--s4) 0 var(--s2)}
+.countbar + div .dayhead:first-child{margin-top:var(--s1)}
+.prows ul{list-style:none;margin:0;padding:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--r2);overflow:hidden}
+.prow{display:flex;align-items:center;border-top:1px solid var(--line)}.prow:first-child{border-top:0}
+.prow:not(.still):hover{background:var(--cobalt-t)}
+.prow .open{all:unset;box-sizing:border-box;flex:1;min-width:0;display:grid;grid-template-columns:40px minmax(120px,1.1fr) minmax(0,2.4fr) minmax(0,190px) 128px;gap:2px var(--s3);align-items:center;padding:10px 0 10px var(--s4)}
+.prow button.open{cursor:pointer}.prow .open:focus-visible{outline:3px solid var(--marigold);outline-offset:-3px;border-radius:var(--r2)}
+.pic{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--cobalt-t);color:var(--cobalt)}
+.pic.out,.pic.cold{background:#EEF1F8;color:var(--ink-2)}.pic.hangup{background:var(--crit-t);color:var(--crit)}
+.prow:hover .pic.in{background:var(--paper)}
+.prow .who{min-width:0}.prow .who strong{display:block;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.prow .no{color:var(--ink-2);font-size:15px;display:block;line-height:1.3}
+.prow .gist{color:var(--ink);font-size:15.5px;line-height:1.4;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.prow .tags{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.prow .at{order:5;color:var(--ink-2);font-size:15px;text-align:right;font-variant-numeric:tabular-nums}
+.prow .done{display:inline-flex;align-items:center;gap:4px;font-size:14px;color:var(--ink-2)}.prow .done .icon{color:var(--turq-text)}
+.quick{display:flex;gap:2px;flex:none;width:112px;justify-content:flex-end;padding:0 var(--s3) 0 var(--s2)}
+.quick .stop{font-size:13.5px;line-height:1.25;color:var(--ink-2);text-align:right}
+.round{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:var(--cobalt)}
+.round:hover{background:var(--paper);box-shadow:0 0 0 1px var(--line-2)}
+.round:focus-visible{border-radius:50%}
+
+/* ---- one call, one person ---- */
+.sheet .story{display:grid;gap:var(--s3)}
+.story .gist{font-size:19px;line-height:1.42;font-weight:500;overflow-wrap:anywhere}
+.story .row-actions:empty,.story .gist:empty{display:none}
+h3.said{font-size:17px;margin-top:var(--s1)}
+.sheet .notice{margin-bottom:0}.sheet .transcript{max-height:none;overflow:visible}
+.sheet footer{justify-content:stretch}.sheet footer .btn{flex:1 1 0;min-height:46px;white-space:nowrap}
+
+/* ---- campaigns ---- */
+.csteps{list-style:none;margin:0 0 var(--s4);padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2);counter-reset:step}
+.csteps li{counter-increment:step;border-top:4px solid var(--line);padding-top:7px;font-size:15px;color:var(--ink-2)}
+.csteps li::before{content:counter(step) ". "}
+.csteps li.past{border-color:var(--cobalt-l)}.csteps li[aria-current]{border-color:var(--cobalt);color:var(--ink);font-weight:600}
+.found{font-weight:600;color:var(--turq-text);overflow-wrap:anywhere}.found:empty{display:none}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+input[type=file]{padding:6px 8px}input[type=file]::file-selector-button{font:inherit;font-weight:600;font-size:15px;min-height:32px;margin-right:12px;padding:0 12px;border:1px solid var(--line-2);border-radius:6px;background:var(--cobalt-t);color:var(--cobalt-d);cursor:pointer}
+.progress{display:grid;gap:var(--s3)}
+.segs{display:flex;gap:2px;height:14px;border-radius:7px;overflow:hidden;background:var(--series-track)}
+.segs i{min-width:4px}
+.segs .done,.keys .done{background:var(--turq)}.segs .pending,.keys .pending{background:var(--cobalt-l)}.segs .failed,.keys .failed{background:var(--crit)}.segs .blocked,.keys .blocked{background:var(--ink-2)}.segs .cancelled,.keys .cancelled{background:var(--line-2)}
+.keys{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px var(--s5);font-size:15.5px}
+.keys i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:7px}
+.keys b{font-variant-numeric:tabular-nums}
+
+/* ---- what it knows ---- */
+.kpart{display:grid;grid-template-columns:230px minmax(0,1fr);gap:var(--s4) var(--s6);margin-bottom:var(--s5);align-items:start}
+.kpart > div:first-child{position:sticky;top:var(--s5)}
+.kpart h2{font-size:19px;margin-bottom:6px}.kpart .form{max-width:none}
+.kpart .field input,.kpart .field select,.kpart .field textarea{scroll-margin:120px 0 160px}
+.erow{border-bottom:1px solid var(--line);padding-bottom:var(--s3)}
+.erow .field label{font-weight:500;font-size:14px;color:var(--ink-2)}
+/* the names stand over the first entry only, where there is room to see that they are columns */
+@media (min-width:861px){.erow:not(:first-child) .field label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.erow:not(:first-child) .x{margin-top:3px!important}.erow{border:0;padding:0}.erow:has(textarea) + .erow{margin-top:var(--s1)}}
+/* the hidden labels stay with their boxes: without this they make the whole window longer than the screen */
+.erow .field,.listbar .field{position:relative}
+.erow .x{width:44px;height:44px}.erow .x:hover{background:var(--crit-t);color:var(--crit)}
+.keepbar{display:grid;gap:var(--s3);padding:var(--s3) 0;margin-left:calc(230px + var(--s6))}
+.keepbar .keepgo{display:flex;align-items:center;gap:var(--s3)}.keepbar .keepstate{flex:1;color:var(--ink-2);font-size:15.5px}
+.keepbar.on{position:sticky;bottom:calc(var(--bar) + 10px);z-index:10;background:var(--paper);border:1px solid var(--line-2);border-radius:var(--r2);box-shadow:var(--lift);padding:var(--s3) var(--s4)}
+.keepbar .btn[type=submit]{margin-left:auto}
+.keepbar .notice + .notice{margin:var(--s2) 0 0}
+.keepbar.on .keepstate{color:var(--ink);font-weight:600}
+
+/* ---- do not call, invoices, connect ---- */
+.panel.inline .field{flex:0 1 300px}
+details.aside{margin:0 0 var(--s4)}details.aside summary{padding:10px 0}details.aside p{color:var(--ink-2);max-width:46em;margin-top:var(--s2)}
+.pay{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--s3)}
+.mybill{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:var(--s4) var(--s6)}
+.mybill .mysum{font-size:38px;font-weight:700;font-stretch:108%;line-height:1.15;font-variant-numeric:tabular-nums;margin:2px 0 6px}
+.mybill dl{margin:0}.mybill dl div{display:flex;justify-content:space-between;gap:var(--s4);padding:8px 0;border-bottom:1px solid var(--line)}
+.mybill dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}.mybill dl .last{border-bottom:0;font-weight:700}
+.mybill .mynote{grid-column:1/-1}
+.tfolds{display:grid;gap:var(--s3)}.tfolds .panel{margin:0}
+.tfold{padding:0}.tfold > summary{padding:var(--s4) var(--s5);color:var(--ink);font-size:17px}.tfold[open] > summary{margin:0}
+.tfold > :not(summary){margin:0 var(--s5) var(--s4)}.tfold > :last-child{margin-bottom:var(--s5)}
+
+@media (max-width:1200px){
+  .panel.tfold:has(> .scroll){background:var(--paper);border:1px solid var(--line);padding:0}
+}
+@media (max-width:1100px){
+  .duty{flex-wrap:wrap}.duty .words{flex:1 1 300px}
+  .prow .open{grid-template-columns:40px minmax(0,1fr) auto;padding:12px 0 12px var(--s4)}
+  .prow .at{order:0;font-size:14.5px;align-self:start;padding-top:1px}
+  .prow .pic{grid-row:1/span 3;align-self:start}
+  .prow .gist{grid-column:2/-1}.prow .tags{grid-column:2/-1;padding-top:3px}
+  .quick{width:auto;padding:0 var(--s2);flex-direction:column}
+  .quick .stop{width:74px}
+}
+@media (max-width:860px){
+  .isexample{font-size:14.5px;line-height:1.35;flex-wrap:nowrap;justify-content:space-between;padding:6px var(--s4)}.isexample a{flex:none}
+  .oneline .head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s2) var(--s3)}.oneline .head > div:first-child{display:contents}.oneline .head p{grid-column:1/-1;grid-row:2;margin:0}
+  .hello .head{margin-bottom:var(--s2)}.hello h1{font-size:22px}
+  .duty .words{flex:1 1 200px}
+  .duty{padding:var(--s3) var(--s4);margin-bottom:var(--s4);gap:var(--s3)}
+  .duty .sign{width:40px;height:40px}.duty strong{font-size:17px}.duty p{font-size:15px;line-height:1.35}
+  .duty dl{flex:1 1 100%;gap:var(--s2);border-top:1px solid var(--line);padding-top:var(--s3)}.duty dl div{flex:1;min-width:0}
+  .duty dd{font-size:22px}.duty dt{font-size:13.5px}
+  .morning.two,.month{grid-template-columns:minmax(0,1fr)}.month > div{display:contents}.month .perday{order:1}.month .panel:last-child:not(.perday){order:2}
+  .morning .seeall{display:flex;width:100%;margin-top:var(--s3)}
+  .deeds{font-size:19px}
+  .did .kpis{margin:var(--s4) calc(-1*var(--s4)) calc(-1*var(--s4));grid-template-columns:repeat(2,minmax(0,1fr))}
+  .begin ol{grid-template-columns:1fr}.begin li{padding:var(--s4);box-shadow:0 1px 0 var(--line)}.begin .btn{justify-self:stretch}
+  /* the filters are one line that is pushed sideways, so that the list begins on the first screen */
+  .choose .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*var(--s4));padding:3px var(--s4)}
+  .choose .chips button{flex:none;min-height:44px}.chips button{min-height:44px}
+  .eboxes{grid-template-columns:1fr 1fr!important}.e-item,.e-for,.e-list,.e-q,.e-a{grid-column:1/-1}
+  .kpart{grid-template-columns:minmax(0,1fr);gap:var(--s3);margin-bottom:var(--s6)}.kpart > div:first-child{position:static}
+  .keepbar{margin-left:0}.keepbar .keepgo{flex-wrap:wrap}.keepbar .keepstate{flex:1 1 100%}.keepbar.on .keepgo .btn{flex:1}
+  .keepbar.on{margin:0 calc(-1*var(--s2))}.keepbar.on .keepstate{flex:1 1 100%}
+  .mybill{grid-template-columns:minmax(0,1fr)}
+  .panel.inline .field{flex:1 1 100%}.panel.inline .btn{flex:1 1 auto;margin-top:0}
+  .tfold > summary{padding:var(--s4)}.tfold > :not(summary){margin-left:var(--s4);margin-right:var(--s4)}
+  /* a small question is a small window, and what is in it stands at the top */
+  dialog .body,dialog .stack{align-content:start}
+}
+@media (max-width:520px){
+  .sheet footer{gap:var(--s2)}.sheet footer .btn{padding:0 var(--s2);flex:1 1 auto}
+  .duty dl{gap:var(--s1)}
+  .waiting .sechead,.countbar{flex-wrap:nowrap!important}.waiting .sechead .btn,.countbar .btn{flex:none}.countbar .btn{padding:0 var(--s1)}.waiting .sechead{gap:var(--s2)}
+  .prow .open{grid-template-columns:40px minmax(0,1fr) fit-content(86px)}
+}
+@media (min-width:861px){
+  .slipacts .btn{min-height:42px}
+}

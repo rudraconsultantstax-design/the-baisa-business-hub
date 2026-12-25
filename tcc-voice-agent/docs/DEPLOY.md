@@ -226,7 +226,28 @@ Make a backup first. Nothing to migrate by hand: the service adds what it needs 
 
 Then update the assistants once: in the console open each client and choose **Update assistants**, or run `node src/cli.js provision all` (with file storage only while the service is stopped). The assistants at the voice engine still hold the scripts and questions of the version before until you do; nothing there is changed behind your back. If you forget, the service says so by itself: at start-up it compares them, marks the accounts that are behind (**Assistants need updating**), and tells your team once, and `doctor` has a line "Assistants on the engine are up to date". Do the same after a change of `BOLNA_WEBHOOK_TOKEN` or `PUBLIC_BASE_URL`; the private addresses of the diaries for calendar apps change then as well.
 
-After updating an installation that has been running for a while, run `doctor` once and read four lines: "The AI model goes on working" (it fails if your `.env` still sets `gpt-4.1-mini`), "Seller GSTIN set and valid" (nothing is invoiced without it), "Do-not-call requests are kept for good" (it fails if your `.env` still sets `OPTOUT_SUPPRESSION_DAYS`) and "Invoice numbers can be given out". Then open the console's **Overview**: a client whose saved GSTIN fails its check now carries the tag **GSTIN needs correcting**, and gets no invoice until it is corrected or cleared. An update does not start issuing invoices for months that were over before it: only a month the month-end run itself left unfinished is tried again.
+After updating an installation that has been running for a while, run `doctor` once and read seven lines: "The AI model goes on working" (it fails if your `.env` still sets `gpt-4.1-mini`), "Models: the standard of this version" (it fails if your `.env` names other models than this version uses), "Contact for data questions set" and "Clients hear about a waiting caller" (both are needed before you have clients), "Seller GSTIN set and valid" (nothing is invoiced without it), "Do-not-call requests are kept for good" (it fails if your `.env` still sets `OPTOUT_SUPPRESSION_DAYS`) and "Invoice numbers can be given out". Then open the console's **Overview**: a client whose saved GSTIN fails its check now carries the tag **GSTIN needs correcting**, and gets no invoice until it is corrected or cleared. An update does not start issuing invoices for months that were over before it: only a month the month-end run itself left unfinished is tried again.
+
+### From 2.2 to 3.0
+
+1. Back up, but do not update yet.
+2. **Take the old models out of your settings.** The example file of 2.2 had them written out, so an installation made from it stays on them, with the old voice and the longer waits. Delete the lines `BOLNA_LLM_MODEL`, `BOLNA_TRANSCRIBER_MODEL`, `BOLNA_VOICE_MODEL` and `BOLNA_VOICE_ID` from your `.env`, or empty them on the Hostinger path. Without them the service uses the standard of its version. Keep one only if you chose it on purpose ([VOICE.md](VOICE.md)).
+3. Update as above. On the Hostinger path, take the new `deploy/hostinger-traefik.yml` as well: the older file does not hand the new settings to the app.
+4. Run `doctor`. "Models: the standard of this version" must pass.
+5. **Update the assistants once**: **Update assistants** on each client's page, or `node src/cli.js provision all`. The new voice, the new listener and the new scripts reach the voice service only then. Then ring your own number and listen.
+6. **Set up the message about a waiting caller.** It is new: the client gets a WhatsApp when a caller waits for an answer. With Interakt, have the template approved and set `INTERAKT_TPL_CLIENT_CALL`. With `CLIENT_MESSAGE_URL` it comes by itself, as a new kind: your n8n workflow gets `"kind": "caller_waiting"` with five values and must know which template to use for it ([below](#messages-to-your-clients-through-n8n)). It is switched on for every client that has an Indian number; switch it off under **Report** on the page of a client that does not want it.
+7. For a client whose diary is on, choose **How you meet** in the diary settings. Until then the assistant speaks of a visit, as before.
+8. A client that uses Cal.com with a key keeps working. To do without the key, enter the address of the booking page in the diary settings and remove the key.
+9. **A client that makes sales calls** needs a number of the 140 series that they go out from (`+91140…`). On Bolna they are now refused from any other number (`DLT_REQUIRED`), and a campaign that is running is paused.
+10. Set `SELLER_EMAIL` and `SELLER_PHONE`, open `/privacy.html` and `/terms.html`, and let your advocate read them. Compare the agreement you use with the new [template](legal/SERVICE-AGREEMENT-TEMPLATE.md): refunds, appointments, the messages to the client and WhatsApp are new in it.
+
+New settings, all optional:
+
+| Setting | What it is for |
+|---|---|
+| `INTERAKT_TPL_CLIENT_CALL` | The name of the template for the message about a waiting caller, if you send through Interakt |
+| `SITE_EXAMPLE` | `false` switches off the example portal at `/portal/example`. It is on otherwise |
+| `SITE_SHOW_LINE` | `true` shows the number of your own receptionist on the website |
 
 ### From 2.1 to 2.2
 
@@ -248,7 +269,7 @@ New settings, all optional:
 ### From 2.0.0 to 2.1.0
 
 1. **Back up with the database's own backup** (`pg_dump`, above). Version 2.0.0 has no backup command yet. With file storage, stop the service and copy the data folder.
-2. **Look for `BOLNA_LLM_MODEL=gpt-4.1-mini` in your settings and delete the line.** The example file of 2.0.0 had it. Bolna switches that model off on 31 December 2026; without the line the assistants use `gpt-5.4-mini`. Version 2.1.0 warns you at start-up, in `doctor` and on **Overview** while the line is still there.
+2. **Look for `BOLNA_LLM_MODEL=gpt-4.1-mini` in your settings and delete the line.** The example file of 2.0.0 had it. Bolna switches that model off on 31 December 2026; without the line the assistants use the standard model of your version. Version 2.1.0 warns you at start-up, in `doctor` and on **Overview** while the line is still there.
 3. Clients can now choose their own voice. As long as `BOLNA_VOICE_ID` is set, every client keeps that one voice, whatever is chosen in its details; leave it empty to let the choice count.
 4. Update as above, and run `doctor`.
 5. **Update the assistants once**: **Update assistants** on each client's page, or `node src/cli.js provision all`. Until then calls go on with the scripts of 2.0.0, without the new facts, the Hindi that is easier to listen to, and the new model.
@@ -302,8 +323,8 @@ After each call the service can send the result to a workflow of yours: a new ro
 
 1. In n8n, start a workflow with a **Webhook** node: method POST, and set it to respond immediately. The service waits five seconds for an answer, so the work has to come after it.
 2. Switch the workflow on and copy the **production** address, not the test one.
-3. In the console, open the client, choose **Edit details** and enter the address under **Send call results to**. It must be a public https address.
-4. Under **Events to its own system** press **Send a test event**. The answer is shown there. "404" means the workflow is not switched on, or the address is the test one.
+3. In the console, open the client, choose **More** > **Edit details** and enter the address under **Send call results to**. It must be a public https address.
+4. Under **Alerts and connections** > **Events to its own system** press **Send a test event**. The answer is shown there. "404" means the workflow is not switched on, or the address is the test one.
 
 In the workflow, look at `body.type` first. `call.completed`, `call.failed`, `lead.updated`, `call.opt_out`, `booking.created`, `booking.moved`, `booking.cancelled`, `enquiry.created`, `daily.summary` and `test` are described in [API.md](API.md#events-sent-to-the-client). Use one of `call.completed` and `lead.updated` to add a lead, not both. Leave out events with `body.data.practice`: they come from practice calls. The same `body.id` can arrive twice.
 
@@ -315,10 +336,10 @@ Set `TEAM_ALERT_URL` to the production address of another **Webhook** node, and 
 
 ### Messages to your clients through n8n
 
-This is for the monthly report and the message about a new appointment, which go to the business that rents the assistant. Set `CLIENT_MESSAGE_URL` to the production address of a **Webhook** node of its own, and `CLIENT_MESSAGE_KEY` to a long random text, checked with **Header Auth** as above.
+This is for the three messages that go to the business that rents the assistant: a caller waits for an answer, a new appointment, the monthly report. Set `CLIENT_MESSAGE_URL` to the production address of a **Webhook** node of its own, and `CLIENT_MESSAGE_KEY` to a long random text, checked with **Header Auth** as above.
 
-1. The body has `kind` (`monthly_report` or `new_appointment`), `to`, `clientId`, `client`, `values` and `text`. `.env.example` lists the values in order, with a ready text for each template.
+1. The body has `kind` (`caller_waiting`, `new_appointment` or `monthly_report`), `to`, `clientId`, `client`, `values` and `text`. `.env.example` lists the values in order, with a ready text for each template.
 2. Send the WhatsApp template for that `kind` to `to`, with `values` as its blanks in the same order.
 3. **Answer after the sending, not before it.** In the Webhook node, set the answer to come from a **Respond to Webhook** node at the end: `{"ok": true}` when WhatsApp took the message, `{"ok": false, "error": "why"}` when it did not. Any other answer counts as not sent, also the one that n8n gives when a node responds immediately. The service waits 45 seconds.
 
-A message is sent once. When the address does not answer in time, it is not tried again by itself, because the message may have gone out; your team is told, and you can send the report by hand. A report is tried again, up to three times in all, only when it certainly did not go out: the address could not be reached, refused the message (a 4xx status) or was not up (503). In a dry run nothing is sent.
+A message is sent once. When the address does not answer in time, it is not tried again by itself, because the message may have gone out. When a message could not be sent, your team is told: send the report by hand, and ring the client about the caller or the appointment. When a client's record has no Indian number for messages, your team is told once a day. A report is tried again, up to three times in all, only when it certainly did not go out: the address could not be reached, refused the message (a 4xx status) or was not up (503). In a dry run nothing is sent.

@@ -1,0 +1,151 @@
+/* The practice call (practice.js): choosing the call, the call itself as on a phone, and what it would have led to. */
+.practice{--left:clamp(240px,30vw,392px);display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s4)}
+.practice > .head,.practice > .notice{margin-bottom:0}
+.practice .panel + .panel{margin-top:0}
+.practice .head .tools:empty{display:none}
+.practice .gap{margin-top:var(--s3)}
+.practice .notice .row-actions{margin-top:var(--s2)}
+.practice h1{outline:0} /* it takes the focus when the screen changes; there is nothing to press */
+
+/* the portrait: a blue pottery plate with the initial in its middle, the pattern of the tiles on its rim */
+.practice .plate{display:grid;place-items:center;flex:none;width:var(--size,64px);aspect-ratio:1;border-radius:50%;background:url("/assets/tile.svg") center/41%,var(--cobalt);box-shadow:0 0 0 calc(var(--size,64px)*.035) #fff;position:relative}
+.practice .plate b{display:grid;place-items:center;width:58%;box-shadow:0 0 0 calc(var(--size,64px)*.012) #fff;aspect-ratio:1;border-radius:50%;background:var(--cobalt);color:#fff;font-size:calc(var(--size,64px)*.36);font-weight:700;font-stretch:112%;line-height:1}
+
+/* both sides of the talk */
+.practice .bubble{width:fit-content;max-width:min(88%,34em);padding:10px 15px;line-height:1.5;overflow-wrap:anywhere}
+.practice .bubble.them{background:var(--cobalt);color:#fff;border-radius:4px 16px 16px 16px}
+.practice .bubble.you{background:#fff;color:var(--ink);border-radius:16px 4px 16px 16px;align-self:flex-end}
+.practice .bubble.live{opacity:.72}
+
+/* ---- before the call ---- */
+.practice .desk{display:grid;grid-template:". dial" 1fr "face dial" auto "go dial" auto ". dial" 1fr/var(--left) minmax(0,1fr);border-radius:var(--r3);overflow:clip;background:linear-gradient(var(--deep),var(--deep)) 0/var(--left) no-repeat,var(--paper);border:1px solid var(--line)}
+.practice .desk .face{--size:168px;grid-area:face;color:#fff;display:grid;justify-items:center;gap:var(--s5);padding:var(--s6) var(--s5) 0;text-align:center}
+.practice .desk .face h2{font-size:34px}
+.practice .job{color:var(--on-deep);margin-top:4px}
+.practice .go{grid-area:go;display:grid;justify-items:center;align-content:start;gap:var(--s3);padding:var(--s6) var(--s5);color:var(--on-deep);font-size:15px;text-align:center;text-wrap:balance}
+.practice .dial .bubble.them{background:var(--cobalt-t);color:var(--ink)}
+.practice .dial{grid-area:dial;display:grid;align-content:start;gap:var(--s5);padding:var(--s6)}
+.practice .dial .field{gap:var(--s2)}
+.practice .dial .about{color:var(--ink-2)}.practice .dial .about strong{color:var(--ink);font-weight:600}
+.practice .dial .notice{margin:0}.practice .dial .notice p + p{margin-top:var(--s2)}
+.practice .blanks .two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s4)}
+.practice .blanks summary small{display:block;font-weight:400;font-size:15px;color:var(--ink-2);overflow-wrap:anywhere}
+.practice .dial .blanks{margin:calc(-1*var(--s3)) 0}
+.practice .btn.ring{min-height:64px;border-radius:99px;font-size:21px;font-weight:700;padding:0 var(--s6);gap:var(--s3);width:min(100%,300px);background:var(--turq);border-color:var(--turq)}
+.practice .btn.ring:hover{background:var(--turq-text);border-color:var(--turq-text)}
+.practice .dial .small{font-size:15px;color:var(--ink-2);display:grid;gap:2px;max-width:44em}.practice .dial .small details p + p{margin-top:var(--s2)}
+
+/* ---- the call ---- */
+.practice[data-on=call]{margin-bottom:calc(var(--s6) - var(--s8))}
+/* during a call there is nothing else on the page: the console shows more below this screen */
+.practice[data-on=call] ~ *{display:none}
+.practice .call{display:grid;grid-template:"face talk" minmax(0,1fr) "keys talk" auto/var(--left) minmax(0,1fr);height:clamp(520px,calc(100dvh - var(--s6)*2),780px);background:var(--deep);color:#fff;border-radius:var(--r3);overflow:clip}
+.practice .call .face{--size:132px;grid-area:face;display:grid;align-content:center;justify-items:center;gap:var(--s3);padding:var(--s5);text-align:center}
+.practice .call h1{font-size:30px}
+.practice .clock{font-size:20px;font-variant-numeric:tabular-nums;min-height:1.55em}
+.practice .state{font-weight:600;font-size:18px;outline:0}
+.practice .now{display:grid;justify-items:center;gap:var(--s3)}
+.practice .wave{display:flex;align-items:center;justify-content:center;gap:4px;height:56px}
+.practice .wave i{width:4px;border-radius:2px;background:var(--tone,var(--on-deep));height:calc(4px + var(--n)*var(--high,0px));transition:height .35s ease-out,background-color .35s}
+.practice .call[data-phase=speaking]{--high:48px;--tone:var(--cobalt-l)}
+.practice .call[data-phase=listening]{--high:22px;--tone:#5CC7BF}
+.practice .call[data-phase=stuck]{--tone:var(--rose-l)}
+.practice .now .cut,.practice .now .langs{grid-area:2/1}
+.practice .call[data-phase=speaking] .cut ~ .langs,.practice .call[data-phase=ringing] .langs{visibility:hidden}
+.practice .cut{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;padding:0 18px;border-radius:99px;border:1.5px solid var(--on-deep);font-weight:600;font-size:15px}
+.practice .cut[disabled]{visibility:hidden}
+.practice .langs{display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:var(--s2);font-size:15px;color:var(--on-deep)}
+.practice .langs select{appearance:none;min-height:44px;padding:0 34px 0 14px;border:1.5px solid rgba(198,208,239,.45);border-radius:99px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23C6D0EF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.500l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;color:#fff;font-size:15px}
+.practice .langs select option{color:var(--ink);background:#fff}
+.practice .talk{grid-area:talk;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--deep-2)}
+.practice .bubbles{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:var(--s2);padding:var(--s5);font-size:18px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent}
+/* the first line stands at the bottom, over the buttons, and the talk grows upwards from there */
+.practice .bubbles::before{content:"";margin-top:auto}
+.practice .bubbles:focus-visible{outline-offset:-4px}
+.practice .would{display:flex;gap:var(--s2);align-items:flex-start;width:fit-content;max-width:min(88%,34em);background:var(--turq-t);color:#07524D;font-weight:600;font-size:16px;border-radius:var(--r1);padding:10px 14px}
+.practice .would .icon{margin-top:2px}
+.practice .trouble{padding:0 var(--s5)}.practice .trouble .notice{color:var(--ink)}
+.practice .say{display:flex;gap:var(--s2);padding:0 var(--s5) var(--s5)}
+.practice .say input{flex:1;min-width:0;min-height:52px;border:1.5px solid transparent;border-radius:var(--r1);padding:0 14px;background:#fff;color:var(--ink)}
+.practice .say input::placeholder{color:var(--ink-2);opacity:1}
+.practice .say input:focus-visible{outline:3px solid var(--marigold);outline-offset:0}
+.practice .say .btn{min-height:52px;background:var(--cobalt-l);border-color:var(--cobalt-l);color:var(--deep)}
+.practice .say .btn:hover{background:#fff;border-color:#fff}
+.practice .keys{grid-area:keys;display:flex;justify-content:center;align-items:flex-start;gap:var(--s4);padding:0 var(--s4) var(--s6)}
+.practice .key{all:unset;box-sizing:border-box;cursor:pointer;display:grid;justify-items:center;gap:var(--s2);width:104px;font-size:15px;text-align:center;-webkit-tap-highlight-color:transparent}
+.practice .disc{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.14);position:relative;transition:background-color .12s}
+.practice .key:active .disc{transform:scale(.96)}
+.practice .key:focus-visible .disc{outline:3px solid var(--marigold);outline-offset:3px}
+.practice .key.end .disc{background:#D0382D}
+/* only with a mouse: after a touch the colour would stay on the button */
+@media (hover:hover){.practice .cut:hover{background:var(--deep-2);border-color:#fff}.practice .key:hover .disc{background:rgba(255,255,255,.24)}.practice .key.end:hover .disc{background:#B52E24}}
+/* off: the button turns white and a line goes through the microphone */
+.practice .key.mic.off .disc{background:#fff;color:var(--deep)}
+.practice .key.mic.off .disc::after{content:"";position:absolute;width:34px;height:2.5px;border-radius:2px;background:currentColor;box-shadow:0 2.5px 0 #fff;transform:rotate(45deg)}
+.practice .call.done{grid-template:"face" minmax(0,1fr)/minmax(0,1fr)}
+
+/* ---- after the call ---- */
+.practice .after{display:grid;grid-template:"left next" auto "heard next" auto "heard spoken" auto "heard test" 1fr/clamp(260px,34vw,440px) minmax(0,1fr);gap:var(--s4) var(--s5);align-items:start}
+.practice .after .left{grid-area:left;display:grid;gap:var(--s4)}.practice .after .next{grid-area:next}.practice .after .heard{grid-area:heard}.practice .after .spoken{grid-area:spoken}.practice .after .test{grid-area:test}
+.practice .after .slip .plain{font-weight:400}
+.practice .after .slip h2{font-size:21px}
+.practice .after .slip dl{gap:var(--s2) var(--s3)}
+.practice .verdict{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:var(--s3);margin:0;padding:0 var(--s4)}
+.practice .verdict dt{color:var(--ink-2);font-size:14px}.practice .verdict dd{margin:2px 0 0;font-weight:600}
+.practice .effects{list-style:none;margin:0;padding:0;display:grid;gap:var(--s4)}
+.practice .effects li{display:grid;grid-template-columns:40px minmax(0,1fr);gap:var(--s3);overflow-wrap:anywhere}
+.practice .effects .pic{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--turq-t);color:var(--turq-text)}
+.practice .effects p{color:var(--ink-2);font-size:15.5px}.practice .effects p + p{margin-top:var(--s1)}
+.practice .effects .warn{display:grid;grid-template-columns:20px minmax(0,1fr);gap:var(--s2);padding:10px 12px;border-radius:var(--r1);background:var(--marigold-t);color:var(--ink)}
+.practice .effects .warn .icon{color:var(--amber-text);margin-top:2px}
+.practice .effects .off .pic{background:var(--glaze);color:var(--ink-2)}
+.practice .next details{margin-top:var(--s4);border-top:1px solid var(--line);padding-top:var(--s2)}
+.practice .noted{margin:0;display:grid;gap:var(--s3)}
+.practice .noted dt{font-size:15px;color:var(--ink-2);text-wrap:pretty}.practice .noted dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}
+.practice .noted .off dd{font-weight:400;color:var(--ink-2)}
+.practice .spoken{padding-top:var(--s3);padding-bottom:var(--s3)}
+
+/* Movement says that somebody is speaking; without it the height of the wave and the words still do. */
+@media (prefers-reduced-motion:no-preference){
+  .practice .call[data-phase=speaking] .wave i{animation:swell 1.3s ease-in-out var(--d) infinite}
+  .practice .call[data-phase=listening] .wave i{animation:swell 2.6s ease-in-out var(--d) infinite}
+  .practice .call[data-phase=thinking] .wave i{animation:wait 1.6s ease-in-out var(--d) infinite}
+  .practice .call[data-phase=ringing] .plate::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid #fff;animation:ringing .6s ease-out 2}
+  @keyframes swell{50%{transform:scaleY(.42)}}
+  @keyframes wait{50%{opacity:.3}}
+  @keyframes ringing{from{opacity:.9}to{transform:scale(1.22);opacity:0}}
+}
+
+@media (min-width:861px){.practice .key.type{display:none}}
+@media (max-width:860px){
+  .practice .chips button{min-height:44px}
+  .practice .desk{display:block;background:var(--paper)}
+  .practice .desk .face{--size:72px;background:var(--deep);border-radius:var(--r3) var(--r3) 0 0;grid-template-columns:auto minmax(0,1fr);justify-items:start;align-content:center;align-items:center;text-align:left;gap:var(--s4);padding:var(--s4)}
+  .practice .desk .face h2{font-size:24px}.practice .job{margin-top:2px;line-height:1.35}
+  .practice .dial{padding:var(--s4);gap:var(--s4)}
+  .practice .blanks .two{grid-template-columns:1fr}
+  .practice .dial .blanks{margin:calc(-1*var(--s2)) 0}
+  /* under the thumb, wherever the page is scrolled to */
+  .practice .go{position:sticky;bottom:var(--bar);z-index:2;background:var(--paper);border-top:1px solid var(--line);border-radius:0 0 var(--r3) var(--r3);padding:var(--s3) var(--s4);gap:6px;color:var(--ink-2);font-size:14px;line-height:1.35}
+  .practice .btn.ring{width:100%;min-height:60px}
+  /* the whole screen between the bar at the top and the one at the bottom */
+  .practice[data-on=call]{margin:calc(-1*var(--s5)) calc(-1*var(--s4)) calc(-1*var(--s6))}
+  .practice .call,.practice .call.done{display:flex;flex-direction:column;height:calc(100dvh - 62px - var(--bar));min-height:400px;border-radius:0}
+  .practice .call .face{--size:52px;grid-template-columns:auto minmax(0,1fr) auto;justify-items:start;align-items:center;text-align:left;gap:var(--s2) var(--s3);padding:var(--s3) var(--s4) var(--s2)}
+  .practice .call h1{font-size:20px}.practice .call .job{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.practice .call .id{min-width:0;max-width:100%}
+  .practice .wave{grid-column:1/-1;justify-self:stretch;height:44px;gap:5px}
+  .practice .call[data-phase=speaking]{--high:38px}.practice .call[data-phase=listening]{--high:18px}
+  .practice .now{grid-column:1/-1;justify-self:stretch;display:grid;grid-template-columns:minmax(0,1fr) auto;justify-items:start;align-items:center;min-height:44px}
+  .practice .now .cut,.practice .now .langs{grid-area:1/2;justify-self:end}.practice .langs span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .practice .state{font-size:17px;line-height:1.3}
+  .practice .talk{flex:1}
+  .practice .bubbles{padding:var(--s4);font-size:17px}
+  .practice .trouble{padding:0 var(--s4)}.practice .trouble .notice{margin-bottom:var(--s3)}
+  .practice .say{padding:0 var(--s4) var(--s3)}
+  .practice .call:not([data-typing]) .say{display:none}.practice .call[data-typing] .key.type{display:none}
+  .practice .keys{padding:var(--s4) var(--s2) var(--s3);justify-content:space-evenly;gap:0}
+  .practice .call.done{justify-content:center}.practice .call.done .face{--size:112px;grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center;gap:var(--s4)}.practice .call.done h1{font-size:26px}.practice .call.done .job{white-space:normal}
+  .practice .after{display:grid;grid-template:none;grid-template-columns:minmax(0,1fr)}.practice .after > *{grid-area:auto!important}
+  .practice .head .tools:has(.btn){width:100%}.practice .head .tools .btn{flex:1 1 auto}
+  .practice .verdict{padding:0}
+}

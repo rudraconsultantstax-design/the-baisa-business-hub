@@ -30,12 +30,13 @@ Start where a missed call has an obvious price and the calls follow a pattern.
 | Real estate | "Of last month's portal leads, how many got a call within five minutes?" | Lead follow-up, site-visit confirmation, both with the diary |
 | E-commerce with COD | "What share of COD orders come back undelivered?" | COD confirmation, failed-delivery rescue |
 | Coaching and schools | "During admissions, how many enquiries wait a day for a call back?" | Receptionist, lead follow-up |
-| NBFC and lenders | "How many EMI reminder calls does one person make in a day?" | EMI reminders |
+| NBFC and lenders | "Who answers when a borrower rings after office hours?" | Receptionist. EMI reminders only with a 1600 number, see below |
 
-Two things to know before you promise a trade anything:
+Three things to know before you promise a trade anything:
 
-- **Lead follow-up is a sales call.** The software refuses it unless consent is on record for the number and, in production, the client's DLT details are on file. Sell it only to a client who can show where its leads agreed to be called.
+- **Lead follow-up is a sales call.** The software refuses it unless consent is on record for the number and, in production, the client's DLT details are on file and the call goes out from a number of the 140 series. Sell it only to a client who can show where its leads agreed to be called.
 - **Lenders get shorter hours.** For a client in the loans trade the software places no outgoing call after 7 pm; with the default settings its calls go out from 9 am to 7 pm. Whether automated reminder calls suit a particular lender is for that lender and its advocate.
+- **Banks, lenders and insurers need a 1600 number.** By a direction of TRAI of 19 November 2025, companies under the Reserve Bank may ring their customers, also to remind them, only from numbers of the 1600 series; the last of its dates for them was 1 March 2026. The software does not check this. Do not sell outgoing calls to such a client without a 1600 number and your advocate's word. [COMPLIANCE.md](COMPLIANCE.md#banks-lenders-and-insurers-the-1600-series) has the source and the insurers' date.
 
 Your own existing clients are the warmest list you have.
 
@@ -46,8 +47,9 @@ Your own existing clients are the warmest list you have.
 | "It books new appointments into your diary while the caller is on the line." | "It runs your diary." It cannot see, move or cancel earlier appointments. It takes a message, and a person does that |
 | "All your appointments have to be in this one diary, also the ones you make at the desk." | "It works with your Google Calendar." It can show the diary there; it does not read what is blocked there |
 | "It knows how many can run at the same time." | "Callers can choose their doctor." There is one diary for the business, with one length of appointment |
-| "You get a message for each new appointment." (when that is set up) | "Your customers get a reminder." No call or message goes to the customer by itself. A reminder call is a list your client uploads, with the appointment assistant |
-| "Cal.com can be connected; we will test it with your account first." | "It works with Cal.com" as a finished thing. It has not been used with a live account yet |
+| "You get a WhatsApp for each new appointment, and for each caller who waits for you." (when that is set up, see [GO-LIVE.md](GO-LIVE.md), section 5) | "Your customers get a reminder." No call or message goes to the customer by itself. A reminder call is a list your client uploads, with the appointment assistant |
+| "If you already use Cal.com, it books there." | "It works with any booking software." Cal.com is the only one. An event type that has to be paid for, or whose form has a list to choose from, cannot be booked on the phone |
+| "Your customers can also ring it on WhatsApp, at no telephone charge." (when the client's WhatsApp number is connected) | "It rings your customers on WhatsApp." It only answers there |
 
 If the client keeps a paper diary and will not change that, leave the diary off. The assistant notes the wished time, as before. A double booking costs you more than the feature brings.
 
@@ -88,15 +90,17 @@ Do it on their phone, not on slides.
 1. **Before the meeting**: add them as a trial client with their real name, hours, two prices and three of their own questions and answers, and press **Set up assistants**. A number belongs to one client at a time, so keep a second rented number for demos and connect it to their account. Hold a practice call first: wrong facts show up there.
 2. **Let them call it.** Hand them the number. They will try to break it. Good. If they take appointments, switch the diary on before the meeting, with their real opening times. Then they can book a time on this call, and you open the diary in the portal: the appointment is there. Cancel it afterwards.
 3. **Have it call them.** Portal > **Calls** > **Place a call**, with an appointment or reminder assistant, to the owner's mobile. Fill in the blanks the dialog asks for.
-4. **Ask them to say "manager se baat karni hai."** Then open the portal's **Overview** and show the entry under **Calls to follow up**, marked **Ring back**, with the summary of the call.
+4. **Ask them to say "manager se baat karni hai."** Then open the portal's **Overview** and show the slip of somebody who is waiting: the number, what they want, and "Asked for a person" beside **Why**.
 5. **Ask them to say "mujhe call mat karna."** Show the number in the portal under **Do not call**. This is the moment the cautious owner relaxes.
 6. **Show the report, then the bill.** Portal > **Report** shows this month so far; the calls you have just made are in it. Say that a short version comes on WhatsApp on the 1st, if you have set that up. Then Portal > **Invoices** shows the running month so far. For a trial that is the minutes used out of 100 and no charge; say that from the first paid month it becomes one GST invoice a month, with a link to open, print and pay it. A trial account has no issued invoice to open. If they ask to see one, show a printed sample; do not show another client's invoice, and do not issue an invoice to a made-up client on your live installation, because every issued invoice takes a number from your GST invoice series.
 
-About step 5: that mobile number is now blocked for this client's account. You can take it off again from the client's page (**Do not call** > **Remove from do-not-call list**, with a written reason), but the note that the person withdrew consent stays, so sales calls to it would need fresh consent. If the owner will later need calls from their own assistant on that mobile, it is simpler to do step 5 with a different phone.
+About step 5: that mobile number is now blocked for this client's account. You can take it off again from the client's page (**Phone number** > **Do not call** > **Remove from do-not-call list**, with a written reason), but the note that the person withdrew consent stays, so sales calls to it would need fresh consent. If the owner will later need calls from their own assistant on that mobile, it is simpler to do step 5 with a different phone.
 
 Each call appears in the portal shortly after it ends, when the voice engine reports its result.
 
 **If you are still in dry run.** Hold a practice call: client's page > **Practice call**. They talk to the assistant in your browser, with their own hours, prices and questions, and see the result a real call would have. It needs only a free AI key. Say plainly that the voice and the AI model on the phone are different ones. Microsoft Edge has the best free Hindi voices.
+
+**The quickest way to show it** is the example portal on your own website, `/portal/example`: a made-up month of calls, appointments and messages, with nothing to sign in to, and an assistant to talk to. Send the link before you meet. The example is a dental clinic, whatever trade you are selling to; say so to an owner of another one. For his own trade, let him talk to the assistant: "Try it" on the home page can be switched to another trade. Everything in the example is invented and says so; do not present it as a client's results.
 
 You can also show the screens. `node src/cli.js demo-data` fills every active client with sample calls, leads and usage for the current month, so the console and the portal look as they will in use (trial clients get none). That means every active client, your own account and real clients included: the sample calls appear in their call lists, statistics and usage, and so on their next invoice. Run it on a trial installation, never on one that has real clients. The command says how many sample calls it stored. When you place a call from the console or the portal, the dialog answers "Simulated. Calls are in dry run, so nothing was dialled": nobody's phone rings, and the logged call never gets a transcript or a result. Say so plainly; do not present sample data as a client's real calls. To let a prospect hear the real voice before you are live, use the voice engine's own dashboard.
 
@@ -133,9 +137,9 @@ These are in the [agreement template](legal/SERVICE-AGREEMENT-TEMPLATE.md), whic
 - Three-month minimum, then monthly.
 - Setup fee and first month in advance.
 - The client is responsible for the lists it uploads and for consent on sales calls.
-- You may suspend the service when an invoice is 15 days overdue.
+- You may suspend the service when an invoice is unpaid 15 days after its date.
 
-The software does not enforce the first, second or fourth. Suspending is something you do: **Pause calling** on the client's page. A paused paying account is still invoiced its plan fee, and its incoming calls are still answered until you disconnect its number.
+The software does not enforce the first, second or fourth. Suspending is something you do: **More** > **Pause calling** on the client's page. A paused paying account is still invoiced its plan fee, and its incoming calls are still answered until you disconnect its number.
 
 ## Your first thirty days
 
@@ -146,7 +150,7 @@ The software does not enforce the first, second or fourth. Suspending is somethi
 | 3 | Sit with each for fifteen minutes. Look at their list of calls to follow up together, and at the diary if they use it. Ask what it got wrong. |
 | 4 | Convert them. Open **Report** together. Ask each for one introduction. Write down the best real number from each (for example, how many calls were answered while they were closed) and use it in the next pitch. |
 
-A trial does not end on a date. It ends when its 100 minutes are used, or when you set the account to Active or Churned.
+A trial does not end on a date. It ends when its 100 minutes are used, or when you set the account to **Paying** or **Closed**.
 
 ## Numbers to watch in the console
 

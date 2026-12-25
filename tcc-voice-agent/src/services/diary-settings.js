@@ -2,11 +2,15 @@
 // one takes, and how many can run at the same time. Pure rules, no storage: the client record, the script of the
 // assistants and the diary itself (services/diary.js) all read them from here.
 //   { on, kind: 'own' | 'calcom', week: { mon: [['10:00','14:00'], ['17:00','21:00']], ..., sun: [] },
-//     slotMinutes, capacity, noticeMinutes, daysAhead, calcomEventTypeId, feedNo }
+//     slotMinutes, capacity, noticeMinutes, daysAhead, meet: 'visit' | 'phone' | 'online',
+//     calcomUser (the name of a public Cal.com page), calcomEventTypeId, calcomAsk (questions of its form), feedNo }
+import { isDeepStrictEqual } from 'node:util';
 import { WEEK, fromHhmm, hhmm, weekdayName, readTime } from '../util/clock.js';
+import { pageName } from '../integrations/calcom.js';
 
 export const KINDS = ['own', 'calcom'];
-export const DEFAULTS = { on: false, kind: 'own', week: Object.fromEntries(WEEK.map((d) => [d, d === 'sun' ? [] : [['10:00', '19:00']]])), slotMinutes: 30, capacity: 1, noticeMinutes: 60, daysAhead: 30, calcomEventTypeId: null, feedNo: 1 };
+export const MEETS = ['visit', 'phone', 'online']; // how the two sides meet: the assistant says it when it books
+export const DEFAULTS = { on: false, kind: 'own', week: Object.fromEntries(WEEK.map((d) => [d, d === 'sun' ? [] : [['10:00', '19:00']]])), slotMinutes: 30, capacity: 1, noticeMinutes: 60, daysAhead: 30, meet: 'visit', calcomUser: null, calcomEventTypeId: null, calcomAsk: [], calcomConfirm: false, feedNo: 1 };
 const NUMBERS = {
   slotMinutes: [5, 240, 'The length of one appointment', 'minutes'], capacity: [1, 20, 'How many appointments can run at the same time', ''],
   noticeMinutes: [0, 10080, 'The shortest notice', 'minutes'], daysAhead: [1, 90, 'How far ahead can be booked', 'days'],
@@ -49,6 +53,7 @@ export function normalizeDiary(input, cur, bad) {
   const s = { ...DEFAULTS, ...(cur || {}) };
   if (input.on !== undefined) { if (typeof input.on !== 'boolean') bad('diary.on must be true or false.'); s.on = input.on; }
   if (input.kind !== undefined) { if (!KINDS.includes(input.kind)) bad(`diary.kind must be one of: ${KINDS.join(', ')}.`); s.kind = input.kind; }
+  if (input.meet !== undefined) { if (!MEETS.includes(input.meet)) bad(`diary.meet must be one of: ${MEETS.join(', ')}.`); s.meet = input.meet; }
   if (input.week !== undefined) s.week = readWeek(input.week, bad);
   for (const [k, [min, max, what, unit]] of Object.entries(NUMBERS)) {
     if (input[k] === undefined) continue;
@@ -61,6 +66,13 @@ export function normalizeDiary(input, cur, bad) {
     if (v !== null && !(Number.isInteger(v) && v > 0)) bad('The number of the Cal.com event type is a whole number. It is at the end of the event type\'s address in Cal.com.');
     s.calcomEventTypeId = v;
   }
+  if (input.calcomUser !== undefined) {
+    const v = input.calcomUser === null || input.calcomUser === '' ? null : pageName(input.calcomUser);
+    if (input.calcomUser && !v) bad('That is not the address of a Cal.com page. It looks like cal.com/your-name.');
+    s.calcomUser = v;
+  }
+  if (input.calcomConfirm !== undefined) s.calcomConfirm = input.calcomConfirm === true; // somebody still has to accept each booking in Cal.com
+  if (input.calcomAsk !== undefined) s.calcomAsk = (Array.isArray(input.calcomAsk) ? input.calcomAsk : []).filter((x) => typeof x === 'string' && /^[\w.-]{1,80}$/.test(x)).slice(0, 10);
   const why = s.on ? cannotBook(s) : null;
   if (why) bad(why);
   return s;
@@ -142,4 +154,15 @@ export function weekFromText(text, { sure = false } = {}) {
   }
   if (!WEEK.some((d) => week[d]?.length)) return null;
   try { return readWeek(Object.fromEntries(WEEK.map((d) => [d, (week[d] || []).map(([a, b]) => [hhmm(a), hhmm(b)])])), () => { throw new Error('unreadable'); }); } catch { return null; }
+}
+
+// The opening hours line beside a diary that is booked in. The two are kept apart, because appointments may have times of
+// their own, so a change of one does not reach the other by itself: the screens say so and offer to take the line over.
+// -> { week } when the line says other times than the diary, { week: null } when it cannot be read, or null when there is
+// nothing to say: they agree, there is no line, the diary is off, or the times are those of Cal.com.
+export function hoursBeside(client, hours) {
+  const s = diaryOf(client);
+  if (!diaryOn(client) || s.kind !== 'own' || !String(hours ?? '').trim()) return null;
+  const week = weekFromText(hours);
+  return week && isDeepStrictEqual(week, s.week) ? null : { week };
 }

@@ -569,6 +569,11 @@ test('an incoming call for a paused, closed or used-up account is still logged a
   assert.equal(about(paused).length, 2, 'the next day it does');
   assert.equal((await db.get('usage', 'bolna:in-paused-3')).seconds, 120);
 
+  // A client can be rung on WhatsApp as well, or on that alone: the lines it has are the ones that are named.
+  const wa = await mk('WhatsApp Clinic', 'clinic'), line = { id: 'w1', number: '+919116000001', agentId: 'x' }; await updateClient(wa.id, { status: 'churned' }); await db.patch('clients', wa.id, { whatsappLine: line });
+  await ring(wa, 'in-wa-1'); assert.match(about(wa)[0], /is closed, but its WhatsApp number \(\+919116000001\) is still taking incoming calls\..*press "Disconnect" beside the WhatsApp number\. \(/); assert.doesNotMatch(about(wa)[0], /Phone number/);
+  await db.patch('clients', wa.id, { fromNumber: '+917900000001' }); await ring(wa, 'in-wa-2', plus(24 * 60)); assert.match(about(wa)[1], /its phone number and its WhatsApp number \(\+919116000001\) are still taking.*beside each of the two numbers/);
+
   const closed = await mk('Closed Clinic', 'clinic');
   await updateClient(closed.id, { status: 'churned' });
   await ring(closed, 'in-closed-1');

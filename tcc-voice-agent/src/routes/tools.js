@@ -24,7 +24,7 @@ const answer = (tool, work) => wrap(async (req, res) => {
   if (off) { inc('tools_total', { tool, result: 'off' }); return res.json({ ok: false, booked: false, ...NOT_NOW }); }
   try {
     const out = await work(client, req.body && typeof req.body === 'object' ? req.body : {}, agentKey);
-    inc('tools_total', { tool, result: out.booked === true ? 'booked' : out.booked === false ? 'not_booked' : out.ok ? 'ok' : 'unclear' });
+    inc('tools_total', { tool, result: out.booked === true ? 'booked' : out.booked === false ? 'not_booked' : out.booked ? 'not_yet' : out.ok ? 'ok' : 'unclear' });
     return res.json(out);
   } catch (e) {
     log.error('tools', `${tool} failed`, { clientId, agentKey, error: e.message });

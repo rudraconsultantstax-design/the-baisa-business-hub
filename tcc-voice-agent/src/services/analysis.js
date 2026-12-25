@@ -2,6 +2,7 @@
 // Engine-native extraction (Bolna Extractions / ElevenLabs data collection) is used when present and
 // a transparent rule set (tuned for Hindi / Hinglish / English) fills the gaps.
 import { optOutSignal, detectDataRequest, turns } from './compliance.js';
+import { categoryOf } from '../verticals/index.js';
 import { flattenExtracted } from '../util/extracted.js';
 import { romanise } from '../util/roman.js';
 import { asksForYes, wantsSomething } from './outcomes.js';
@@ -79,6 +80,30 @@ function spokenRating(words) {
   return rated.length ? Number(rated[rated.length - 1][1]) : null;
 }
 
+const ERASE = 'Asked for their personal data to be deleted', ACCESS = 'Asked what personal data is held about them';
+const MAY_STOP = 'May have asked not to be called again - please check', NOT_THEN = 'Asked not to be called at certain times - please check';
+// What the person was told would be taken care of. The assistant only takes it down: until somebody does it, the parcel
+// goes to the old address and the clinic does not expect the patient. So each of these puts the call on the follow-up list.
+const say = (v) => String(v).replace(/\s+/g, ' ').trim().slice(0, 100);
+const NOTHING = /^(?:none|nothing|no|nil|n\/?a|null|not? (?:said|given|promised)|-)\.?$/i;
+export const told = (v) => given(v) && !NOTHING.test(String(v).trim());
+const denied = (v) => /^(?:false|no)$/i.test(String(v ?? '').trim());
+const NOT_CONFIRMED = { appointment: 'Did not confirm the appointment: may not be coming', site_visit: 'Did not confirm the visit: may not be coming', cod_confirm: 'Did not confirm the order' };
+function toDo(f, agentKey, outcome) {
+  const cancel = truthy(f.wants_cancel) || (agentKey === 'cod_confirm' && !truthy(f.order_confirmed) && told(f.cancel_reason));
+  const time = told(f.preferred_time) ? ` (${say(f.preferred_time)})` : '';
+  const open = NOT_CONFIRMED[agentKey] && !cancel && outcome !== 'callback' && !given(f.new_preferred_time) && denied(agentKey === 'cod_confirm' ? f.order_confirmed : f.confirmed);
+  return [
+    open ? NOT_CONFIRMED[agentKey] : null,
+    cancel ? `Wants to cancel the order${told(f.cancel_reason) ? ` (${say(f.cancel_reason)})` : ''}` : null,
+    !cancel && told(f.redelivery_day) ? `Wants the delivery on another day (${say(f.redelivery_day)})` : null,
+    !cancel && told(f.corrected_address) ? `Gave another address (${say(f.corrected_address)})` : null,
+    truthy(f.wants_booking) || time ? `Wants an appointment${time}` : null,
+    truthy(f.wants_collection) ? 'Wants help with the documents' : null,
+    told(f.to_send) ? `Was promised on WhatsApp: ${say(f.to_send)}` : truthy(f.wants_link) ? 'Was promised the link on WhatsApp' : null,
+  ].filter(Boolean);
+}
+
 export function analyzeCall({ transcript = '', extracted = null, summary = null, agentKey = '', seconds = 0 } = {}) {
   const f = flattenExtracted(extracted);
   const said = userText(transcript); // as the engine wrote it: this is what a summary shows
@@ -123,6 +148,9 @@ export function analyzeCall({ transcript = '', extracted = null, summary = null,
   else if (!asksForYes(agentKey)) outcome = callbackTime || wantsSomething(u, f) ? 'enquiry' : 'completed';
   else if (RE.yes.test(u)) outcome = 'confirmed';
   else outcome = 'completed';
+  // On a call to somebody who is a customer already, a yes or a promise to pay is what the call was for. That is not
+  // somebody about to buy, however keen they sounded, and nobody has to ring them.
+  if (score > 60 && categoryOf(agentKey) === 'service' && ['confirmed', 'already_paid'].includes(outcome)) score = 60;
   // Someone who may have asked not to be called is not rung again by the dialer on a guess: a person looks first.
   if (optOutUnsure && ['callback', 'no_response', 'completed', 'enquiry'].includes(outcome)) outcome = 'needs_human';
 
@@ -131,24 +159,26 @@ export function analyzeCall({ transcript = '', extracted = null, summary = null,
   // A time the customer asked to be rung at is kept by a person, unless the assistant is already going to ring again.
   // Nobody rings a caller back by itself, so there it is always a person's job.
   const wantsCallAt = (!!callbackTime && !['callback', 'wrong_number', 'not_interested'].includes(outcome)) || (outcome === 'callback' && agentKey === 'receptionist');
+  const jobs = optOut || ['no_response', 'wrong_number'].includes(outcome) ? [] : toDo(f, agentKey, outcome);
+  if (outcome === 'confirmed' && jobs.some((j) => /^(?:Wants to cancel|Did not confirm)/.test(j))) outcome = 'needs_human'; // nothing was confirmed
   // Somebody has to ring this person back ...
   const callBack = !optOut && (needsHuman || score >= 70 || lowRating || wantsCallAt);
   const callbackReason = !callBack ? null : askedForPerson ? 'Asked for a person' : newTime ? `Asked for a new time (${newTime.slice(0, 60)})`
     : lowRating ? `Low rating (${rating} of 5)` : score >= 70 ? 'Hot lead' : callbackTime ? `Asked for a call back (${callbackTime.slice(0, 60)})` : 'Asked for a call back';
   // ... or somebody has to look at the call: a data request (also from someone who opted out), a possible "stop".
   const reasons = [
-    dataRequest === 'erase' ? 'Asked for their personal data to be deleted' : dataRequest === 'access' ? 'Asked what personal data is held about them' : null,
-    optOutUnsure === 'stop' ? 'May have asked not to be called again - please check' : optOutUnsure === 'times' ? 'Asked not to be called at certain times - please check' : null,
-    callbackReason,
+    dataRequest === 'erase' ? ERASE : dataRequest === 'access' ? ACCESS : null,
+    optOutUnsure === 'stop' ? MAY_STOP : optOutUnsure === 'times' ? NOT_THEN : null,
+    callbackReason, ...jobs,
   ].filter(Boolean);
   const escalate = reasons.length > 0;
 
   return {
     outcome, score, temperature: score >= 70 ? 'hot' : score >= 50 ? 'warm' : 'cold', sentiment,
     needsHuman: needsHuman || !!optOutUnsure || !!dataRequest, optOut, optOutUnsure, dataRequest, escalate, rating, fields: f,
-    escalateReason: escalate ? reasons.join('; ') : null, callbackReason,
-    // What the person on the follow-up list is waiting for: a call back, or only for someone to check and act.
-    followUpKind: !escalate ? null : callbackReason ? 'callback' : optOutUnsure ? 'check' : 'data_request',
+    escalateReason: escalate ? reasons.join('; ') : null, callbackReason, toDo: jobs,
+    // What the person on the follow-up list is waiting for: a call back, something to be done, or only for someone to check.
+    followUpKind: !escalate ? null : callbackReason ? 'callback' : optOutUnsure ? 'check' : dataRequest ? 'data_request' : 'to_do',
     summary: summary || f.call_summary || (said ? said.trim().slice(0, 240) : null),
   };
 }
@@ -169,7 +199,8 @@ export function afterBooking(a) {
   // the assistant cannot take it out, and has just said that the team does.
   const why = a.callbackReason || '', moved = /^Asked for a new time/.test(why);
   const stays = moved ? 'Moved to a new time: take out the old appointment' : /^(?:Asked for a person|Low rating)/.test(why) ? why : null;
-  const reasons = [...String(a.escalateReason || '').split('; ').filter((r) => r && r !== a.callbackReason), stays].filter(Boolean);
-  return { ...a, outcome: 'booked', needsHuman: moved || !!(stays && /person/.test(stays)) || !!a.optOutUnsure || !!a.dataRequest, callbackReason: stays, escalate: reasons.length > 0, escalateReason: reasons.join('; ') || null,
-    followUpKind: !reasons.length ? null : stays ? 'callback' : a.optOutUnsure ? 'check' : 'data_request' };
+  const toDo = (a.toDo || []).filter((j) => !j.startsWith('Wants an appointment')); // that one is done
+  const reasons = [a.dataRequest && (a.dataRequest === 'erase' ? ERASE : ACCESS), a.optOutUnsure && (a.optOutUnsure === 'stop' ? MAY_STOP : NOT_THEN), stays, ...toDo].filter(Boolean);
+  return { ...a, toDo, outcome: 'booked', needsHuman: moved || !!(stays && /person/.test(stays)) || !!a.optOutUnsure || !!a.dataRequest, callbackReason: stays, escalate: reasons.length > 0, escalateReason: reasons.join('; ') || null,
+    followUpKind: !reasons.length ? null : stays ? 'callback' : a.optOutUnsure ? 'check' : a.dataRequest ? 'data_request' : 'to_do' };
 }

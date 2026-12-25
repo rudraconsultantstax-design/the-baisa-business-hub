@@ -1,0 +1,151 @@
+/* The reseller console: what belongs to its own pages. */
+.panel.a-tight{padding:var(--s2) var(--s4)}
+.a-under{margin-top:4px}.a-gap{margin-top:var(--s3)}
+.a-foot{margin-top:var(--s5);font-size:15px}
+.a-lead{margin-bottom:var(--s4)}
+.sechead.first{margin:0}
+.a-monthpick{width:190px}
+.a-four .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.a-five .kpis{grid-template-columns:repeat(5,minmax(0,1fr))}
+.a-five .kpi{padding:var(--s4)}.a-five .kpi dd{font-size:26px}
+.t td > .row-actions{flex-wrap:nowrap}
+.t .meter.mini .top > span{white-space:nowrap}
+.a-log .choose{min-width:0}.a-log .choose .chips{display:flex}
+@media (min-width:1201px){
+  .t .meter.mini{min-width:206px}
+  .a-billing .t th,.a-billing .t td{padding-left:8px;padding-right:8px}.a-billing .t .row-actions{flex-direction:column;align-items:stretch}
+  .a-asks .t,.a-log .t,.a-team .t,.a-dnc .t{table-layout:fixed}
+  .a-dnc th:nth-child(1){width:20%}.a-dnc th:nth-child(3){width:15%}.a-dnc th:nth-child(4){width:14%}.a-dnc th:last-child{width:28%}
+  .a-team th:nth-child(1){width:26%}.a-team th:nth-child(2),.a-team th:nth-child(3){width:16%}.a-team th:nth-child(4){width:16%}
+  .a-asks th:nth-child(1){width:24%}.a-asks th:nth-child(2){width:23%}.a-asks th:nth-child(4){width:14%}.a-asks th:last-child{width:17%}
+  .a-log th:nth-child(1){width:26%}.a-log th:nth-child(2){width:14%}.a-log th:nth-child(3){width:14%}.a-log th:nth-child(5){width:26%}
+}
+/* the call takes the whole height of a phone and is scrolled to the end of the page, so nothing may stand under it */
+.practice[data-on=call] ~ *{display:none}
+.a-other{margin-top:var(--s4)}.a-other .field{max-width:520px}
+.a-checks summary{color:var(--ink);font-weight:600;padding:0}.a-checks ul{margin-top:var(--s2)}
+
+/* ---- things to do, one line each: what it is, and the button that deals with it ---- */
+.a-needs{list-style:none;margin:0;padding:0;display:grid}
+.a-need{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:var(--s1) var(--s3);align-items:center;padding:var(--s3) 0;border-top:1px solid var(--line)}
+.a-need:first-child{border-top:0;padding-top:0}.a-need:last-child{padding-bottom:0}
+.a-need .a-pic{display:grid;place-items:center;width:36px;height:36px;border-radius:var(--r1);background:var(--cobalt-t);color:var(--cobalt);align-self:start}
+.a-need.warn .a-pic{background:var(--marigold-t);color:var(--amber-text)}
+.a-need.bad .a-pic{background:var(--crit-t);color:var(--crit)}
+.a-need .a-say{overflow-wrap:anywhere}
+.a-need .a-say p{font-size:15px;line-height:1.45;color:var(--ink-2)}
+.a-need > .btn,.a-need > .row-actions{white-space:nowrap}
+.a-needs + .btn.plain{margin:var(--s2) 0 0 33px}
+/* the desk: what has to be done, and beside it the newest phone messages */
+.a-desk{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:var(--s4);align-items:start}
+.a-waiting{display:grid;gap:var(--s4);justify-items:stretch}
+
+/* ---- the set-up checklist ---- */
+.steps{list-style:none;margin:0;padding:0;display:grid;background:var(--paper);border:1px solid var(--line);border-radius:var(--r2)}
+.step{display:grid;grid-template-columns:36px minmax(0,1fr);gap:var(--s3) var(--s4);padding:var(--s4) var(--s5);border-top:1px solid var(--line)}
+.step:first-child{border-top:0}
+.step > .a-pic{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;border:2px solid var(--line-2);color:var(--ink-2)}
+.step.done > .a-pic{border-color:var(--turq-text);background:var(--turq-text);color:#fff}
+.step .a-say{display:grid;gap:var(--s2)}
+.step .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--s1) var(--s3);min-height:36px}
+.step .top .tag{flex:none}
+.step h3{font-size:18px;line-height:1.3;min-width:0}
+.step p{max-width:62em;overflow-wrap:anywhere}
+.step .a-how{border-left:3px solid var(--cobalt-l);padding-left:var(--s3)}
+.steps-done{margin-top:var(--s5)}
+/* one mark for every step, so that the bar can be counted */
+.a-parts{display:flex;gap:4px;height:12px}
+.a-parts i{flex:1;border-radius:3px;background:var(--line)}
+.a-parts .done{background:var(--turq)}.a-parts .todo{background:var(--cobalt-l)}
+
+/* ---- one client ---- */
+.head.a-client{margin-bottom:var(--s4)}
+.head.a-client p{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3)}
+.head .tools [aria-haspopup]{flex-direction:row-reverse}
+.a-parts-bar{display:flex;gap:var(--s1);overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line-2);margin-bottom:var(--s5);position:relative}
+.a-parts-bar::-webkit-scrollbar{display:none}
+.a-parts-bar button{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;min-height:46px;padding:0 var(--s3);white-space:nowrap;cursor:pointer;color:var(--ink-2);font-weight:500;border-bottom:3px solid transparent;flex:none}
+.a-parts-bar button:hover{color:var(--cobalt)}
+.a-parts-bar button[aria-selected=true]{color:var(--cobalt-d);font-weight:700;border-bottom-color:var(--cobalt)}
+.a-parts-bar button:focus-visible{outline:3px solid var(--marigold);outline-offset:-3px;border-radius:var(--r1)}
+.a-dot{width:9px;height:9px;border-radius:50%;background:var(--cobalt);flex:none}
+.a-tabpanel{outline:0;min-height:200px}
+.a-tabpanel[aria-busy=true]{opacity:.55}
+.a-tabpanel > :first-child{margin-top:0}
+.a-tabpanel > .panel + .cols,.a-tabpanel > .cols + .panel{margin-top:var(--s4)}
+.kv dd ul.plain{font-weight:400}.kv dd ul.plain strong{font-weight:600}
+.a-line-now{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:var(--s3) var(--s4);align-items:center}
+.a-line-now > .a-pic{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--glaze);color:var(--ink-2);border:2px dashed var(--line-2)}
+.a-line-now > .a-pic.on{background:var(--turq-t);color:var(--turq-text);border:2px solid var(--turq-l)}
+.a-line-now .a-say{display:grid;gap:4px}.a-line-now .a-say span{display:block}
+.no.a-big{display:block;font-size:22px;font-stretch:108%}
+.a-billing > .panel{margin-bottom:var(--s4)}
+dialog .body .notice{margin-bottom:0}
+.a-bill dl{margin:0 0 var(--s3);display:grid;max-width:560px}
+.a-bill dl > div{display:flex;justify-content:space-between;gap:var(--s4);padding:9px 0;border-bottom:1px solid var(--line)}
+.a-bill dd{margin:0;font-variant-numeric:tabular-nums;font-weight:500}
+.a-bill .a-sum{border-bottom:0;border-top:2px solid var(--ink);margin-top:-1px;font-size:19px}.a-bill .a-sum dt,.a-bill .a-sum dd{font-weight:700}
+.a-bill p + p{margin-top:var(--s2)}
+
+/* ---- adding a client, and its details ---- */
+.a-wiz{list-style:none;margin:0 0 var(--s4);padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2)}
+.a-wiz li{border-top:5px solid var(--line);padding-top:6px;color:var(--ink-2);font-size:15px;font-weight:500}
+.a-wiz .was{border-color:var(--turq)}
+.a-wiz [aria-current]{border-color:var(--cobalt);color:var(--cobalt-d);font-weight:700}
+.a-picks{border:0;margin:0;padding:0;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
+.a-picks.a-plans{grid-template-columns:repeat(3,minmax(0,1fr))}
+.a-picks legend{font-weight:600;font-size:15px;padding:0;margin-bottom:6px}
+.a-pick{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;border:1.5px solid var(--line-2);border-radius:var(--r2);padding:var(--s3);cursor:pointer;align-items:start}
+.a-pick:hover{border-color:var(--cobalt)}
+.a-pick:has(:checked){border-color:var(--cobalt);background:var(--cobalt-t);box-shadow:inset 0 0 0 1px var(--cobalt)}
+.a-pick:has(:focus-visible){outline:3px solid var(--marigold);outline-offset:2px}
+.a-pick input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--cobalt);outline:0}
+.a-pick strong,.a-pick small{display:block}.a-pick small{color:var(--ink-2);font-size:14.5px;line-height:1.4}
+.a-plans .a-pick small:first-of-type{color:var(--ink);font-weight:600;font-size:16px}
+.a-msg{font-family:inherit;font-size:15.5px;line-height:1.5}
+.a-line{border-left:3px solid var(--cobalt);background:var(--cobalt-t);padding:var(--s3) var(--s4);overflow-wrap:anywhere}
+.a-long{display:grid;gap:var(--s6)}
+.a-long > section{scroll-margin-top:var(--s3)}
+.a-long h3{font-size:20px;padding-top:var(--s2);border-top:2px solid var(--line)}.a-long > section:first-child h3{border-top:0;padding-top:0}
+.a-jumps{display:flex;flex-wrap:wrap;gap:0 var(--s1);margin:0 -12px}
+dialog h3 + .a-needs{margin-top:var(--s3)}
+.a-folded{margin-top:var(--s4)}.a-folded > summary,.steps-done > summary{padding:10px 0}
+
+@media (max-width:1200px){
+  .panel.a-tight{background:none;border:0;padding:0}
+  .steps-done{margin-bottom:var(--s3)}
+  .t td > .row-actions{flex-wrap:wrap}
+  .t .meter.mini{width:100%}.t .meter.mini .top{flex-wrap:wrap;gap:0 var(--s3)}
+  .a-five .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:1100px){.a-desk{grid-template-columns:minmax(0,1fr)}.a-waiting{grid-template-columns:repeat(2,minmax(0,1fr))}.a-waiting > .btn{grid-column:1/-1;justify-self:start}}
+@media (max-width:860px){
+  .a-four .kpis,.a-five .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .a-four .kpi dd,.a-five .kpi dd{font-size:24px}
+  .a-waiting{grid-template-columns:minmax(0,1fr)}.a-waiting .slip:nth-of-type(n+2){display:none}
+  .a-need{align-items:start}.a-need > .btn,.a-need > .row-actions{grid-column:2;justify-self:start}
+  .a-need > .btn.quiet{border-color:transparent;background:none;color:var(--cobalt);padding:0;margin:-4px 0 -8px}
+  .step{padding:var(--s4);gap:var(--s3)}
+  .a-line-now{grid-template-columns:52px minmax(0,1fr);align-items:start}.a-line-now > .row-actions{grid-column:1/-1}
+  .a-monthpick{width:100%}
+  /* the overview names the first clients only: what stands beside them is on the Clients page */
+  .a-few tr:nth-child(n+6),.a-few td[data-label=Plan],.a-few td[data-label=Calls],.a-few td[data-label=Margin],.a-few .more{display:none}
+  .a-parts-bar{margin-left:calc(-1*var(--s4));margin-right:calc(-1*var(--s4));padding:0 var(--s2)}
+  .a-picks.a-plans{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:520px){.a-picks{grid-template-columns:minmax(0,1fr)}.head .tools .btn .icon{display:none}}
+
+/* The month's bills on paper: a table again, however narrow the sheet is, without the buttons. */
+@media print{
+  .a-billing .panel.a-tight{border:0;padding:0}
+  .a-billing .t{display:table;font-size:12px}.a-billing .t thead{display:table-header-group;position:static;clip:auto;width:auto;height:auto}
+  .a-billing .t tbody{display:table-row-group}.a-billing .t tr{display:table-row;break-inside:avoid;border:0;border-radius:0}
+  .a-billing .t td,.a-billing .t td.main,.a-billing .t td.wide{display:table-cell;padding:7px 6px;border-bottom:1px solid var(--line);font-size:12px}
+  .a-billing .t td.r,.a-billing .t th.r{text-align:right;white-space:nowrap}
+  .a-billing .t td{overflow-wrap:normal}.a-billing .t td > *{justify-self:auto}.a-billing .t td:last-child{white-space:nowrap}.a-billing .t tr:last-child td{border-bottom:0}.a-billing .tag{font-size:11px;padding:1px 8px}.a-billing .sechead{break-after:avoid}
+  .a-billing .t th{padding:6px;font-size:11px}
+  .a-billing .t td::before{content:none!important}
+  .a-billing .t td .muted{font-size:11px}
+  .a-billing .t td:last-child:not([data-label]),.a-billing .t th:last-child:empty{display:none}
+  .a-billing .a-five .kpis{grid-template-columns:repeat(5,minmax(0,1fr))}.a-billing .a-five .kpi,.a-billing .a-five .kpi:last-child{padding:8px;grid-column:auto}.a-billing .a-five .kpi dd{font-size:17px}.a-billing .a-five .kpi dt,.a-billing .a-five .kpi small{font-size:11px}
+}

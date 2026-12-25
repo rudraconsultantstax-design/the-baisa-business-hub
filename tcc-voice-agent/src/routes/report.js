@@ -16,7 +16,7 @@ const monthOf = (v) => { const now = billing.monthKey(), m = v === undefined || 
 
 reportApi.get('/report', wrap(async (req, res) => {
   const month = monthOf(req.query.month), c = req.client;
-  res.json({ ok: true, report: await monthReport(c, month), sent: await reportState(c.id, month), monthly: { on: c.monthlyReport !== false, to: c.internal ? 'team' : maskPhone(noticePhone(c) || '') || null, ready: !!c.internal || canMessage('monthly_report'), noticesReady: !!c.internal || canMessage('new_appointment') } });
+  res.json({ ok: true, report: await monthReport(c, month), sent: await reportState(c.id, month), monthly: { on: c.monthlyReport !== false, to: c.internal ? 'team' : maskPhone(noticePhone(c) || '') || null, ready: !!c.internal || canMessage('monthly_report'), noticesReady: !!c.internal || canMessage('new_appointment'), callsReady: !!c.internal || canMessage('caller_waiting') } });
 }));
 reportApi.post('/report/send', wrap(async (req, res) => {
   const month = monthOf(req.body?.month), c = req.client;

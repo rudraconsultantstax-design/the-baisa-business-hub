@@ -6,4 +6,5 @@ data/*
 !data/.gitkeep
 src/config/agent-ids.json
 npm-debug.log*
+exec-*.json
 .DS_Store

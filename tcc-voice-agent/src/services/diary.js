@@ -7,6 +7,8 @@
 //                 One that was cancelled is moved to an id of its own, which frees the place.
 //   diary_blocks  times that are closed although the business is usually open: a holiday, a day off.
 // With kind 'calcom' the free times and the places are Cal.com's, and `bookings` keeps what the assistant booked there.
+// `toConfirm` marks one that somebody has to accept in Cal.com. One with the status 'unsure' was sent to Cal.com and no
+// answer came in time: it may stand there or not (see settleDoubt).
 import { db } from '../db/index.js';
 import { cfg } from '../config/env.js';
 import * as calcom from '../integrations/calcom.js';
@@ -17,10 +19,14 @@ import { withDoNotCall } from './lists.js';
 import { newId, hmac, safeEqual, normalizePhone, isValidE164 } from '../util/ids.js';
 import { dayOf, momentOf, addDays, daysBetween, isDay, weekdayOf, sayDay, sayTime, hhmm, fromHhmm, readDay, readTime, partOfDay, PARTS } from '../util/clock.js';
 import { log } from '../util/log.js';
+import { neverSent } from '../util/http.js';
 import { romanise } from '../util/roman.js';
 
 export const MAX = { perCall: 3, perNumber: 5, blocks: 200, blockDays: 60 };
 const LOOK = 21; // how many days on a full or closed day is searched past, for the next ones with room
+// How long a caller waits for Cal.com in all, and how much of it is kept for the booking itself after the look for free
+// times. The line is hung up after 15 seconds of silence, and nobody likes to wait for half of that.
+const CALL_MS = 5000, BOOK_MS = 2500, GIVE_BACK_MS = 1500;
 const bad = (m, status = 400, more = {}) => { throw Object.assign(new ValidationError(m), { status, ...more }); };
 const text = (v, max) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '').replace(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, max);
 const standing = (clientId, more) => ({ clientId, status: 'booked', ...more });
@@ -58,7 +64,7 @@ const calKey = async (client) => (await db.get('client_secrets', client.id))?.ca
 async function lookUp(client, s, from, to, now) {
   const out = new Map();
   if (s.kind === 'calcom') {
-    const got = await calcom.slots({ key: await calKey(client), eventTypeId: s.calcomEventTypeId, from, to }), first = now.getTime() + s.noticeMinutes * 60000;
+    const got = await calcom.slots({ key: await calKey(client), eventTypeId: s.calcomEventTypeId, from, to, until: s.until }), first = now.getTime() + s.noticeMinutes * 60000;
     for (let d = from; d <= to; d = addDays(d, 1)) { const free = (got.get(d) || []).filter((t) => momentOf(d, t).getTime() >= first); out.set(d, { free, open: [], why: free.length ? null : 'full' }); }
     return out;
   }
@@ -98,7 +104,7 @@ const TAKE_NOTE = 'Say that you will note the wish and that the team confirms th
 
 // What the assistant is told when it looks for a time. Short, because it has to turn this into one spoken sentence.
 export async function freeTimes(client, { date, time_of_day: wished } = {}, now = new Date()) {
-  const s = diaryOf(client), today = dayOf(now);
+  const s = { ...diaryOf(client), until: Date.now() + CALL_MS }, today = dayOf(now);
   let day = text(date, 40) ? readDay(text(date, 40), now) : null;
   if (text(date, 40) && !day) return { ok: false, problem: `The date was not understood. Send it as YYYY-MM-DD. Today is ${sayDay(today)}, ${today}.` };
   const anyDay = !day; day ||= today;
@@ -123,16 +129,24 @@ async function take(client, s, { day, minute, ...facts }, places, now) {
   const at = now.toISOString(), length = facts.minutes || s.slotMinutes;
   const doc = { clientId: client.id, ref: newId('bk'), status: 'booked', number: null, name: '', reason: '', callSid: null, callId: null, engine: null, agentKey: null, ...facts, minutes: length, day, time: hhmm(minute), ...spanOf(day, minute, length), createdAt: facts.createdAt || at, bookedIn: dayOf(new Date(facts.createdAt || at)).slice(0, 7), at: spanOf(day, minute, length).start, purged: false };
   if (s.kind === 'calcom') {
-    const got = await calcom.book({ key: await calKey(client), eventTypeId: s.calcomEventTypeId, start: momentOf(day, minute), name: doc.name, email: client.email, number: doc.number, reason: doc.reason, ref: doc.ref });
-    Object.assign(doc, { calUid: got.uid, ...(got.end ? { end: got.end.toISOString(), minutes: Math.round((got.end - momentOf(day, minute)) / 60000) } : {}) });
-    const id = idOf(client.id, day, minute, `cal-${got.uid}`); await db.put('bookings', id, doc); return { id, ...doc };
+    try { return await keepCal(client, doc, await calcom.book({ key: await calKey(client), eventTypeId: s.calcomEventTypeId, ask: s.calcomAsk, start: momentOf(day, minute), name: doc.name, email: client.email, number: doc.number, reason: doc.reason, ref: doc.ref, until: s.until })); }
+    catch (e) {
+      if (e?.unsent || neverSent(e) || (e?.status >= 400 && e.status < 500)) throw e; // it is certain that nothing was booked
+      log.error('diary', 'Cal.com did not say in time whether it booked an appointment', { clientId: client.id, ref: doc.ref, status: e?.status, error: e?.message });
+      const id = `${client.id}:?:${doc.ref}`, row = { ...doc, status: UNSURE, bookedIn: null, pending: false }; await db.put('bookings', id, row); return { id, ...row };
+    }
   }
   for (let place = 0; place < places; place++) { const id = idOf(client.id, day, minute, place); if (await db.insert('bookings', id, doc)) return { id, ...doc }; }
   return null;
 }
+// An appointment that is in Cal.com, with what Cal.com says about it.
+async function keepCal(client, doc, got) {
+  const row = { ...doc, calUid: got.uid, ...(got.meet ? { meetUrl: got.meet } : {}), ...(got.toConfirm ? { toConfirm: true } : {}), ...(got.end ? { end: got.end.toISOString(), minutes: Math.round((got.end - new Date(doc.start)) / 60000) } : {}) };
+  const id = idOf(client.id, doc.day, fromHhmm(doc.time), `cal-${got.uid}`); await db.put('bookings', id, row); return { id, ...row };
+}
 // Gives the place back. The appointment itself stays on record as cancelled (or goes, when it only moved elsewhere).
-async function release(client, b, { keep, now, why }) {
-  if (b.calUid) await calcom.cancel({ key: await calKey(client), uid: b.calUid, why: why || 'Cancelled' });
+async function release(client, b, { keep, now, why, until }) {
+  if (b.calUid) await calcom.cancel({ key: await calKey(client), uid: b.calUid, why: why || 'Cancelled', until });
   if (keep) { const { id, ...rest } = b; await db.put('bookings', `${client.id}:x:${b.ref}`, { ...rest, status: 'cancelled', cancelledAt: now.toISOString(), pending: false }); }
   await db.del('bookings', b.id);
 }
@@ -150,26 +164,49 @@ async function ownOf(client, sid, number, agentKey, now) {
 }
 // Gives back what a change of mind during the call left behind. What cannot be given back is marked, and the team is
 // told of it with the appointment. -> true when all of it is free again.
-async function giveBack(client, list, now) {
+async function giveBack(client, list, now, until) {
   let all = true;
   for (const b of list) {
-    try { await release(client, b, { keep: false, now, why: 'Moved to another time during the call' }); }
+    try { await release(client, b, { keep: false, now, why: 'Moved to another time during the call', until: Math.max(until, Date.now() + GIVE_BACK_MS) }); }
     catch (e) { all = false; log.error('diary', 'the earlier time of a moved appointment could not be given back', { clientId: client.id, error: e.message }); await db.patch('bookings', b.id, { leftOver: true }); }
   }
   return all;
 }
 
+// ---- when Cal.com did not answer in time ----
+const UNSURE = 'unsure', SURE_AFTER_MS = 30000; // a request that Cal.com is still working on is not in its list yet
+const NOT_YET = 'not yet'; // in place of true or false: the assistant must neither say "booked" nor offer other times
+const unsureAnswer = (b) => ({ booked: NOT_YET, ...brief(b), note: `The diary did not answer in time. Say that you have noted ${sayDay(b.day)}, ${sayTime(fromHhmm(b.time))} for ${b.name} and that the team confirms it. Do not say that it is booked, offer no other time, and do not book again on this call.` });
+export const canLookUp = async (client) => !!(await calKey(client));
+export const unsureBookings = (clientId) => db.list('bookings', { where: { ...(clientId ? { clientId } : {}), status: UNSURE }, sort: 'createdAt', dir: 'asc' });
+// Whether it stands in Cal.com after all, looked up by the reference that was sent with it. -> the appointment, null when
+// there is none, or the same row when nobody can say: without a key Cal.com shows no bookings.
+export async function settleDoubt(client, b, { now = new Date(), until } = {}) {
+  const key = await calKey(client), created = Date.parse(b.createdAt); if (!key) return b;
+  let got; try { got = await calcom.findByRef({ key, ref: b.ref, since: new Date(created - 600000).toISOString(), until }); }
+  catch (e) { log.warn('diary', 'an unclear appointment could not be looked up in Cal.com', { clientId: client.id, ref: b.ref, error: e.message }); return b; }
+  if (!got && now.getTime() - created < SURE_AFTER_MS) return b;
+  const { id, told, ...doc } = b, row = got && await keepCal(client, { ...doc, status: 'booked', bookedIn: dayOf(new Date(created)).slice(0, 7), pending: true, late: true }, got);
+  await db.del('bookings', id); if (row) await audit('assistant', 'booking.add', `${client.id}:${b.ref}`, { day: b.day, time: b.time, agent: b.agentKey, foundInCalcom: true });
+  return row;
+}
+// The one that keeps this person from being booked twice: from this call, or from an earlier one the team has not heard of.
+const doubtOf = async (client, sid, number, who) => (await unsureBookings(client.id)).find((b) => samePerson(b.name, who) && ((sid && b.callSid === sid) || (number && b.number === number && (!b.told || (!sid && !b.callSid && !b.callId)))));
+
 // The assistant books while the caller is on the line. It never throws at the caller's expense: every answer says in
 // words whether something is booked, and what to do when it is not.
 export function bookOnCall(client, wish = {}, now = new Date()) {
+  const until = Date.now() + CALL_MS;
   return inLine(client.id, async () => {
     const from = normalizePhone(text(wish.number, 30)), number = isValidE164(from) ? from : null, sid = callIdOf(wish.callSid);
-    const w = await weigh(client, wish, await ownOf(client, sid, number, wish.agentKey, now), now);
+    const open = await doubtOf(client, sid, number, text(wish.name, 80)), after = open && await settleDoubt(client, open, { now, until: until - BOOK_MS });
+    if (after?.status === UNSURE) return unsureAnswer(after);
+    const w = await weigh(client, wish, await ownOf(client, sid, number, wish.agentKey, now), now, until);
     // Asked for once more: what an earlier try left undone is done now.
     // A time that was given up, could not be taken out, and is wanted again after all stands like any other.
     if (w.already) {
-      const { id, fullName, leftOver } = w.already; if (fullName || leftOver) await db.patch('bookings', id, { leftOver: false, ...(fullName ? { name: fullName } : {}) });
-      await giveBack(client, w.leftover, now);
+      const { id, fullName, leftOver, late } = w.already; if (fullName || leftOver || late) await db.patch('bookings', id, { leftOver: false, late: false, ...(fullName ? { name: fullName } : {}) });
+      await giveBack(client, w.leftover, now, until);
     }
     if (w.answer) return w.answer;
     const { s, day, minute, who, same } = w, no = (why, more = {}) => ({ booked: false, why, ...more });
@@ -177,13 +214,14 @@ export function bookOnCall(client, wish = {}, now = new Date()) {
     const made = await take(client, s, { day, minute, name: who, reason: text(wish.reason, 200), number, callSid: sid, agentKey: wish.agentKey, source: 'call', pending: true }, s.capacity, now)
       .catch((e) => { if (e?.status >= 400 && e.status < 500 && e.status !== 429) { log.warn('diary', 'Cal.com did not take a booking', { clientId: client.id, status: e.status }); return null; } throw e; });
     if (!made) return no(`${sayTime(minute)} on ${sayDay(day)} could not be booked: it has probably just been taken.`, { note: `Nothing is booked. Look for free times once more. If that does not help: ${TAKE_NOTE}` });
+    if (made.status === UNSURE) return unsureAnswer(made);
     // The same person, another time: they changed their mind during the call. The new one stands, the earlier one goes.
-    const free = await giveBack(client, same, now);
+    const free = await giveBack(client, same, now, until);
     await audit('assistant', 'booking.add', `${client.id}:${made.ref}`, { day, time: made.time, agent: wish.agentKey, ...(same.length ? { insteadOf: `${same[0].day} ${same[0].time}` } : {}) });
     return yes(made, same, free);
   });
 }
-const yes = (b, same, free = true) => ({ booked: true, ...brief(b), note: `Say that it is booked: ${sayDay(b.day)}, ${sayTime(fromHhmm(b.time))}, ${b.name}.${!same.length ? '' : free ? ' The time booked before was given back.' : ' The time booked before could not be taken out just now: say that the team does that.'}` });
+const yes = (b, same, free = true) => ({ booked: b.toConfirm ? NOT_YET : true, ...brief(b), note: `${b.toConfirm ? 'It is asked for, and the team still has to confirm it. Say exactly that' : 'Say that it is booked'}: ${sayDay(b.day)}, ${sayTime(fromHhmm(b.time))}, ${b.name}.${b.toConfirm ? ' Do not say that it is booked, and offer no other time.' : ''}${!same.length ? '' : free ? ' The time booked before was given back.' : ' The time booked before could not be taken out just now: say that the team does that.'}` });
 // "Ravi" and "Ravi Kumar" are one person who gave the whole name later. "Sharma" and "Priya Sharma" may be two.
 export const samePerson = (a, b) => { const [x, y] = [a, b].map((n) => n.toLowerCase().split(' ')).sort((m, n) => m.length - n.length); return x.every((w, i) => w === y[i]); };
 // Whether what the person said, in Hindi or English and in either script, is a yes. The assistant is told to book only
@@ -199,19 +237,19 @@ export function saidYes(answer, name = '') {
 }
 // Everything that has to be right before an appointment is booked. `own` is what was booked on this call already.
 // -> { answer } when that is the end of it, or what is to be booked.
-async function weigh(client, { date, time, name, agreed }, own, now) {
-  const s = diaryOf(client), today = dayOf(now), no = (why, more = {}) => ({ answer: { booked: false, why, ...more } });
+async function weigh(client, { date, time, name, agreed }, own, now, until) {
+  const s = { ...diaryOf(client), until }, look = { ...s, until: until - BOOK_MS }, today = dayOf(now), no = (why, more = {}) => ({ answer: { booked: false, why, ...more } });
   const day = readDay(text(date, 40), now), who = text(name, 80);
   if (!day) return no(`The date was not understood. Send it as YYYY-MM-DD. Today is ${sayDay(today)}, ${today}.`);
   if (day < today) return no(`${WHY.past} Today is ${sayDay(today)}, ${today}.`);
   if (day > lastDay(s, now)) return no(`${WHY.far} The last day is ${sayDay(lastDay(s, now))}.`);
   if (!who || /^(?:caller|customer|unknown|user|n\/?a|none|null|not (?:given|known|provided))$/i.test(who)) return no('The name is missing. Ask the person for their name, then book.');
-  const got = (await lookUp(client, s, day, day, now)).get(day), minute = readTime(text(time, 40), got.open), same = own.filter((b) => samePerson(b.name, who));
+  const got = (await lookUp(client, look, day, day, now)).get(day), minute = readTime(text(time, 40), got.open), same = own.filter((b) => samePerson(b.name, who));
   if (minute == null) return no('The time was not understood. Send it as HH:MM, for example 16:30.');
   // Said yes twice, or the assistant asked twice: one appointment.
   const already = same.find((b) => b.day === day && b.time === hhmm(minute) && !(b.leftOver && got.free.includes(minute))), // free again: Cal.com has let go of it after all
      fuller = !!already && who.length > already.name.length;
-  if (already) return { answer: { booked: true, ...brief(already), name: fuller ? who : already.name, note: 'This is booked already.' }, already: { ...already, fullName: fuller ? who : null }, leftover: same.filter((b) => b !== already) };
+  if (already) return { answer: { booked: already.toConfirm ? NOT_YET : true, ...brief(already), name: fuller ? who : already.name, note: already.toConfirm ? 'This is asked for already, and the team still has to confirm it. Do not say that it is booked.' : already.late ? 'It is booked after all. Say so.' : 'This is booked already.' }, already: { ...already, fullName: fuller ? who : null }, leftover: same.filter((b) => b !== already) };
   if (!got.free.includes(minute)) {
     const theirs = own.find((b) => b.day === day && b.time === hhmm(minute));
     if (theirs) return no(`${sayTime(minute)} on ${sayDay(day)} is booked on this call already, for ${theirs.name}.`, { note: 'Nothing was changed. If only the name was misheard, the appointment stands, and you say that the team corrects the name. If this is for a second person, look for another free time.' });
@@ -225,9 +263,9 @@ async function weigh(client, { date, time, name, agreed }, own, now) {
 }
 // The same on a practice call: every check is real and nothing is booked. `made` is what would have been.
 export async function checkOnCall(client, wish, now = new Date()) {
-  const w = await weigh(client, wish, wish.booked || [], now);
+  const w = await weigh(client, wish, wish.booked || [], now, Date.now() + CALL_MS);
   if (w.answer) return w.answer;
-  const made = { day: w.day, time: hhmm(w.minute), name: w.who, reason: text(wish.reason, 200) };
+  const made = { day: w.day, time: hhmm(w.minute), name: w.who, reason: text(wish.reason, 200), ...(w.s.kind === 'calcom' && w.s.calcomConfirm ? { toConfirm: true } : {}) };
   return { ...yes(made, w.same), made };
 }
 
@@ -303,11 +341,11 @@ export async function agenda(client, { from, days = 7 } = {}, now = new Date()) 
   // A number that asked for no more calls is marked here as it is in the other lists, so that no screen offers to ring it.
   const byDay = await Promise.all(list.map((day) => db.list('bookings', { where: { clientId: client.id, day }, sort: 'start', dir: 'asc' }))), marked = await withDoNotCall(byDay.flat(), client.id);
   return list.map((day) => {
-    const whole = spanOf(day, 0, 1440), rows = marked.filter((b) => b.day === day);
+    const whole = spanOf(day, 0, 1440), rows = marked.filter((b) => b.day === day && b.status !== UNSURE);
     return { day, label: sayDay(day), open: s.week[weekdayOf(day)], blocks: blocks.filter((b) => overlaps(b, whole)).map(publicBlock), bookings: rows.map(publicBooking) };
   });
 }
-export const publicBooking = ({ id, clientId, purged, callSid, pending, calUid, at, bookedIn, leftOver, ...b }) => ({ ...b, ...(calUid ? { inCalcom: true } : {}) });
+export const publicBooking = ({ id, clientId, purged, callSid, pending, calUid, at, bookedIn, leftOver, late, told, ...b }) => ({ ...b, ...(calUid ? { inCalcom: true } : {}) });
 const publicBlock = ({ clientId, at, ...b }) => b;
 
 export async function addBlock(client, input, { actor = 'admin', now = new Date() } = {}) {
@@ -341,8 +379,9 @@ export async function claimBookings({ clientId, engine, callId, callSid, number,
     const since = new Date(now.getTime() - (seconds + 600) * 1000).toISOString();
     rows = (await db.list('bookings', { where: standing(clientId, { number, source: 'call' }) })).filter((b) => (!b.callId && b.createdAt >= since && !(sid && b.callSid)) || b.callId === callId);
   }
-  const out = [];
-  for (const b of rows) out.push({ ...b, ...(await db.patch('bookings', b.id, { engine, callId, ...(number ? { number } : {}) })) });
+  const out = [], over = { engine, callId, ...(number ? { number } : {}) };
+  for (const b of rows) out.push({ ...b, ...(await db.patch('bookings', b.id, over)) });
+  for (const b of await unsureBookings(clientId)) if (!b.callId && (sid && b.callSid ? b.callSid === sid : !!number && b.number === number)) await db.patch('bookings', b.id, over);
   return out.sort(by('start'));
 }
 // For a call that was reported as failed: whether an appointment was made on it all the same.
@@ -352,9 +391,10 @@ export async function otherBookings(clientId, number, refs, now = new Date()) {
   if (!number) return [];
   return (await db.list('bookings', { where: standing(clientId, { number }) })).filter((b) => !refs.includes(b.ref) && b.start > now.toISOString()).sort(by('start'));
 }
+export const doubtTold = (b) => db.patch('bookings', b.id, { told: true });
 export const settleBookings = (rows) => Promise.all(rows.map((b) => db.patch('bookings', b.id, { pending: false })));
-// Booked on a call whose report never came: nobody has been told of these yet.
-export const forgottenBookings = async (now, minutes = 15) => (await db.list('bookings', { where: { pending: true }, sort: 'start', dir: 'asc' })).filter((b) => b.createdAt < new Date(now.getTime() - minutes * 60000).toISOString());
+// Booked on a call whose report never came, or found in Cal.com after the report: nobody has been told of these yet.
+export const forgottenBookings = async (now, minutes = 15) => (await db.list('bookings', { where: { pending: true }, sort: 'start', dir: 'asc' })).filter((b) => (b.late && b.callId) || b.createdAt < new Date(now.getTime() - minutes * 60000).toISOString());
 export const bookingLine = (b) => `${sayDay(b.day)}, ${sayTime(fromHhmm(b.time))}`;
 
 // ---------------------------------------------------------------- the diary in a calendar app
@@ -374,6 +414,6 @@ function fold(line) {
 export async function calendarFile(client, now = new Date()) {
   const from = momentOf(addDays(dayOf(now), -30), 0).toISOString(), rows = (await db.list('bookings', { where: standing(client.id), sort: 'start', dir: 'asc' })).filter((b) => b.start >= from && !b.purged);
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Voice assistant//Diary//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${icsText(`${client.name}: appointments`)}`, 'REFRESH-INTERVAL;VALUE=DURATION:PT15M', 'X-PUBLISHED-TTL:PT15M'];
-  for (const b of rows) lines.push('BEGIN:VEVENT', `UID:${b.ref}@voice-assistant`, `DTSTAMP:${icsTime(b.createdAt)}`, `DTSTART:${icsTime(b.start)}`, `DTEND:${icsTime(b.end)}`, `SUMMARY:${icsText([b.name, b.reason].filter(Boolean).join(': '))}`, `DESCRIPTION:${icsText([b.number, b.source === 'call' ? 'Booked by the assistant' : 'Entered by hand'].filter(Boolean).join('\n'))}`, 'END:VEVENT');
+  for (const b of rows) lines.push('BEGIN:VEVENT', `UID:${b.ref}@voice-assistant`, `DTSTAMP:${icsTime(b.createdAt)}`, `DTSTART:${icsTime(b.start)}`, `DTEND:${icsTime(b.end)}`, `SUMMARY:${icsText([b.name, b.reason].filter(Boolean).join(': '))}`, `DESCRIPTION:${icsText([b.number, b.source === 'call' ? 'Booked by the assistant' : 'Entered by hand', b.toConfirm && 'It has to be confirmed in Cal.com'].filter(Boolean).join('\n'))}`, 'END:VEVENT');
   return [...lines, 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
 }

@@ -30,6 +30,14 @@ export function accessLog(req, res, next) {
   next();
 }
 
+// What counts as one address: an IPv4 address, or the first half of an IPv6 one, because one connection has all the
+// addresses behind that and could take a new one for every request.
+export function addressOf(req) {
+  const ip = String(req.ip || '').toLowerCase(), v4 = /^::ffff:(\d+(?:\.\d+){3})$/.exec(ip)?.[1];
+  if (v4 || !ip.includes(':')) return v4 || ip;
+  const [front, back] = ip.split('::').map((s) => (s ? s.split(':') : [])), gap = back ? Array(Math.max(0, 8 - front.length - back.length)).fill('0') : [];
+  return `${[...front, ...gap, ...(back || [])].slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
 // Fixed-window limiter, per bucket and per caller (the address, unless `key` says otherwise). In-memory: fine for a
 // single instance behind a reverse proxy.
 const hits = new Map();
@@ -49,7 +57,7 @@ export function rateLimit({ bucket = 'api', perMin, windowMs = 60000, key: keyFn
   return (req, res, next) => {
     const max = perMinute(perMin ?? cfg.rateLimitPerMin);
     const now = Date.now();
-    const h = slot(`${bucket}:${keyFn ? keyFn(req) : req.ip}`, now, windowMs);
+    const h = slot(`${bucket}:${keyFn ? keyFn(req) : addressOf(req)}`, now, windowMs);
     h.n++;
     res.set('X-RateLimit-Limit', String(max)); res.set('X-RateLimit-Remaining', String(Math.max(0, max - h.n)));
     if (h.n > max) return tooMany(res, h, now);
@@ -62,7 +70,7 @@ const keyOf = (req) => req.header('x-api-key') || (req.header('authorization') |
 // Who a request is counted against on the signed-in APIs: its API key, so two clients behind one office address each
 // have their own allowance and one key used from many addresses still has only one. Only a hash of the key is kept
 // (never the key itself, here or in a log). A request without a key is counted by address, as before.
-export const rateKey = (req) => { const k = keyOf(req); return k ? `key:${sha256(k).slice(0, 24)}` : `ip:${req.ip}`; };
+export const rateKey = (req) => { const k = keyOf(req); return k ? `key:${sha256(k).slice(0, 24)}` : `ip:${addressOf(req)}`; };
 
 // The client an API key belongs to, looked up once per request however many steps ask. A client that has left
 // (status churned) no longer gets in with its key.
@@ -117,7 +125,7 @@ export function keyRateLimit({ bucket = 'api', perMin, windowMs = 60000 } = {}) 
   return async (req, res, next) => {
     const key = keyOf(req);
     if (isAdminKey(key)) return perKey(req, res, next);
-    const max = perMinute(perMin ?? cfg.rateLimitPerMin), denied = (now) => slot(`${bucket}-denied:${req.ip}`, now, windowMs);
+    const max = perMinute(perMin ?? cfg.rateLimitPerMin), denied = (now) => slot(`${bucket}-denied:${addressOf(req)}`, now, windowMs);
     const hash = looksLikeClientKey(key) ? sha256(key) : null; // any other key belongs to nobody, and needs no lookup to say so
     let now = Date.now();
     if (hash && fresh(known, hash, now)) {
@@ -203,6 +211,9 @@ const sentence = (err) => (!foreign(err) ? err.message
   : UNREADABLE[err.type] || (typeof err.errno === 'number' ? NOT_UNPACKED // errno: the unpacker (zlib, brotli) gave up
     : err instanceof URIError ? BAD_ADDRESS : BY_STATUS[err.statusCode] || NOT_ACCEPTED));
 
+// The app's own short codes, for a screen that has to tell one refusal from another ("PRACTICE_LIMIT").
+const codeOf = (err) => (!foreign(err) && /^[A-Z][A-Z_]+$/.test(err.code || '') ? { code: err.code } : {});
+
 // Storage that cannot do its work until a person steps in (file.js words each case). The store's sentence names
 // files on the server, so only the reseller is shown it; anyone else is asked to come back later.
 const STORE_STOPPED = new Set(['STORE_LOCK_LOST', 'COUNTERS_MISSING', 'COUNTERS_BEHIND', 'COUNTERS_UNREADABLE']);
@@ -225,7 +236,7 @@ export function errorHandler(err, req, res, _next) {
   // Anything else the sender got wrong (an unsupported text encoding or compression) carries its own 4xx. It is
   // their mistake, not a server fault: answer with that status (acknowledged on a webhook, like any body that can
   // never be read) and keep it out of the error log.
-  if (err?.expose && status > 400 && status < 500) return res.status(hook ? 200 : status).json({ ok: false, error: sentence(err) });
+  if (err?.expose && status > 400 && status < 500) return res.status(hook ? 200 : status).json({ ok: false, ...codeOf(err), error: sentence(err) });
   if (STORE_STOPPED.has(err?.code) || DISK[err?.code]) {
     // Still a 5xx: a webhook sender delivers the event again later, when storage is back.
     log.error('http', 'storage cannot do this until it is put right', { path, code: err.code, error: err.message });

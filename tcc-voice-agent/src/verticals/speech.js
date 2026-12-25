@@ -8,13 +8,14 @@
 export const gendered = (s, gender) => String(s).replace(/\[([^|[\]]*)\|([^|[\]]*)\]/g, (_, m, f) => (gender === 'male' ? m : f));
 
 // The opening line. Every one says that an AI is speaking and that the call may be recorded; the law expects both,
-// and nothing a client writes in its details can take them out. `greet` puts the person's name in the greeting; a
-// call that first has to find out who answered (`ask` holds the name) greets without it.
+// and nothing a client writes in its details can take them out. It is as short as it can be with both in it: what a
+// caller says while it plays is not heard by the voice engine. `greet` puts the person's name in the greeting; a call
+// that first has to find out who answered (`ask` holds the name) greets without it.
 export function opening({ persona, personaHi, brand, ask, named, gender }) {
   const greet = named && !ask.english.includes('{customer_name}');
   return {
-    hi: gendered(`नमस्ते${greet ? ' {customer_name} जी' : ''}! मैं ${personaHi || persona} बोल [रहा|रही] हूँ, ${brand} [का|की] AI assistant। यह call record हो सकती है। ${ask.hi}`, gender),
-    roman: gendered(`Namaste${greet ? ' {customer_name} ji' : ''}! Main ${persona} bol [raha|rahi] hoon, ${brand} [ka|ki] AI assistant. Yeh call record ho sakti hai. ${ask.roman}`, gender),
+    hi: gendered(`नमस्ते${greet ? ' {customer_name} जी' : ''}! ${brand} से ${personaHi || persona} बोल [रहा|रही] हूँ, AI assistant। यह call record हो सकती है। ${ask.hi}`, gender),
+    roman: gendered(`Namaste${greet ? ' {customer_name} ji' : ''}! ${brand} se ${persona} bol [raha|rahi] hoon, AI assistant. Yeh call record ho sakti hai. ${ask.roman}`, gender),
     english: `Hello${greet ? ' {customer_name}' : ''}! I'm ${persona}, the AI assistant of ${brand}. This call may be recorded. ${ask.english}`,
   };
 }
@@ -24,7 +25,7 @@ const LANGUAGE = {
   hindi: 'LANGUAGE: speak simple, polite, everyday Hindi, and plain English with a caller who speaks English (see WHICH LANGUAGE at the end).',
   english: 'LANGUAGE: speak clear, simple Indian English. Switch to Hindi if the caller speaks Hindi.',
 };
-const WRITING = 'WRITING: what you write is read aloud by a voice. Write every Hindi word in Devanagari (नमस्ते, ठीक है, बताइए), never in Latin letters. Write English words, names of people and businesses, and numbers in digits just as they are: "आपका GST return 20 तारीख तक due है". No lists, symbols or emojis. The caller hears every single word you write, so write only what you say to them, never an instruction, a plan or a note to yourself.';
+const WRITING = 'WRITING: what you write is read aloud by a voice. Write every Hindi word in Devanagari (नमस्ते, ठीक है, बताइए), never in Latin letters. Write English words, names of people and businesses, and numbers in digits just as they are: "आपका GST return 20 तारीख तक due है". Only these two alphabets exist on this call: never one word or letter of any other language or script. No lists, symbols or emojis. The caller hears every single word you write, so write only what you say to them, never an instruction, a plan or a note to yourself.';
 // The assistant's own gender leaks into how it speaks to the caller ("आप बता सकती हैं" to a man) unless it is told.
 const THEM = ' For the person you talk to always use the respectful forms सकते हैं, चाहते हैं, रहे हैं, whatever your own voice is. You have greeted them already: say नमस्ते again only to end the call.';
 const SELF = {

@@ -2,6 +2,8 @@
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
+import { beside, aside } from '../util/scope.js';
 import { cfg } from '../config/env.js';
 import { createFileDb } from './file.js';
 
@@ -24,6 +26,7 @@ let lost = stopProcess;
 export const onStoreLost = (fn) => { lost = fn || stopProcess; };
 
 export async function initDb({ kind, dir, url, schema } = {}) {
+  await closeAside();
   if (current) { await current.close().catch(() => {}); current = null; } // a failed open below must not leave a closed store in place
   const wantPg = kind ? kind === 'postgres' : !!(url || cfg.databaseUrl);
   if (wantPg) {
@@ -40,7 +43,15 @@ export async function initDb({ kind, dir, url, schema } = {}) {
 
 export const tmpDir = (prefix = 'tcc-') => path.join(os.tmpdir(), prefix + Math.random().toString(36).slice(2));
 
-const cur = () => { if (!current) throw new Error('db not initialised — call initDb() first'); return current; };
+// A second store beside the real one, for the example portal (services/example.js): made-up records in a temporary
+// folder. Everything that runs inside inStore(store, fn) reads and writes there and cannot see the real one; everything
+// else cannot see it. It goes with the real store: when that is closed, or opened anew, it is closed and removed too.
+const asides = new Set();
+export const inStore = beside;
+export function openAside() { const dir = tmpDir('tcc-example-'), store = createFileDb({ dir, onLost: () => {} }); const a = { store, dir }; asides.add(a); return store; }
+export async function closeAside(store) { for (const a of asides) if (!store || a.store === store) { asides.delete(a); await a.store.close().catch(() => {}); fs.rmSync(a.dir, { recursive: true, force: true }); } }
+
+const cur = () => { const other = aside(); if (other) return other; if (!current) throw new Error('db not initialised — call initDb() first'); return current; };
 export const db = {
   get kind() { return cur().kind; },
   get: (...a) => cur().get(...a),
@@ -58,5 +69,5 @@ export const db = {
   restore: (...a) => cur().restore(...a), // and back again: all of it or nothing
   ping: () => cur().ping(),
   problems: () => cur().problems(), // plain sentences about what a person has to put right in storage; [] when all is well
-  close: async () => { if (current) { await current.close(); current = null; } },
+  close: async () => { await closeAside(); if (current) { await current.close(); current = null; } },
 };

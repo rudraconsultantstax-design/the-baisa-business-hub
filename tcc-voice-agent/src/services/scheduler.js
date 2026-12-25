@@ -12,6 +12,7 @@ import { sendDueEvents } from './outbox.js';
 import { dailySummaries } from './digest.js';
 import { announceForgotten } from './booking-news.js';
 import { monthlyReports } from './report.js';
+import { syncWhatsapp } from './numbers.js';
 import { prevMonth, inr } from '../util/money.js';
 import { notifyTeam } from '../integrations/notify.js';
 import { dailyWarnings } from './setup.js';
@@ -84,6 +85,8 @@ async function pass(now, dial) {
     await job('payment links', async () => { out.paymentLinks = await billing.retryPaymentLinks(now); });
     // On the 1st every business gets its report for the month before.
     await job('monthly reports', async () => { const sent = await monthlyReports(now, { shouldStop: () => stopping }); if (sent !== null) out.reports = sent; });
+    // A WhatsApp line that was given or taken away in the voice service's own dashboard.
+    await job('whatsapp lines', syncWhatsapp);
     // Credit running out at the voice engine, or a backup that nobody has fetched for two days: said once a day.
     await job('daily warnings', async () => { const told = await dailyWarnings(now); if (told.length) out.warned = told; });
   }

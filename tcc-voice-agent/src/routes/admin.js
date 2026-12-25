@@ -56,11 +56,12 @@ adminApi.get('/clients/:id', wrap(async (req, res) => {
 // name where the profile has none. A new name that leaves the spoken one as it was changes nothing on a call.
 const SPOKEN = ['vertical', 'engine', 'profile', 'callWindow'];
 const spokenName = (c) => c.profile?.businessName || c.name;
-const speaksDifferently = (was, now) => diaryOn(was) !== diaryOn(now) || SPOKEN.some((k) => !isDeepStrictEqual(was[k] ?? null, now[k] ?? null)) || spokenName(was) !== spokenName(now) || !isDeepStrictEqual(agentKeysFor(was), agentKeysFor(now));
+const speaksDifferently = (was, now) => diaryOn(was) !== diaryOn(now) || (diaryOn(now) && was.diary?.meet !== now.diary?.meet) || SPOKEN.some((k) => !isDeepStrictEqual(was[k] ?? null, now[k] ?? null)) || spokenName(was) !== spokenName(now) || !isDeepStrictEqual(agentKeysFor(was), agentKeysFor(now));
 const SAVED = {
   updated: 'The assistants have been updated: calls from now on use the new details.',
   updating: 'The assistants are being updated now, and calls will use the new details within a few minutes. If the update does not go through, the account is marked and the team is told.',
   failed: 'The assistants could not be updated just now, so calls still use the earlier details. The account is marked and the team has been told. Choose "Update assistants" to try again.',
+  line: 'The assistants have been updated, but a number of this client could not be passed on to the new receptionist, so calls to it may not be answered. The account is marked and the team has been told. Choose "Update assistants" to try again.',
   partly: 'The assistants have been updated: calls from now on use the new details. Only the questions the voice engine\'s AI answers after each call could not be set up, so a request not to be called again is looked for by rules only. The account is marked and the team has been told. Choose "Update assistants" to try again.',
   held: 'This is a dry run (DRY_RUN is on), so nothing was sent to the voice engine and the assistants there still use the earlier details. The account is marked: the assistants are updated with the next save once dry run is off, or when you choose "Update assistants" then.',
 };
@@ -73,7 +74,7 @@ adminApi.patch('/clients/:id', wrap(async (req, res) => {
   const client = { ...clients.adminClient((assistants !== 'unchanged' && await clients.getClient(c.id)) || c), ...(c.planChange ? { planChange: c.planChange } : {}) };
   // A change of plan changes which assistants the client has: the note says what it added or took away, and
   // what became of the assistants. It is at the top of the answer, where a screen looks, and on planChange.
-  const behind = ['failed', 'partly', 'held'].includes(assistants);
+  const behind = ['failed', 'partly', 'line', 'held'].includes(assistants);
   // A renamed client whose assistants say another name than its old one (somebody set profile.businessName) goes
   // on being introduced by that name. The answer says so instead of leaving the caller to find out on a call.
   const stillSays = was.name !== client.name && spokenName(client) !== client.name && req.body?.profile?.businessName === undefined
@@ -101,6 +102,8 @@ const withClient = async (id, r) => (r.ok ? { ...r, client: clients.adminClient(
 adminApi.get('/phone-numbers', wrap(async (_req, res) => said(res, await numbers.phoneNumbers())));
 adminApi.post('/clients/:id/phone', wrap(async (req, res) => said(res, await withClient(req.params.id, await numbers.connectNumber(req.params.id, req.body?.numberId, req.actor)))));
 adminApi.delete('/clients/:id/phone', wrap(async (req, res) => said(res, await withClient(req.params.id, await numbers.disconnectNumber(req.params.id, req.actor)))));
+adminApi.post('/clients/:id/whatsapp-calls', wrap(async (req, res) => said(res, typeof req.body?.numberId === 'string' && req.body.numberId.trim() ? await withClient(req.params.id, await numbers.setWhatsapp(req.params.id, req.body.numberId, req.actor)) : { ok: false, status: 400, error: 'Choose the WhatsApp number (numberId, from the list of phone numbers).' })));
+adminApi.delete('/clients/:id/whatsapp-calls', wrap(async (req, res) => said(res, await withClient(req.params.id, await numbers.setWhatsapp(req.params.id, null, req.actor)))));
 // ---- events sent to the client's own system (services/outbox.js) ----
 const noClient = (res) => res.status(404).json({ ok: false, error: 'client not found' });
 adminApi.post('/clients/:id/rotate-event-secret', wrap(async (req, res) => {

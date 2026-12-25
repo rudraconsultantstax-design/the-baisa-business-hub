@@ -1,27 +1,35 @@
 // What the team is told after a call, in one place: the real call (services/events.js) and the practice call
 // (services/practice.js) use the same sentences, so a practice call shows exactly what a real one would send.
 import { sayDay, sayTime, fromHhmm } from '../util/clock.js';
+import { ARCHETYPES } from '../verticals/index.js';
 
 export const WHO_CALLED = 'a caller';
+// Which kind of call it was, in words: the team reads this on a phone.
+const onA = (agentKey) => (agentKey === 'receptionist' ? '(Incoming call)' : `(${ARCHETYPES[agentKey]?.label || 'Call'})`);
 
 export const dataRequestAlert = ({ client, customer, agentKey, kind }) =>
-  `${client.name}: ${customer || WHO_CALLED} asked on a call ${kind === 'erase' ? 'for their personal data to be deleted' : 'what personal data is held about them'}. Nothing was deleted or sent automatically: a person has to answer this request. The call is on the follow-up list. [${agentKey}]`;
+  `${client.name}: ${customer || WHO_CALLED} asked on a call ${kind === 'erase' ? 'for their personal data to be deleted' : 'what personal data is held about them'}. Nothing was deleted or sent automatically: a person has to answer this request. The call is on the follow-up list. ${onA(agentKey)}`;
 
 export const optOutAlert = ({ client, customer }) => `${customer || 'A caller without a number'} asked ${client.name} not to call again.`;
 
-export const callbackAlert = ({ client, customer, agentKey, reason }) =>
-  `${client.name}: callback needed for ${customer || 'caller'} — ${String(reason).toLowerCase()} [${agentKey}]`;
+const oneLine = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+// What the assistant took down or promised and cannot do itself (services/analysis.js): somebody of the team has to.
+const jobs = (a) => (a?.toDo?.length ? ` To do: ${a.toDo.join('; ')}.` : '');
+export const toDoAlert = ({ client, customer, agentKey, a }) => `${client.name}: something to do after the call with ${customer || WHO_CALLED}. ${a.toDo.join('; ')}. ${onA(agentKey)}`;
+
+export const callbackAlert = ({ client, customer, agentKey, reason, a = null }) =>
+  `${client.name}: callback needed for ${customer || 'caller'} — ${String(reason).toLowerCase()} ${onA(agentKey)}${jobs(a)}`;
 
 export const checkAlert = ({ client, customer, agentKey, kind, inCampaign }) =>
-  `${client.name}: please check the call with ${customer || WHO_CALLED}. ${kind === 'stop' ? 'They may have asked not to be called again' : 'They asked not to be called at certain times'}. The number was not blocked${inCampaign ? ', and the campaign will not ring them again by itself' : ''}. Listen to the call; if they want no more calls, add the number to the do-not-call list. [${agentKey}]`;
+  `${client.name}: please check the call with ${customer || WHO_CALLED}. ${kind === 'stop' ? 'They may have asked not to be called again' : 'They asked not to be called at certain times'}. The number was not blocked${inCampaign ? ', and the campaign will not ring them again by itself' : ''}. Listen to the call; if they want no more calls, add the number to the do-not-call list. ${onA(agentKey)}`;
 
 // A message taken on an incoming call, with what is needed to ring back: who, what they want, and when.
 export const isMessage = (direction, outcome) => direction === 'inbound' && !['no_response', 'wrong_number', 'not_interested', 'opt_out'].includes(outcome);
-const oneLine = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 export function messageAlert({ client, customer, agentKey, a, name = '' }) {
   const f = a.fields || {}, who = oneLine(name || f.name, 80), wish = oneLine(f.intent || a.summary, 200), time = oneLine(f.callback_time, 60);
   const why = a.callbackReason && !/^Asked for a call back/.test(a.callbackReason) ? `${a.callbackReason}. ` : ''; // the time is said already
-  return `${client.name}: message from ${who ? `${who} (${customer || 'number not known'})` : customer || WHO_CALLED}. ${why}They want: ${wish || 'not clear, listen to the call'}. Call back: ${time || 'no time given'}. [${agentKey}]`;
+  return `${client.name}: message from ${who ? `${who} (${customer || 'number not known'})` : customer || WHO_CALLED}. ${why}They want: ${wish || 'not clear, listen to the call'}. Call back: ${time || 'no time given'}.${jobs(a)} ${onA(agentKey)}`;
 }
 // The one alert about ringing somebody back. As a rule only a caller who needs a person raises one. A client that wants
 // to hear of every message (alertOn 'every_message') gets the message itself, also for those callers: never two alerts
@@ -30,15 +38,32 @@ export function messageAlert({ client, customer, agentKey, a, name = '' }) {
 const maybeConnected = (client, a) => (client.profile?.transferPhone && client.engine === 'bolna' && /^Asked for a person/.test(a.callbackReason || '') ? ' The assistant may have connected them already: check before you ring.' : '');
 export function followUpAlert({ client, customer, agentKey, a, name, message }) {
   if (message && client.alertOn === 'every_message' && (a.callbackReason || !(a.optOutUnsure || a.dataRequest))) return messageAlert({ client, customer, agentKey, a, name }) + maybeConnected(client, a);
-  return a.callbackReason ? callbackAlert({ client, customer, agentKey, reason: a.callbackReason }) + maybeConnected(client, a) : null;
+  if (a.callbackReason) return callbackAlert({ client, customer, agentKey, reason: a.callbackReason, a }) + maybeConnected(client, a);
+  return a.toDo?.length ? toDoAlert({ client, customer, agentKey, a }) : null;
+}
+
+// The same call, as the business itself gets it on WhatsApp: the blanks of a template, one line each.
+const REASON = [[/^Hot lead/, 'Ready to buy, or in a hurry'], [/^Low rating/, 'Not happy'], [/^Asked for a person/, 'Wants to speak to a person'], [/^Moved to a new time/, 'Moved to a new time: please take out the old appointment']];
+export function callerWaiting({ client, customer, a, name = '' }) {
+  const f = a.fields || {}, why = String(a.callbackReason || ''), hard = REASON.find(([re]) => re.test(why))?.[1] || (/^Asked for a new time/.test(why) ? why : '');
+  const wish = oneLine(f.intent || a.summary, 180), wants = [hard, wish].filter(Boolean).join('. ') || 'Not clear, please listen to the call';
+  const values = [client.name, oneLine(name || f.name, 80) || 'no name given', customer || 'number not known', oneLine(`${wants}${a.toDo?.length ? `. To do: ${a.toDo.join('; ')}` : ''}`, 420), oneLine(f.callback_time, 60) || (hard ? 'as soon as you can' : 'no time given')];
+  return { values, text: `Phone message for ${client.name}. From: ${values[1]}, ${values[2]}. Wants: ${values[3]}. Call back: ${values[4]}.` };
 }
 
 // An appointment the assistant has booked. `others` are the ones this person had already: only a person can tell
 // whether the new one was meant to take their place.
 export const appointmentLine = ({ day, time, name, reason }) => `${name || 'no name given'}, ${sayDay(day)}, ${sayTime(fromHhmm(time))}${reason ? ` (${oneLine(reason, 160)})` : ''}`;
+// When nobody comes to the office, somebody of the team has to act at that time. The link is the one Cal.com made.
+const howMet = (client, bookings) => {
+  const meet = client.diary?.meet, link = bookings.map((b) => b.meetUrl).filter(Boolean)[0];
+  return `${meet === 'phone' ? ' It is a phone call: ring them at that time.' : meet === 'online' ? ` It is an online meeting: send them the link before it begins${link ? '' : ' (there is none yet)'}.` : ''}${link ? ` Meeting link: ${link}` : ''}`;
+};
+// What Cal.com left open: an appointment that somebody has to accept there, and one whose answer came too late for the call.
+const leftOpen = (bookings) => `${bookings.some((b) => b.toConfirm) ? ' Not final yet: confirm it in Cal.com. The caller was told that the team confirms it.' : ''}${bookings.some((b) => b.late) ? ' Cal.com answered too late for the call, so the caller does not know yet that it is there: please tell them.' : ''}`;
 const spokenTimes = (list) => list.slice(0, 3).map((b) => `${sayDay(b.day)}, ${sayTime(fromHhmm(b.time))}`).join(' and ');
 export const bookingAlert = ({ client, customer, agentKey, bookings, others = [], left = [] }) =>
-  `${client.name}: new appointment${bookings.length > 1 ? 's' : ''}. ${bookings.map(appointmentLine).join('; ')}. Phone: ${customer || 'not known'}.${left.length ? ` The earlier time, ${spokenTimes(left)}, was given up during the call but could not be taken out: please cancel it in the diary.` : ''}${others.length ? ` This number also has an appointment on ${spokenTimes(others)}: check whether that one still stands.` : ''} [${agentKey || 'assistant'}]`;
+  `${client.name}: new appointment${bookings.length > 1 ? 's' : ''}. ${bookings.map(appointmentLine).join('; ')}. Phone: ${customer || 'not known'}.${leftOpen(bookings)}${howMet(client, bookings)}${left.length ? ` The earlier time, ${spokenTimes(left)}, was given up during the call but could not be taken out: please cancel it in the diary.` : ''}${others.length ? ` This number also has an appointment on ${spokenTimes(others)}: check whether that one still stands.` : ''} [${agentKey || 'assistant'}]`;
 
 // Every alert one call leads to, in the order they are sent. `a` is what analyzeCall() found. Without a direction the
 // kind of assistant decides, as it does for a call the engine says nothing about: the receptionist answers calls.

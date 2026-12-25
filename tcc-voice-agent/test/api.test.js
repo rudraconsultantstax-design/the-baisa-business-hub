@@ -14,7 +14,7 @@ let A, B; // two tenants with their own API keys
 
 test('health, readiness and security headers', async () => {
   const h = await env.get('/health');
-  assert.equal(h.status, 200); assert.equal(h.json.version, '2.2.0'); assert.ok(h.json.agents.includes('receptionist'));
+  assert.equal(h.status, 200); assert.equal(h.json.version, '3.0.0'); assert.ok(h.json.agents.includes('receptionist'));
   assert.equal(h.headers.get('x-content-type-options'), 'nosniff'); assert.match(h.headers.get('content-security-policy'), /script-src 'self'/);
   assert.equal(h.headers.get('x-powered-by'), null);
   assert.deepEqual((await env.get('/ready')).json, { ok: true, storage: db.kind });
@@ -347,7 +347,7 @@ test('invoice links: their own secret, bound to client and month, and they expir
 });
 
 test('operator-only fields stay with the reseller; webhook addresses must be public', async () => {
-  await env.patch(`/api/admin/clients/${A.id}`, { notes: 'pays late, chase on the 5th', crm: { type: 'zoho' } }, ADMIN);
+  await env.patch(`/api/admin/clients/${A.id}`, { notes: 'pays late, chase on the 5th', crm: { type: 'none' } }, ADMIN);
   const mine = (await env.get('/api/v1/me', A.h)).json.client;
   assert.equal(mine.notes, undefined); assert.equal(mine.crm, undefined); assert.equal(mine.internal, undefined); assert.equal(mine.apiKeyHash, undefined);
   assert.equal(mine.name, 'Gulab Sarees'); assert.ok(mine.profile);

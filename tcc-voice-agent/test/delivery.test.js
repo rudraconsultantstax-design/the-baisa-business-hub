@@ -425,7 +425,7 @@ test('a message on an incoming call raises an alert only for a client that wants
   assert.deepEqual([set.status, set.json.client.alertOn], [200, 'every_message']);
 
   await call(c.id, 'msg-2', 'user: GST registration karwana hai', { data: { name: 'Suresh', intent: 'GST registration' } });
-  assert.deepEqual(about(), [`${c.name}: message from Suresh (+919829077001). They want: GST registration. Call back: no time given. [receptionist]`]);
+  assert.deepEqual(about(), [`${c.name}: message from Suresh (+919829077001). They want: GST registration. Call back: no time given. (Incoming call)`]);
   await call(c.id, 'msg-3', 'user: urgent notice aaya hai', { data: { name: 'Asha', intent: 'GST notice', callback_time: 'kal 4 baje' } });
   assert.equal(about().length, 2, 'a hot lead is one alert, not two');
   assert.match(about()[1], /message from Asha .+ Hot lead\. They want: GST notice\. Call back: kal 4 baje\./);
@@ -439,7 +439,7 @@ test('a practice call shows the same alert the real call would send', async () =
   const a = analyzeCall({ transcript: 'user: GST registration karwana hai', agentKey: 'receptionist', extracted: { name: 'Suresh', intent: 'GST registration' }, seconds: 30 });
   const one = (alertOn) => alertsFor({ client: { name: 'TCC', alertOn }, customer: '+919829077001', agentKey: 'receptionist', a });
   assert.deepEqual(one(undefined), []); assert.deepEqual(one('urgent'), []);
-  assert.deepEqual(one('every_message'), ['TCC: message from Suresh (+919829077001). They want: GST registration. Call back: no time given. [receptionist]']);
+  assert.deepEqual(one('every_message'), ['TCC: message from Suresh (+919829077001). They want: GST registration. Call back: no time given. (Incoming call)']);
 });
 
 // ---- the evening summary -------------------------------------------------------------------------------------

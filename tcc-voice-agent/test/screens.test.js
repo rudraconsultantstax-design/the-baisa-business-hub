@@ -10,11 +10,17 @@ import { tmpDir } from '../src/db/index.js';
 import { processCallEvent } from '../src/services/events.js';
 import { createClient } from '../src/services/clients.js';
 import * as compliance from '../src/services/compliance.js';
+import { hoursBeside } from '../src/services/diary-settings.js';
+import { resetRateLimits } from '../src/middleware.js';
+import { VERTICALS, sampleLine } from '../src/verticals/index.js';
 import { csvCell, toCsv, csvDate, csvPhone } from '../public/assets/csv.js';
 import { telHref, waHref, callCols } from '../public/assets/people.js';
+import { HINDI, hour as hindiHour } from '../public/assets/hindi.js';
+import { voiceOfName } from '../public/assets/practice.js';
+import { USUAL_VOICE } from '../public/assets/facts.js';
 import { versus } from '../public/assets/figures.js';
-import { atTime, bookedLine, clockTime, named, wantsRingBack } from '../public/assets/ui.js';
-import { addDays, closedOn, closedTime, endOf, mondayOf, openTimes, timesProblem, weekName } from '../public/assets/diary.js';
+import { atTime, bookedLine, clientKey, clockTime, doneWord, listFrom, listToSend, named, PERMISSION, wantsRing, wantsRingBack } from '../public/assets/ui.js';
+import { addDays, closedOn, closedTime, endOf, mondayOf, openTimes, partsOfDay, timesProblem, weekInWords, weekName } from '../public/assets/diary.js';
 import { beside, headline, lastSent, monthsBack } from '../public/assets/report.js';
 
 const phoneOf = (i) => `+9198${String(10000000 + i)}`;
@@ -301,6 +307,90 @@ test('diary: opening times that cannot be meant are named, at the box where they
   assert.deepEqual(where([['21:00', '02:00']]), [0, 'to']); assert.deepEqual(where([['10:00', '10:00']]), [0, 'to']);
   assert.deepEqual(where([['17:00', '21:00'], ['10:00', '18:00']]), [0, 'from'], 'in whatever order they were entered');
   assert.equal(where([['18:00', '00:00']]), null, 'midnight is the end of the day'); assert.equal(endOf('00:00'), '24:00'); assert.equal(endOf('18:00'), '18:00');
+});
+
+test('diary: other opening hours than the diary has are noticed, and can be taken over', async () => {
+  const env = await boot();
+  try {
+    const c = await createClient({ name: 'Clinic H', vertical: 'clinic', tier: 'growth', status: 'active', profile: { hours: 'Mon-Sat 10 am to 7 pm' } }, 'test'), key = { 'x-api-key': c.apiKey };
+    const diary = async () => (await env.get('/api/v1/diary?days=1', key)).json, say = (hours) => env.call('PATCH', '/api/v1/me/profile', { headers: key, body: { hours } });
+    assert.equal((await diary()).otherHours, null, 'a diary that is off books nothing, so nothing is said');
+    assert.equal((await env.call('PATCH', '/api/v1/diary?days=1', { headers: key, body: { on: true } })).status, 200);
+    assert.equal((await diary()).otherHours, null, 'the same times');
+    assert.equal((await say('Mon-Sat 10 am to 2 pm and 5 pm to 9 pm')).status, 200);
+    const d = await diary(), week = d.otherHours.week;
+    assert.deepEqual(week.mon, [['10:00', '14:00'], ['17:00', '21:00']]); assert.deepEqual(d.settings.week.mon, [['10:00', '19:00']], 'the diary itself is not changed by the line');
+    assert.equal(weekInWords(week), 'Monday to Saturday 10 am to 2 pm and 5 pm to 9 pm, Sunday closed');
+    assert.equal((await env.call('PATCH', '/api/v1/diary?days=1', { headers: key, body: { week } })).json.otherHours, null, 'taken over: nothing is left to say');
+    await say('open mostly in the mornings'); assert.deepEqual((await diary()).otherHours, { week: null }, 'a line that cannot be read as times is not taken for the same times');
+    await say(''); assert.equal((await diary()).otherHours, null);
+  } finally { await env.stop(); }
+  assert.equal(hoursBeside({ diary: { on: true, kind: 'calcom' } }, 'Mon-Fri 9 am to 5 pm'), null, 'Cal.com keeps its own times');
+  const days = { mon: [['09:30', '17:00']], tue: [['09:30', '17:00']], wed: [], thu: [['00:00', '24:00']], fri: [], sat: [], sun: [] };
+  assert.equal(weekInWords(days), 'Monday and Tuesday 9:30 am to 5 pm, Wednesday closed, Thursday all day, Friday to Sunday closed');
+});
+
+test('diary: the free times of a day stand under morning, afternoon and evening, and none is left out', () => {
+  const list = Array.from({ length: 48 }, (_, i) => i * 30), parts = partsOfDay(list);
+  assert.deepEqual(parts.map(([name, l]) => [name, l[0], l.at(-1)]), [['Morning', 0, 690], ['Afternoon', 720, 990], ['Evening', 1020, 1410]]);
+  assert.deepEqual(parts.flatMap(([, l]) => l), list); assert.deepEqual(partsOfDay([1080]).map(([name]) => name), ['Evening'], 'a part without a free time has no heading');
+});
+
+test('sign-in: the key is found in whatever was pasted, and something without one is never sent', () => {
+  const key = `tcck_${'aB3-'.repeat(8)}`;
+  for (const pasted of [key, ` ${key}\n`, `${key}\u200b`, `Aapki chaabi: ${key} — dhanyavaad`, `"${key}".`, key.replace('tcck', 'Tcck')]) assert.equal(clientKey(pasted), key, pasted);
+  for (const wrong of ['', 'मेरी चाबी', 'hello “there”', '9829012345']) assert.equal(clientKey(wrong), '', wrong);
+});
+
+test('campaign list: an Excel file is named as one, and the column "permission" reaches the service', async () => {
+  const file = (name, ...bytes) => new File([new Uint8Array(bytes)], name);
+  for (const f of [file('list.xlsx', 1, 2), file('list.XLS', 1), file('list.csv', 0x50, 0x4b, 3, 4), file('list.txt', 0xd0, 0xcf, 0x11)]) await assert.rejects(listFrom(f), /This is an Excel file/, f.name);
+  assert.equal(await listFrom(new File(['phone,name\n9829012345,मीना\n'], 'list.csv')), 'phone,name\n9829012345,मीना\n');
+  assert.equal(await listFrom(new File([Buffer.from('\ufeffphone\tname\n1\tA', 'utf16le')], 'list.txt')), 'phone\tname\n1\tA', 'as Excel saves "Unicode text"');
+  assert.equal(listToSend(`phone,service,${PERMISSION}\n1,permission,form\n`), 'phone,service,consent_ref\n1,permission,form\n', 'only the heading is renamed');
+  assert.equal(listToSend('\n"Phone";"Permission"\n1;x'), '\n"Phone";"consent_ref"\n1;x'); assert.equal(listToSend('phone,consent_ref,permission\n1,a,b'), 'phone,consent_ref,permission\n1,a,b');
+  const env = await boot();
+  try {
+    const c = await createClient({ name: 'Clinic L', vertical: 'clinic', tier: 'growth', status: 'active' }, 'test'), key = { 'x-api-key': c.apiKey };
+    const r = await env.post('/api/v1/campaigns', { name: 'Old patients', agent: 'reactivation', csv: listToSend('phone,service,permission\n9829400001,cleaning,form of 12 May\n'), start: false }, key);
+    assert.equal(r.status, 201, r.text);
+    assert.deepEqual((await db.list('campaign_contacts', { where: { campaignId: r.json.campaign.id } })).map((x) => x.consentRef), ['form of 12 May']);
+  } finally { await env.stop(); }
+});
+
+test('voice: the screens know the usual voice of every trade, and which names do not go with it', () => {
+  assert.deepEqual(USUAL_VOICE, Object.fromEntries(Object.values(VERTICALS).map((v) => [v.key, v.voice])));
+  assert.deepEqual(['Suresh', ' neha ', 'Rahul ji', 'Kiran', ''].map(voiceOfName), ['male', 'female', 'male', null, null], 'a name both can have is never asked about');
+  for (const v of Object.values(VERTICALS)) assert.ok([null, v.voice].includes(voiceOfName(v.persona)), `${v.persona} goes with the voice of ${v.key}`);
+});
+
+test('follow-ups: something that was agreed is handled, and only somebody who waits for a ring is called back', () => {
+  const call = (followUpKind, over = {}) => ({ followUp: 'open', followUpKind, customer: '+919829012345', ...over });
+  assert.deepEqual([undefined, 'callback', 'to_do', 'check', 'data_request'].map((k) => doneWord(call(k))), ['Called back', 'Called back', 'Handled', 'Handled', 'Handled']);
+  assert.ok(wantsRingBack(call('to_do')), 'the number is still there to ring'); assert.ok(!wantsRing(call('to_do')));
+});
+
+// ---------------------------------------------------------------- the website in two languages
+test('website: every sentence that the page or the server says has its Hindi', async () => {
+  const read = (f) => fs.readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8'), page = read('index.html'), site = read('assets/site.js');
+  for (const v of Object.values(VERTICALS)) { const s = sampleLine(v); for (const x of [s.line, s.label, v.label, v.persona]) assert.ok(HINDI[x], `${v.key}: ${x}`); }
+  const text = (s) => s.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  for (const [, tag, inside] of page.matchAll(/<(\w+)(?=[^>]*\sdata-t[\s>])[^>]*>([\s\S]*?)<\/\1>/g)) assert.ok(HINDI[text(inside)] || !/[a-z]/i.test(text(inside)), `<${tag}> ${text(inside)}`);
+  for (const [, quoted] of site.matchAll(/\bt\(('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")/g)) { const s = quoted.slice(1, -1).replace(/\\(['"])/g, '$1'); assert.ok(HINDI[s], s); }
+  // The note under the plans stands on the page and is written again with the server's number of months: one wording.
+  const note = text(page.match(/id="plan-terms">([\s\S]*?)<\/p>/)[1]).replace('3 months', '{n} months');
+  assert.match(note, /The first month counts as a full calendar month/); assert.ok(HINDI[note], 'the note as it stands in index.html'); assert.ok(site.includes(note.replace(/'/g, "\\'")), 'and the one in site.js');
+});
+
+test('website: a request outside calling hours gets the hours as numbers too, so that the page can say them in Hindi', async () => {
+  const env = await boot(), h = compliance.ist().hour, start = h < 12 ? 13 : 1, was = { ...process.env };
+  try {
+    Object.assign(process.env, { SITE_DEMO_CALLS: 'true', CALL_WINDOW_START: String(start), CALL_WINDOW_END: String(start + 5) }); resetRateLimits();
+    const { json } = await env.post('/api/public/lead', { name: 'Asha', phone: '9820770012', consent: true, callMe: true });
+    assert.equal(json.calling, false); assert.deepEqual(json.hours, { start, end: start + 5 });
+    assert.ok(HINDI['We call between {a} and {b}, India time. Our team will call you then.']); assert.equal(hindiHour(13), 'दोपहर 1 बजे');
+    process.env.SITE_DEMO_CALLS = 'false'; assert.equal('hours' in (await env.post('/api/public/lead', { name: 'Asha', phone: '9820770013', consent: true, callMe: true })).json, false);
+  } finally { for (const k of ['SITE_DEMO_CALLS', 'CALL_WINDOW_START', 'CALL_WINDOW_END']) { if (was[k] === undefined) delete process.env[k]; else process.env[k] = was[k]; } resetRateLimits(); await env.stop(); }
 });
 
 test('report: what is not known is said in words, never as a 0, and only like is compared with like', () => {

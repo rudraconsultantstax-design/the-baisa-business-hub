@@ -8,6 +8,8 @@
 import { db } from '../db/index.js';
 import { getEngine } from '../engines/index.js';
 import { ARCHETYPES, buildAgentSpec, agentKeysFor, isPromotional, describeVars } from '../verticals/index.js';
+import { asSpoken } from '../verticals/say.js';
+import { cfg } from '../config/env.js';
 import { getAgent, provisionAgents, isSimulated } from './clients.js';
 import * as compliance from './compliance.js';
 import { HttpError, neverSent } from '../util/http.js';
@@ -30,6 +32,12 @@ export async function placeCall({ client, agentKey, to, vars = {}, consentRef = 
 
   const engine = getEngine(client.engine);
   const live = !engine.isDry();
+  // The header on file is only a note: what the phone company sees is the number a call leaves from. (Which number an
+  // ElevenLabs call leaves from is set there and not known here.)
+  const from = client.fromNumber || cfg.bolnaFrom;
+  if (live && client.engine === 'bolna' && cfg.requireDltForPromo && isPromotional(agentKey) && !/^\+91140\d{7}$/.test(from || '')) {
+    return blocked('DLT_REQUIRED', `Sales calls have to leave from this client's own number of the 140 series. ${from ? 'The number connected now is an ordinary one' : 'No number is connected'}. Reminders and other service calls are not affected.`, false);
+  }
   let agent = await getAgent(client.id, agentKey);
   // A simulated assistant is only ever created while calls are simulated. Once the engine is live, a missing or
   // simulated assistant (or one made on the other engine) means set-up is unfinished: say so, rather than quietly
@@ -50,6 +58,7 @@ export async function placeCall({ client, agentKey, to, vars = {}, consentRef = 
   if (missing.length) {
     return refuse(400, 'contact', `This call was not placed because the script has blanks that were not filled in: ${describeVars(missing)}. Send a value for each one and try again.`, { code: 'MISSING_VARIABLES', missing });
   }
+  Object.assign(filled, asSpoken(filled, spec.language === 'english' ? 'english' : 'hi')); // "16:00" and "Rs 1,499/-" in the form they are said
   filled.tcc_client_id = client.id; filled.tcc_agent_key = agentKey;
 
   // Take today's slot for this number before dialling; only one of two simultaneous attempts can win it.

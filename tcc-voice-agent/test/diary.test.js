@@ -339,7 +339,7 @@ test('assistants that book get the time for it, and no rules against it', async 
     const on = buildAgentSpec(c.client, k), was = buildAgentSpec(off, k); assert.equal(on.terminate, 240, k); assert.ok(was.terminate <= 120); assert.match(was.systemPrompt, /under \d+ seconds/i); const note = /NOTE: .*/.exec(on.systemPrompt)[0]; assert.doesNotMatch(note, /under \d+|\.\.| \./i, note);
     assert.match(on.systemPrompt, /A time that find_free_times gave you is always allowed/); assert.doesNotMatch(was.systemPrompt, /find_free_times/); assert.ok(on.extract.includes('needs_human'));
   }
-  assert.equal(buildAgentSpec(c.client, 'receptionist').terminate, 300); assert.match(buildAgentSpec(c.client, 'receptionist').systemPrompt, /\(4\) if nothing was booked, promise/); assert.equal(buildAgentSpec(c.client, 'feedback').terminate, 90); assert.ok(!buildAgentSpec(off, 'lead_qualify').extract.includes('needs_human'));
+  assert.equal(buildAgentSpec(c.client, 'receptionist').terminate, 300); assert.match(buildAgentSpec(c.client, 'receptionist').systemPrompt, /\(4\) if nothing was booked, say what the team does next/); assert.equal(buildAgentSpec(c.client, 'feedback').terminate, 90); assert.ok(!buildAgentSpec(off, 'lead_qualify').extract.includes('needs_human'));
 });
 test('the calendar address stands in no log, and a number that wants no calls is marked in the diary', async () => {
   const c = await clinic({ week: ALWAYS }), feed = new URL(diary.feedUrl(c.client)).pathname, token = feed.split('/').at(-1), seen = [], keep = [process.stdout.write, process.stderr.write, console.log, console.error];
@@ -394,4 +394,68 @@ test('Cal.com: early mornings, a time that cannot be given back, and an appointm
   // Cancelled in Cal.com itself: it can be taken out here all the same, but only after a question.
   cancel = 400; const { ref } = (await rows(c, { name: 'Asha' }))[0], at = `/api/v1/diary/bookings/${ref}/cancel`, ask = await env.post(at, {}, c.key); assert.equal(ask.status, 409); assert.equal(ask.json.code, 'ASK'); assert.match(ask.json.error, /here all the same/);
   cancel = 503; const later = await env.post(at, {}, c.key); assert.equal(later.status, 400); assert.match(later.json.error, /still in Cal\.com/); assert.equal(later.json.code, undefined, 'a fault that passes is no reason to forget it there'); const done = await env.post(at, { force: true }, c.key); assert.equal(done.status, 200); assert.equal(done.json.booking.status, 'cancelled');
+});
+// A Cal.com of our own for the tests below: `answer` says what becomes of a booking, `list` is what Cal.com shows a key.
+async function withCal({ key = 'cal_test_1234567890', diary: set = {} } = {}) {
+  const c = await clinic({}, { email: 'desk@clinic.example', phone: '+919800000001' }), cal = { answer: () => ({}), list: [], posts: [], slots: 0, looks: 0 };
+  if (key) await db.put('client_secrets', c.id, { calcomKey: key });
+  await updateClient(c.id, { diary: { kind: 'calcom', calcomEventTypeId: 77, ...(key ? {} : { calcomUser: 'clinic33' }), ...set } }); c.client = await getClient(c.id);
+  globalThis.fetch = async (u, o = {}) => {
+    const url = new URL(String(u)); if (url.host !== 'api.cal.com') return realFetch(u, o); const send = (x, status = 200) => new Response(JSON.stringify(x), { status });
+    if (url.pathname === '/v2/slots') { cal.slots++; return cal.slow ? hang(o) : send({ data: { '2026-12-26': ['10:00', '11:00'].map((t) => ({ start: `2026-12-26T${t}:00.000+05:30` })) } }); }
+    if (/cancel$/.test(url.pathname)) return send({ data: {} });
+    if (o.method !== 'POST') { cal.looks++; assert.ok(o.headers.Authorization, 'only with a key'); return cal.down ? send({}, 500) : send({ data: cal.list }); }
+    const body = JSON.parse(o.body); cal.posts.push(body); const a = await cal.answer(body, o);
+    return a instanceof Response ? a : send({ data: { uid: `u${cal.posts.length}`, start: body.start, end: new Date(Date.parse(body.start) + 1800000).toISOString(), status: 'accepted', ...a } }, 201);
+  };
+  return { c, cal };
+}
+const hang = (o) => new Promise((_, no) => { o.signal.addEventListener('abort', () => no(o.signal.reason)); });
+const broken = () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } }); };
+const plus = (s) => new Date(NOW.getTime() + s * 1000), about = (c) => alerts.filter((a) => a.meta.clientId === c.id).map((a) => a.message);
+test('Cal.com: an appointment somebody has to confirm there is asked for, not booked, for the caller, the team and the screen', async () => {
+  const { c, cal } = await withCal(); cal.answer = () => ({ status: 'pending' }); alerts.length = 0; toClients.length = 0; process.env.CLIENT_MESSAGE_URL = 'https://n8n.example/messages';
+  try {
+    const r = await book(c); assert.equal(r.booked, 'not yet'); assert.match(r.note, /asked for, and the team still has to confirm it.*10:00 am, Meena\. Do not say that it is booked/); assert.doesNotMatch(r.note, /Say that it is booked/);
+    const twice = await book(c); assert.equal(twice.booked, 'not yet'); assert.match(twice.note, /asked for already/); assert.equal(cal.posts.length, 1, 'and not asked for twice');
+    const done = await hook(c.id, 'receptionist', inbound('+919829012345', 'sid-1')); assert.equal(done.json.booked.length, 1);
+    const said = about(c).find((m) => /new appointment/.test(m)); assert.match(said, /confirm it in Cal\.com\. The caller was told that the team confirms it/); assert.match(toClients.find((m) => m.clientId === c.id).text, /Please confirm it in Cal\.com/);
+    const [b] = await rows(c); assert.equal(b.toConfirm, true); assert.equal(diary.publicBooking(b).toConfirm, true); assert.match((await diary.calendarFile(c.client, NOW)).replace(/\r\n /g, ''), /It has to be confirmed in Cal\.com/);
+    // What needs no yes is booked as before.
+    cal.answer = () => ({}); const other = await book(c, { time: '11:00', callSid: 'sid-2', name: 'Ravi' }); assert.equal(other.booked, true); assert.equal((await rows(c, { name: 'Ravi' }))[0].toConfirm, undefined);
+  } finally { delete process.env.CLIENT_MESSAGE_URL; }
+});
+test('Cal.com: a caller waits five seconds at most, and nothing is asked twice', async () => {
+  const { c, cal } = await withCal(); cal.answer = (_, o) => hang(o);
+  const took = async (work) => { const t = Date.now(), r = await work().catch((e) => e); return [r, Date.now() - t]; };
+  const [booking, ms] = await took(() => book(c)); assert.equal(booking.booked, 'not yet'); assert.ok(ms > 3500 && ms < 6000, `${ms} ms`); assert.equal(cal.posts.length, 1); assert.equal(cal.slots, 1);
+  cal.slow = true; cal.slots = 0; const [look, ms2] = await took(() => say(c, { date: '2026-12-26' })); assert.ok(look instanceof Error); assert.ok(ms2 < 6000, `${ms2} ms`); assert.equal(cal.slots, 1);
+});
+test('Cal.com: a booking whose answer never came is noted, looked up, and never made twice', async () => {
+  const { c, cal } = await withCal(); alerts.length = 0; cal.answer = broken;
+  const first = await book(c); assert.equal(first.booked, 'not yet'); assert.match(first.note, /noted Saturday 26 December, 10:00 am for Meena and that the team confirms it\. Do not say that it is booked, offer no other time/);
+  // Another yes on the same call, also for another time: it may stand there, so nothing is sent again.
+  assert.equal((await book(c, { time: '11:00' }, plus(5))).booked, 'not yet'); assert.equal(cal.posts.length, 1);
+  assert.equal((await env.get('/api/v1/diary?from=2026-12-26&days=1', c.key)).json.days[0].bookings.length, 0, 'not shown as an appointment');
+  await announceForgotten(plus(10)); assert.deepEqual(about(c), [], 'Cal.com may still be working on it');
+  cal.list = [{ uid: 'other', status: 'accepted', metadata: { ref: 'bk_other' } }, { uid: 'late1', status: 'accepted', start: cal.posts[0].start, end: '2026-12-26T05:00:00.000Z', metadata: cal.posts[0].metadata }];
+  const now = await book(c, {}, plus(12)); assert.equal(now.booked, true); assert.match(now.note, /booked after all/); assert.equal(cal.posts.length, 1); assert.deepEqual((await rows(c)).map((b) => [b.status, b.calUid]), [['booked', 'late1']]);
+  // Found only when the call was over: the caller does not know, so somebody has to say it.
+  const two = await withCal(); two.cal.answer = broken; await book(two.c); await hook(two.c.id, 'receptionist', inbound('+919829012345', 'sid-1')); alerts.length = 0;
+  two.cal.list = [{ uid: 'late2', status: 'accepted', start: two.cal.posts[0].start, end: '2026-12-26T05:00:00.000Z', metadata: two.cal.posts[0].metadata }];
+  await announceForgotten(plus(40)); await announceForgotten(plus(70)); assert.equal(about(two.c).length, 1); assert.match(about(two.c)[0], /new appointment\. Meena.*the caller does not know yet that it is there: please tell them/); assert.ok((await rows(two.c))[0].callId);
+});
+test('Cal.com: when nobody can say whether it was booked, the team is asked to look, once', async () => {
+  // Not there after half a minute: nothing is booked, and the person waits for a call.
+  const a = await withCal(); a.cal.answer = broken; alerts.length = 0; toClients.length = 0; await book(a.c); process.env.CLIENT_MESSAGE_URL = 'https://n8n.example/messages';
+  try { await announceForgotten(plus(40)); } finally { delete process.env.CLIENT_MESSAGE_URL; }
+  assert.match(toClients.find((m) => m.clientId === a.c.id).text, /Wants: An appointment on Saturday 26 December, 10:00 am \(check-up\)\. Cal\.com did not answer in time\. It is not booked yet\. Call back: as soon as you can\./); assert.match(about(a.c)[0], /It is not in Cal\.com, so nothing is booked\. The caller was told that the team confirms the time/); assert.equal((await rows(a.c)).length, 0);
+  a.cal.answer = () => ({}); assert.equal((await book(a.c, {}, plus(50))).booked, true, 'and it can be booked again');
+  // Without a key Cal.com shows no bookings.
+  const b = await withCal({ key: null }); b.cal.answer = broken; await book(b.c); await announceForgotten(plus(30)); await announceForgotten(plus(3600)); assert.equal(about(b.c).length, 1); assert.match(about(b.c)[0], /may stand in Cal\.com under that name and time: please look there/); assert.match(about(b.c)[0], /Meena, Saturday 26 December, 10:00 am \(check-up\)\. Phone: \+919829012345/); assert.equal(b.cal.looks, 0);
+  assert.equal((await book(b.c, {}, plus(3700))).booked, 'not yet', 'not twice on one call'); assert.equal(b.cal.posts.length, 1); b.cal.answer = () => ({}); assert.equal((await book(b.c, { callSid: 'another-call' }, plus(9000))).booked, true, 'the team knows of the first one by now');
+  // With a key, but Cal.com stays out of reach: after ten minutes a person has to look.
+  const d = await withCal(); d.cal.answer = broken; d.cal.down = true; await book(d.c); await announceForgotten(plus(60)); assert.deepEqual(about(d.c), []); await announceForgotten(plus(700)); assert.match(about(d.c)[0], /please look there/);
+  // Refused, or never sent: that is certain, and no doubt is left behind.
+  const e = await withCal(); e.cal.answer = () => new Response('{}', { status: 400 }); assert.equal((await book(e.c)).booked, false); e.cal.answer = () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); }; await assert.rejects(book(e.c)); assert.equal((await rows(e.c)).length, 0);
 });

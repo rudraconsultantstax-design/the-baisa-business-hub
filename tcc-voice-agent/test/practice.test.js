@@ -5,13 +5,16 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { boot, db, ADMIN } from './helpers.js';
 import { aiSetup, chat, explain, AiError } from '../src/services/ai.js';
-import { spoken, teamReport, PER_DAY, resetPractice } from '../src/services/practice.js';
+import { spoken, teamReport, PER_DAY, EXAMPLE_DAY, reply, resetPractice } from '../src/services/practice.js';
 import { createClient, updateClient, getClient } from '../src/services/clients.js';
 import { buildAgentSpec } from '../src/verticals/index.js';
 import { analyzeCall } from '../src/services/analysis.js';
 import { callbackAlert, optOutAlert } from '../src/services/alerts.js';
 import { callFacts } from '../src/services/events.js';
 import { sent as alerts } from '../src/integrations/notify.js';
+import { exampleStore, exampleId } from '../src/services/example.js';
+import { inStore } from '../src/db/index.js';
+import { addressOf, resetRateLimits } from '../src/middleware.js';
 import fs from 'node:fs';
 
 // ---- the fake AI model ----
@@ -201,6 +204,31 @@ test('practice: an answer the AI gave but nobody can use counts, or a script tha
   assert.equal(asked.length, 80); assert.equal(refused, 20);
 });
 
+test('practice: the examples on the website have a day of their own, which clients and other visitors do not lose', async () => {
+  const at = (trade) => `/api/example/practice/reply?trade=${trade}`, line = { agent: 'receptionist', history: talk('Namaste', 'hello') }, limits = { ...EXAMPLE_DAY };
+  try {
+    answer = () => ({ status: 500, raw: {} }); await env.post(at('clinic'), line); answer = () => ({ text: 'Ji.' }); // no answer, so it does not count
+    let r; const got = []; for (let i = 0; i <= EXAMPLE_DAY.visitor; i++) { resetRateLimits(); r = await env.post(at('clinic'), line); got.push(r.status); }
+    assert.deepEqual(got, [...Array(EXAMPLE_DAY.visitor).fill(200), 429]); assert.equal(r.json.code, 'PRACTICE_LIMIT', 'the page has to tell this from a busy minute'); assert.match(r.json.error, /used up today's test calls.*new ones tomorrow/);
+    resetRateLimits(); assert.equal((await env.post(at('ca_tax'), line)).json.code, 'PRACTICE_LIMIT', 'also with another business');
+    // The talk that used up the last answer is still judged at its end, by the rules alone.
+    const end = await env.post('/api/example/practice/finish?trade=clinic', { agent: 'receptionist', history: talk('Namaste', 'manager se baat karni hai'), seconds: 40 }); assert.equal(end.status, 200); assert.ok(end.json.outcome);
+    assert.equal((await env.post('/api/v1/practice/reply', line, OTHER)).status, 200, 'a client is not touched by it');
+    // One kind of business has its share, and all of them together have a total.
+    resetPractice(); Object.assign(EXAMPLE_DAY, { visitor: 2, trade: 3, all: 5 });
+    const ask = (trade, visitor) => exampleStore().then((s) => inStore(s, async () => reply({ client: { ...(await getClient(exampleId(trade))), visitor }, agent: 'receptionist', history: line.history }).then(() => 'ok', (e) => e.code)));
+    const seen = []; for (const [t, v] of [['clinic', 'a'], ['clinic', 'a'], ['clinic', 'a'], ['clinic', 'b'], ['clinic', 'c'], ['ca_tax', 'c'], ['ca_tax', 'c'], ['nbfc', 'd']]) seen.push(await ask(t, v));
+    assert.deepEqual(seen, ['ok', 'ok', 'PRACTICE_LIMIT', 'ok', 'PRACTICE_LIMIT', 'ok', 'ok', 'PRACTICE_LIMIT']);
+    assert.ok(limits.visitor * 4 <= limits.trade && limits.trade < limits.all);
+  } finally { Object.assign(EXAMPLE_DAY, limits); }
+});
+test('an IPv6 connection counts as one address, whichever of its addresses it uses', () => {
+  const of = (ip) => addressOf({ ip });
+  assert.equal(of('203.0.113.7'), '203.0.113.7'); assert.equal(of('::ffff:203.0.113.7'), '203.0.113.7');
+  for (const ip of ['2001:db8:1:2::1', '2001:db8:1:2:aaaa:bbbb:cccc:dddd', '2001:0DB8:0001:0002::ffff']) assert.equal(of(ip), '2001:db8:1:2::/64', ip);
+  assert.equal(of('2001:db8::1'), '2001:db8:0:0::/64'); assert.notEqual(of('2001:db8:1:3::1'), of('2001:db8:1:2::1')); assert.equal(of('::1'), '0:0:0:0::/64'); assert.equal(of(undefined), '');
+});
+
 test('practice: one client cannot use up the shared allowance, and another is not held back by it', async () => {
   const say = (h) => env.post('/api/v1/practice/reply', { agent: 'receptionist', history: talk('Namaste', 'hello') }, h);
   answer = () => ({ status: 401, raw: {} }); await say(KEY); // did not count
@@ -380,7 +408,7 @@ test('practice: a client practises only with its own assistants and facts; the r
 
 // ---- public/assets/practice.js: what can be checked without a browser ----
 const asset = (name) => new URL(`../public/assets/${name}`, import.meta.url);
-const screen = await import(`data:text/javascript,${encodeURIComponent(fs.readFileSync(asset('practice.js'), 'utf8').replace("'/assets/ui.js'", JSON.stringify(asset('ui.js').href)))}`);
+const screen = await import(`data:text/javascript,${encodeURIComponent(fs.readFileSync(asset('practice.js'), 'utf8').replace(/'(?:\/assets|\.)\/ui\.js'/, JSON.stringify(asset('ui.js').href)))}`);
 test('practice screen: speech is cut into pieces a browser can finish, and no word is lost', () => {
   const long = `${'Aapka GSTR-3B 20 December tak due hai, documents ready hain ya hamari team collect kar le? '.repeat(4)}${'shabd '.repeat(60)}${'x'.repeat(250)}`;
   const cut = screen.pieces(long);

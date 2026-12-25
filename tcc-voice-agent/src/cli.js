@@ -11,6 +11,7 @@ import { processCallEvent } from './services/events.js';
 import { placeCall, callDocId } from './services/calls.js';
 import { engineStatus } from './engines/index.js';
 import * as bolna from './engines/bolna.js';
+import { voiceWarning } from './engines/voices.js';
 import { agentKeysFor, VERTICALS } from './verticals/index.js';
 import { TIERS } from './config/tiers.js';
 import { inr, prevMonth, monthLabel, stateLabel } from './util/money.js';
@@ -18,6 +19,7 @@ import { VERSION } from './version.js';
 import * as backup from './services/backup.js';
 import { audit } from './services/audit.js';
 import { channelsOn, channelLabel, halfSet } from './integrations/notify.js';
+import { canMessage } from './integrations/client-message.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const [cmd, ...rest] = process.argv.slice(2);
@@ -50,6 +52,11 @@ const HELP = `TCC Voice Agent v${VERSION}
 
 Verticals: ${Object.keys(VERTICALS).join(', ')}    Tiers: ${Object.keys(TIERS).join(', ')}`;
 
+// An installation set up from an older example file has the models of that time written out, and stays on them. These
+// are the defaults of config/env.js (test/ops.test.js holds the two together).
+const ownModels = () => [['BOLNA_LLM_MODEL', cfg.llmModel, 'gpt-5.4-mini'], ['BOLNA_TRANSCRIBER_MODEL', cfg.bolnaTranscriber, 'syl'], ['BOLNA_VOICE_MODEL', cfg.bolnaVoiceModel, 'sonic-3.6']]
+  .filter(([, used, standard]) => used !== standard).map(([name, used, standard]) => `${name} is ${used} (this version uses ${standard})`);
+
 async function doctor() {
   const e = engineStatus();
   let dbOk = false; try { await db.ping(); dbOk = true; } catch { /* reported below */ }
@@ -70,13 +77,17 @@ async function doctor() {
     ['A voice engine is connected', Object.values(e).includes('live'), `bolna=${e.bolna}, elevenlabs=${e.elevenlabs}${cfg.dryRun ? ' (DRY_RUN=true)' : ''}`, true],
     ['Assistants on the engine are up to date', !outdated.length, outdated.length ? `behind this version: ${outdated.slice(0, 5).map((c) => c.id).join(', ')}${outdated.length > 5 ? ` and ${outdated.length - 5} more` : ''}. Run "node src/cli.js provision all"` : 'they hold the current scripts and questions'],
     ['The AI model goes on working', !oldModel, oldModel || cfg.llmModel],
+    ['Models: the standard of this version', !ownModels().length, ownModels().length ? `${ownModels().join('; ')}. To use the standard, take the setting out, restart, and run "node src/cli.js provision all"` : [cfg.llmModel, cfg.bolnaTranscriber, cfg.bolnaVoiceModel].join(', ')],
+    ['The voice belongs to the voice model', !voiceWarning(), voiceWarning() || cfg.bolnaVoiceModel],
     ['ElevenLabs webhook secret set', e.elevenlabs !== 'live' || !!cfg.elevenWebhookSecret, 'only needed when ElevenLabs is used'],
     ['Seller GSTIN set and valid', !gstinProblem, gstinProblem || 'printed on every tax invoice; no invoice is issued without it'],
     ['Seller state agrees with the GSTIN', !sellerProblems.length, sellerProblems[0] || `invoices are issued from ${stateLabel(s.stateCode, s.state)}`],
     ['Invoice numbers fit the GST limit', !numberProblem, numberProblem || `${s.invoicePrefix}/26-27/0001 is ${s.invoicePrefix.length + 11} of 16 characters`, true],
     ['Seller bank or UPI details set', !!(s.bank || s.upi), 'printed on invoices'],
+    ['Contact for data questions set', !!(s.email || s.phone), [s.email, s.phone].filter(Boolean).join(', ') || 'SELLER_EMAIL and SELLER_PHONE: the privacy page must say how people reach you'],
     ['Razorpay connected', !!(cfg.razorpayKeyId && cfg.razorpayKeySecret), 'optional — adds a Pay link to invoices'],
     ['Team alerts configured', !!channelsOn().length, [channelsOn().map(channelLabel).join(', ') || 'Telegram, a web address of yours, Slack, or WhatsApp template + number', ...halfSet()].join('. ')],
+    ['Clients hear about a waiting caller', canMessage('caller_waiting'), canMessage('caller_waiting') ? 'by WhatsApp' : 'needed before your first client: CLIENT_MESSAGE_URL, or INTERAKT_API_KEY with INTERAKT_TPL_CLIENT_CALL'],
     ['Backups can be fetched', !backup.backupProblem(), backup.backupProblem() || 'GET /backup, with the token that backup:token prints'],
     ['DND scrub service connected', !!cfg.dndScrubUrl, 'optional layer for sales calls (consent is always required)'],
     ['DLT enforced for sales calls', cfg.requireDltForPromo, 'automatic in production'],

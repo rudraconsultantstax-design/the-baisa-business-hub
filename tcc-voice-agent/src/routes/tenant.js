@@ -49,13 +49,15 @@ const short = (v, d, max = 60) => String(v ?? d).replace(/\s+/g, ' ').trim().sli
 export const subject = (clientId, number) => `${clientId}:${String(number).slice(0, 6)}****`;
 const TENANT_FIELDS = ['id', 'name', 'vertical', 'tier', 'status', 'engine', 'contact', 'phone', 'email', 'gstin', 'stateCode', 'address',
   'profile', 'agentKeys', 'callWindow', 'dlt', 'webhookUrl', 'minuteCap', 'hasApiKey', 'apiKeyHint', 'hasEventSecret', 'factsLeftOut', 'sampleFacts', 'alertOn', 'dailySummary',
-  'diary', 'noticePhone', 'monthlyReport', 'bookingNotice', 'createdAt', 'updatedAt'];
+  'diary', 'noticePhone', 'monthlyReport', 'bookingNotice', 'callNotice', 'createdAt', 'updatedAt'];
 const tenantView = (req, c) => { const p = publicClient(c); return req.isAdmin ? p : Object.fromEntries(TENANT_FIELDS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]])); };
 
 tenantApi.get('/me', wrap(async (req, res) => {
   const c = req.client;
   // `sharedVoice`: callers of every business here hear the same voice, so the client's own choice does not change it.
-  res.json({ ok: true, client: tenantView(req, c), sharedVoice: c.engine !== 'bolna' || !!fixedVoice(), window: compliance.windowFor(c), agents: agentKeysFor(c).map((k) => ({ key: k, label: ARCHETYPES[k].label, category: ARCHETYPES[k].category, vars: ARCHETYPES[k].vars, required: ARCHETYPES[k].required })) });
+  // `lines`: the numbers people can ring to reach this assistant. A shared number that only calls out is none.
+  const lines = { phone: c.phoneLine?.number || null, whatsapp: c.whatsappLine?.number || null };
+  res.json({ ok: true, client: tenantView(req, c), lines, sharedVoice: c.engine !== 'bolna' || !!fixedVoice(), window: compliance.windowFor(c), agents: agentKeysFor(c).map((k) => ({ key: k, label: ARCHETYPES[k].label, category: ARCHETYPES[k].category, vars: ARCHETYPES[k].vars, required: ARCHETYPES[k].required })) });
 }));
 
 // Answers with what `work` gives, or with null after `ms` at the latest; the work carries on either way.
@@ -75,7 +77,7 @@ const PROFILE_NOTES = {
 // save reaches the voice engine, for the client's portal here and for the reseller's console (routes/admin.js).
 export async function sendToAssistants(clientId, opts) {
   const sync = await within(SYNC_WAIT_MS, syncAssistants(clientId, opts));
-  return !sync ? 'updating' : sync.partly ? 'partly' : !sync.ok ? 'failed' : sync.held ? 'held' : 'updated';
+  return !sync ? 'updating' : sync.line ? 'line' : sync.partly ? 'partly' : !sync.ok ? 'failed' : sync.held ? 'held' : 'updated';
 }
 
 // A client may maintain its own business facts (hours, FAQs, services) — nothing commercial.
@@ -90,15 +92,15 @@ tenantApi.patch('/me/profile', wrap(async (req, res) => {
   // 'partly': the new details are on the engine and only its questions about finished calls are missing. That is for
   // our team, which has been told; for the client the save went through.
   const sent = await sendToAssistants(req.client.id, { actor: req.actor, why: 'its business details were changed in the portal' });
-  const assistants = sent === 'partly' ? 'updated' : sent;
+  const assistants = ['partly', 'line'].includes(sent) ? 'updated' : sent;
   res.json({ ok: true, client: tenantView(req, c), assistants, ...(['failed', 'held'].includes(assistants) ? { assistantsNeedUpdate: true } : {}), note: PROFILE_NOTES[assistants] });
 }));
 
 // What the client wants to be told, and nothing else: whether what was said on a call may leave the service
 // (webhookTranscript) is for the reseller to switch on.
 tenantApi.patch('/me/alerts', wrap(async (req, res) => {
-  const { alertOn, dailySummary, noticePhone, monthlyReport, bookingNotice } = req.body || {};
-  const c = await updateClient(req.client.id, { alertOn, dailySummary, noticePhone, monthlyReport, bookingNotice }, req.actor);
+  const { alertOn, dailySummary, noticePhone, monthlyReport, bookingNotice, callNotice } = req.body || {};
+  const c = await updateClient(req.client.id, { alertOn, dailySummary, noticePhone, monthlyReport, bookingNotice, callNotice }, req.actor);
   res.json({ ok: true, client: tenantView(req, c), note: 'Saved.' });
 }));
 
@@ -180,7 +182,7 @@ tenantApi.post('/calls/:engine/:callId/followup', wrap(async (req, res) => {
   if (!c.followUp) return res.status(400).json({ ok: false, error: 'this call is not waiting for a callback' });
   // Marked once. A second mark would overwrite who called the person back, when, and what they noted.
   // A call that only had to be listened to, or a data request, was never a "callback": nobody was waiting for a ring.
-  const what = ['check', 'data_request'].includes(c.followUpKind) ? 'follow-up' : 'callback';
+  const what = ['check', 'data_request', 'to_do'].includes(c.followUpKind) ? 'follow-up' : 'callback';
   const already = (call, when) => res.status(409).json({ ok: false, error: `This ${what} was already marked as handled${when ? ` on ${compliance.ist(new Date(when)).day}` : ''}. Nothing was changed.`, call: callView(req, brief(call)) });
   if (c.followUp !== 'open') return already(c, c.followUpAt);
   // The mark is claimed first, with the store's insert-if-absent: reading the call and then writing it lets two
