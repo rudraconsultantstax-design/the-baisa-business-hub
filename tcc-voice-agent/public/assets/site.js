@@ -194,11 +194,11 @@ $('#lead').addEventListener('submit', async (e) => {
   send.disabled = true; say('Sending your request.', '');
   try {
     const r = await fetch('/api/public/lead', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
-    const j = await r.json();
-    if (r.status === 429) say('Too many requests from this connection. Try again in a minute.', 'err');
+    const j = await r.json().catch(() => ({})); // an answer from something in front of the server is no JSON
+    if (r.status === 429) say(j.code === 'FULL' ? 'We have had a lot of requests today. Please try again tomorrow.' : 'Too many requests from this connection. Try again in a minute.', 'err');
     else if (!j.ok) say((r.status < 500 && j.error) || 'That did not go through. Check the details and try again.', 'err'); // what went wrong inside the server says nothing to a visitor
     else if (j.hours) { say('We call between {a} and {b}, India time. Our team will call you then.', 'ok', { a: hour(j.hours.start), b: hour(j.hours.end) }); f.reset(); chosen = ''; }
-    else { say(j.message || 'Request received. We will call you shortly.', 'ok'); f.reset(); chosen = ''; }
+    else { say(j.calling ? 'Our AI assistant is calling you now.' : 'Request received. We will call you shortly.', 'ok'); f.reset(); chosen = ''; } // why the assistant does not ring at once says nothing to a visitor
   } catch { say('No connection. Check your internet and try again.', 'err'); }
   send.disabled = false; if (document.activeElement === document.body) send.focus({ preventScroll: true }); // a switched-off button loses the keyboard
 });

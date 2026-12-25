@@ -58,6 +58,7 @@ export const cfg = {
 
   // ---- compliance ----
   get windowStart() { return num(process.env.CALL_WINDOW_START, 9); },
+  get salesWindowStart() { return num(process.env.SALES_WINDOW_START, 10); },
   get windowEnd() { return num(process.env.CALL_WINDOW_END, 21); },
   // How long a do-not-call request lasts, in days. 0 (the default) means it never ends by itself; only a positive
   // number brings an expiry back. Anything else (a negative number, a word) is read as 0, the safe side.

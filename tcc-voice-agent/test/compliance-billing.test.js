@@ -25,6 +25,11 @@ test('calling window: TRAI default, RBI override for lenders, client preference 
     assert.ok(compliance.isWithinWindow(tcc, at(19, 30)) && !compliance.isWithinWindow(nbfc, at(19, 30)), 'no collection calls after 7pm');
     const r = await compliance.screenOutbound({ client: tcc, agentKey: 'gst_reminder', toNumber: '+919811100001', now: at(22) });
     assert.equal(r.code, 'OUTSIDE_WINDOW'); assert.ok(r.retryable);
+    await withEnv({ SALES_WINDOW_START: undefined }, async () => { // nobody is rung with an offer before ten; a reminder may come at nine
+      assert.deepEqual([compliance.windowFor(tcc, 'lead_qualify'), compliance.windowFor(tcc, 'gst_reminder')], [{ start: 10, end: 21 }, { start: 9, end: 21 }]);
+      const early = await compliance.screenOutbound({ client: tcc, agentKey: 'reactivation', toNumber: '+919811100001', now: at(9, 30) }); assert.equal(early.code, 'OUTSIDE_WINDOW'); assert.match(early.reason, /10:00 to 21:00/);
+      assert.notEqual((await compliance.screenOutbound({ client: tcc, agentKey: 'gst_reminder', toNumber: '+919811100001', now: at(9, 30) })).code, 'OUTSIDE_WINDOW');
+    });
   });
 });
 

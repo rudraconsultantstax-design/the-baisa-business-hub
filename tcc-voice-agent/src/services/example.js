@@ -10,7 +10,8 @@ import { createCampaign } from './campaigns.js';
 import { analyzeCall } from './analysis.js';
 import * as billing from './billing.js';
 import { VERTICALS } from '../verticals/index.js';
-import { dayOf, addDays, momentOf } from '../util/clock.js';
+import { dayOf, addDays, momentOf, weekdayOf, hhmm, fromHhmm } from '../util/clock.js';
+import { asSpoken } from '../verticals/say.js';
 import { prevMonth } from '../util/money.js';
 import { log } from '../util/log.js';
 
@@ -29,7 +30,7 @@ const NAMES = ['Ravi Sharma', 'Meena Kumawat', 'Imran Khan', 'Sunita Meena', 'Ra
 // What people ring about. [kind of call, weight, seconds, summary, transcript, more about it]
 const HI = 'assistant: नमस्ते! मैं Aarogya बोल रही हूँ, Demo Dental Clinic की AI assistant। यह call record हो सकती है। बताइए, मैं आपकी क्या मदद कर सकती हूँ?';
 const CALLS = [
-  ['receptionist', 9, 104, 'Has had a toothache for two days and booked an appointment.', `${HI}\nuser: दो दिन से दाँत में दर्द है, डॉक्टर को दिखाना है\nassistant: जी, आज शाम 5:30 बजे या 6:30 बजे का समय खाली है। कौन सा ठीक रहेगा?\nuser: साढ़े पाँच\nassistant: आपका नाम बता दीजिए?\nuser: {name}\nassistant: {name} जी, आज शाम 5:30 बजे दाँत के दर्द के लिए appointment बुक करूँ?\nuser: हाँ जी, कर दीजिए\nassistant: बुक हो गया है। क्लिनिक मेट्रो स्टेशन के पास है। नमस्ते।`, { outcome: 'booked', reason: 'Toothache', followUp: null }],
+  ['receptionist', 9, 104, 'Has had a toothache for two days and booked an appointment.', `${HI}\nuser: दो दिन से दाँत में दर्द है, डॉक्टर को दिखाना है\nassistant: जी, {day} {time} बजे या {other} बजे का समय खाली है। कौन सा ठीक रहेगा?\nuser: {time} बजे\nassistant: आपका नाम बता दीजिए?\nuser: {name}\nassistant: {name} जी, {day} {time} बजे दाँत के दर्द के लिए appointment बुक करूँ?\nuser: हाँ जी, कर दीजिए\nassistant: बुक हो गया है। क्लिनिक मेट्रो स्टेशन के पास है। नमस्ते।`, { outcome: 'booked', reason: 'Toothache', followUp: null }],
   ['receptionist', 7, 71, 'Asked what a root canal treatment costs and wants to come this week.', `${HI}\nuser: root canal का कितना खर्चा आता है?\nassistant: Root canal ₹3,500 से शुरू होता है, सही रकम check-up के बाद डॉक्टर बताते हैं। Check-up ₹300 का है।\nuser: ठीक है, इसी हफ्ते करवाना है, मुझे call करवा दीजिए\nassistant: जी, नाम बता दीजिए?\nuser: {name}\nassistant: धन्यवाद {name} जी, हमारी team आज ही आपको call करेगी। नमस्ते।`, { outcome: 'hot_lead', score: 80, why: 'Hot lead' }],
   ['receptionist', 6, 42, 'Asked for the opening hours and the way to the clinic.', `${HI}\nuser: क्लिनिक कब तक खुला है?\nassistant: आज सुबह 10 से 2 और शाम 5 से 9 बजे तक। रविवार को बंद रहता है।\nuser: और है कहाँ पर?\nassistant: मेट्रो स्टेशन के पास, Demo House में। सामने parking भी है।\nuser: ठीक है, धन्यवाद`, { outcome: 'enquiry', score: 55, followUp: null }],
   ['receptionist', 2, 63, 'Face is swollen after a tooth was removed yesterday. Wants to speak to the doctor now.', `${HI}\nuser: कल दाँत निकलवाया था, अब पूरा मुँह सूज गया है, डॉक्टर से बात करनी है अभी\nassistant: समझ गई, यह ज़रूरी है। मैं अभी team को बता रही हूँ, वे तुरंत आपको call करेंगे। आपका नाम?\nuser: {name}\nassistant: {name} जी, call इसी number पर आएगी। अगर साँस लेने में तकलीफ़ हो तो सीधे hospital जाइए।`, { outcome: 'needs_human', score: 75, why: 'Asked for a person; Urgent' }],
@@ -49,6 +50,19 @@ const MISSED = ['no_answer', 'busy', 'no_answer', 'switched_off'];
 function dice(seed) { let x = 0; for (const c of seed) x = (x * 31 + c.charCodeAt(0)) >>> 0; return () => { x = (x + 0x6D2B79F5) >>> 0; let t = Math.imul(x ^ (x >>> 15), 1 | x); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const number = (i) => `+9150000${String(10000 + i * 137).slice(-5)}`;
 
+// One appointment in the made-up diary, on one of the three days after the call. What is said on the call names the same day and time.
+const HINDI_DAY = { mon: 'सोमवार', tue: 'मंगलवार', wed: 'बुधवार', thu: 'गुरुवार', fri: 'शुक्रवार', sat: 'शनिवार' };
+const SLOTS = [600, 630, 690, 720, 780, 1020, 1050, 1110, 1170, 1230], spoken = (time) => asSpoken({ time }, 'hi').time;
+async function bookOne(client, { day, end, customer, name, agentKey, callId, reason, ref }, roll) {
+  const from = Math.floor(roll() * 3), first = Math.floor(roll() * SLOTS.length);
+  for (let i = 0; i < 3 * SLOTS.length; i++) {
+    const on = addDays(day, 1 + (from + Math.floor(i / SLOTS.length)) % 3), slot = SLOTS[(first + i) % SLOTS.length], time = hhmm(slot);
+    if (weekdayOf(on) === 'sun') continue;
+    if (await db.insert('bookings', `${client.id}:${on}T${time}:0`, { clientId: client.id, ref, status: 'booked', number: customer, name, reason, callSid: null, callId, engine: 'bolna', agentKey, source: 'call', day: on, time, minutes: 30, start: momentOf(on, slot).toISOString(), end: momentOf(on, slot + 30).toISOString(), createdAt: end, bookedIn: day.slice(0, 7), pending: false, at: end })) return { ref, day: on, time };
+  }
+  return null;
+}
+
 async function fillCalls(client, now) {
   const today = dayOf(now), first = `${prevMonth(today.slice(0, 7))}-01`, roll = dice(today), one = (list) => list[Math.floor(roll() * list.length)];
   const weighted = CALLS.flatMap((c) => Array(c[1]).fill(c)); let n = 0; const leads = new Map(), calls = [];
@@ -62,15 +76,14 @@ async function fillCalls(client, now) {
       const who = Math.floor(roll() * NAMES.length), name = NAMES[who], customer = number(who), callId = `ex-${++n}`, seconds = Math.max(8, Math.round(long * (0.8 + roll() * 0.5))), end = new Date(at.getTime() + seconds * 1000).toISOString(), ago = (now - at) / 86400000;
       const base = { clientId: client.id, agentKey, engine: 'bolna', callId, direction: out ? 'outbound' : 'inbound', customer, to: out ? customer : null, source: out ? 'campaign' : 'inbound', attempt: 1, at: at.toISOString(), endedAt: end, day, month: day.slice(0, 7), purged: false, recordingUrl: null, name, steps: {}, processedAt: end };
       if (out && roll() < 0.22) { calls.push({ ...base, name: '', status: 'failed', failureReason: one(MISSED), seconds: 0 }); continue; }
-      const transcript = script.replaceAll('{name}', name.split(' ')[0]), a = analyzeCall({ transcript, extracted: {}, summary, agentKey, seconds });
+      const booked = more.outcome === 'booked' ? await bookOne(client, { day, end, customer, name, agentKey, callId, reason: more.reason, ref: `bk_ex${n}` }, roll) : null;
+      if (more.outcome === 'booked' && !booked) continue; // those days are full
+      const said = booked ? { day: HINDI_DAY[weekdayOf(booked.day)], time: spoken(booked.time), other: spoken(hhmm(fromHhmm(booked.time) + 30)) } : {};
+      const transcript = script.replace(/\{(name|day|time|other)\}/g, (_, k) => (k === 'name' ? name.split(' ')[0] : said[k])), a = analyzeCall({ transcript, extracted: {}, summary, agentKey, seconds });
       const waits = more.followUp !== null, followUp = waits ? (ago > 2.6 || roll() < 0.3 ? 'done' : 'open') : null;
       const call = { ...base, status: 'completed', failureReason: null, seconds, transcript, summary, extracted: {}, outcome: more.outcome, score: more.score ?? a.score ?? 50, sentiment: more.rating === 2 ? 'negative' : 'neutral', needsHuman: more.outcome === 'needs_human', rating: more.rating ?? null, costEstimate: null,
         followUp, followUpReason: waits ? more.why : null, followUpKind: waits ? more.kind || 'callback' : null, ...(followUp === 'done' ? { followUpDoneAt: new Date(Math.min(now, at.getTime() + 5400000)).toISOString(), followUpBy: 'client' } : {}), optOutCheck: null, dataRequest: null, engineOptOut: null };
-      if (more.outcome === 'booked') {
-        const on = addDays(day, 1 + Math.floor(roll() * 3)), slot = one([600, 630, 690, 720, 780, 1020, 1050, 1110, 1170, 1230]), hhmm = `${String(Math.floor(slot / 60)).padStart(2, '0')}:${String(slot % 60).padStart(2, '0')}`, ref = `bk_ex${n}`;
-        if (new Date(`${on}T00:00:00Z`).getUTCDay() !== 0 && await db.insert('bookings', `${client.id}:${on}T${hhmm}:0`, { clientId: client.id, ref, status: 'booked', number: customer, name, reason: more.reason, callSid: null, callId, engine: 'bolna', agentKey, source: 'call', day: on, time: hhmm, minutes: 30, start: momentOf(on, slot).toISOString(), end: momentOf(on, slot + 30).toISOString(), createdAt: end, bookedIn: day.slice(0, 7), pending: false, at: end })) call.bookings = [{ ref, day: on, time: hhmm }];
-        else Object.assign(call, { outcome: 'enquiry', summary: 'Asked for an appointment and will ring again.' });
-      }
+      if (booked) call.bookings = [booked];
       calls.push(call);
       if (!out && call.score >= 50) { const was = leads.get(customer); leads.set(customer, { clientId: client.id, number: customer, name, source: `voice:${agentKey}`, score: call.score, temperature: call.score >= 70 ? 'hot' : call.score >= 60 ? 'warm' : 'cold', outcome: call.outcome, summary: call.summary, lastCallId: callId, calls: (was?.calls || 0) + 1, purged: false, createdAt: was?.createdAt || end, at: end }); }
     }

@@ -120,13 +120,15 @@ test('haggling is not a wish for no more calls, and every reply that sells knows
 });
 
 // From the first call that booked a real appointment: the talk was booked, and the caller still stood on the call-back list.
-test('a talk with an expert that was booked is settled; a manager, a complaint or a refund is not', () => {
+test('a talk that was booked is settled; a manager, a complaint, a refund or something that cannot wait is not', () => {
   const call = (user, extracted = {}) => analyzeCall({ transcript: `assistant: नमस्ते\nuser: ${user}`, extracted: { needs_human: 'true', ...extracted }, agentKey: 'receptionist' });
-  for (const said of ['मुझे gst number चाहिए कल किसी expert से बात करनी है', 'I want to talk to a consultant about GST']) {
+  for (const said of ['मुझे gst number चाहिए कल किसी expert से बात करनी है', 'I want to talk to a consultant about GST',
+    'मुझे gst number चाहिए कल बात करनी', 'CA से बात करनी है, कल सुबह', 'I would like to discuss my tax return']) { // the engine counted the booked talk itself as "a person has to call"
     const a = call(said); assert.equal(a.callbackReason, 'Asked for a person', 'without an appointment somebody rings back');
     const b = afterBooking(a); assert.deepEqual([b.outcome, b.escalate, b.needsHuman, b.followUpKind], ['booked', false, false, null], said);
   }
-  for (const said of ['मुझे manager से बात करनी है, expert से नहीं', 'expert ने गलत bill बनाया, complaint करनी है', 'किसी आदमी से बात करनी है']) assert.equal(afterBooking(call(said)).followUpKind, 'callback', said);
+  for (const said of ['मुझे manager से बात करनी है, expert से नहीं', 'expert ने गलत bill बनाया, complaint करनी है', 'किसी आदमी से बात करनी है',
+    'doctor से अभी बात करनी है', 'दाँत में बहुत दर्द है, doctor से बात करनी है', 'आपकी service बेकार है, बात करनी है', 'हाँ ठीक है']) assert.equal(afterBooking(call(said)).followUpKind, 'callback', said);
   assert.equal(afterBooking(call('expert से बात करनी है', { dispute: 'true' })).followUpKind, 'callback');
 });
 

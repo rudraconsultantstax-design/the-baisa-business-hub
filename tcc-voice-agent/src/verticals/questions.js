@@ -17,7 +17,7 @@ export const QUESTIONS = {
       { value: 'false', when: 'They did not refuse calls. Being busy now, asking for a call later, a missed or dropped call, or a complaint about a product, a bill, a delivery or somebody else is not a refusal of calls' },
     ],
   },
-  needs_human: yesNo('Does a person from the team have to call back?', 'The person asked for a human, was upset or complained, or needed something the assistant could not do'),
+  needs_human: yesNo('Does a person from the team have to call back?', 'The person asked for a human, was upset or complained, or needed something the assistant could not do. An appointment or a talk that was booked on the call is no reason by itself'),
   name: text('The name of the person who called or was called, as they gave it.'),
   intent: text('In a few words: what did the person want?'),
   callback_time: text('When did the person ask to be called back? If somebody else picked up: when can the one who was meant be reached?'),

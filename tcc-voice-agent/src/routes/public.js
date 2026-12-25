@@ -88,7 +88,7 @@ publicApi.post('/api/public/lead', rateLimit({ bucket: 'lead', perMin: 5 }), rat
   if (b.consent !== true) return res.status(400).json({ ok: false, error: 'Please tick the consent box so we can contact you.' });
 
   const day = compliance.ist().day;
-  if ((await db.count('site_leads', { day })) >= LEADS_PER_DAY()) return res.status(429).json({ ok: false, error: 'We are receiving a lot of enquiries right now. Please try again tomorrow or call us.' });
+  if ((await db.count('site_leads', { day })) >= LEADS_PER_DAY()) return res.status(429).json({ ok: false, code: 'FULL', error: 'We are receiving a lot of enquiries right now. Please try again tomorrow or call us.' });
   const id = newId('lead');
   const vertical = VERTICALS[b.vertical] ? b.vertical : null;
   const business = plainText(b.business, 120);
@@ -118,7 +118,7 @@ publicApi.post('/api/public/lead', rateLimit({ bucket: 'lead', perMin: 5 }), rat
           // A call that certainly did not start gives its places back; one that may have rung keeps them.
           if (!r.ok && !['DIAL_UNCONFIRMED', 'CALL_FAILED'].includes(r.code)) await releaseDemoCall(slots);
           // Outside calling hours the visitor is told the hours that are really set, not the usual ones.
-          const w = compliance.windowFor(tcc);
+          const w = compliance.windowFor(tcc, 'lead_qualify');
           if (r.code === 'OUTSIDE_WINDOW') hours = { start: w.start, end: w.end }; // the page says it in the visitor's own language
           calling = !!r.ok; reason = r.ok ? null : (r.code === 'OUTSIDE_WINDOW' ? `We call between ${hourName(w.start)} and ${hourName(w.end)}, India time. Our team will call you then.` : 'our team will call you shortly');
         }

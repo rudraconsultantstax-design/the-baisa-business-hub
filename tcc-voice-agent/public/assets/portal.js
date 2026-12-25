@@ -83,7 +83,7 @@ function duty(s, last, isNew) {
   const more = fresh ? `The last one was ${inWords(at)}.` : at ? `The last one was ${inWords(at)}. If that surprises you, ring your own number and hear who answers.` : 'The first call shows up here as soon as it has ended.';
   return h('div', { class: `duty ${fresh ? 'on' : at ? 'quiet' : ''}` }, h('span', { class: 'sign' }, icon(fresh ? 'headset' : at ? 'clock' : 'headset', 22)),
     h('div', { class: 'words' }, h('strong', { text: say }), h('p', {}, phone ? `Your line is ${tied(phone)}. ` : '', whatsapp ? `WhatsApp calls to ${tied(whatsapp)} are answered${phone ? ' too' : ''}. ` : '', more)),
-    isNew ? null : h('dl', {}, [[t.answered, 'answered', 'today'], [t.notConnected, 'did not', 'connect'], [t.hotLeads, t.hotLeads === 1 ? 'hot lead' : 'hot leads', 'today'], was == null ? null : [was, was === 1 ? 'call' : 'calls', 'yesterday']].filter(Boolean).map(([v, a, b]) => h('div', {}, h('dt', {}, a, h('br'), b), h('dd', { text: num(v) })))));
+    isNew ? null : h('dl', {}, [[t.answered, t.answered === 1 ? 'call' : 'calls', 'today'], [t.notConnected, 'did not', 'connect'], [t.hotLeads, t.hotLeads === 1 ? 'hot lead' : 'hot leads', 'today'], was == null ? null : [was, was === 1 ? 'call' : 'calls', 'yesterday']].filter(Boolean).map(([v, a, b]) => h('div', {}, h('dt', {}, a, h('br'), b), h('dd', { text: num(v) })))));
 }
 const ROOM = 5; // appointments of one day before "and 3 more"
 function appointments(d) {

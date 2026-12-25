@@ -24,16 +24,18 @@ export function ist(now = new Date()) {
 
 // Calling hours are the narrowest of three: the platform's window (CALL_WINDOW_START to CALL_WINDOW_END, India
 // time; 9:00 to 21:00 unless set), the window of the client's line of business (lenders 8:00 to 19:00, so 9:00
-// to 19:00 with the platform's usual window) and the client's own.
-export function windowFor(client) {
+// to 19:00 with the platform's usual window) and the client's own. A sales call starts at 10:00 at the earliest
+// (SALES_WINDOW_START): that is the time from which people who chose nothing at their operator accept them.
+export function windowFor(client, agentKey = null) {
   let start = cfg.windowStart, end = cfg.windowEnd;
   for (const w of [VERTICALS[client?.vertical]?.callWindow, client?.callWindow]) {
     if (w) { start = Math.max(start, Number(w.start)); end = Math.min(end, Number(w.end)); }
   }
+  if (agentKey && isPromotional(agentKey)) start = Math.max(start, cfg.salesWindowStart);
   return { start, end };
 }
-export function isWithinWindow(client, now = new Date()) {
-  const { start, end } = windowFor(client);
+export function isWithinWindow(client, now = new Date(), agentKey = null) {
+  const { start, end } = windowFor(client, agentKey);
   const h = ist(now).hour;
   return h >= start && h < end;
 }
@@ -1285,8 +1287,8 @@ export async function screenOutbound({ client, agentKey, toNumber, consentRef, n
   const to = normalizePhone(toNumber);
   if (!isValidE164(to)) return block('INVALID_NUMBER', 'That is not a valid phone number. Use a 10-digit mobile number, or the full number starting with +.');
 
-  if (!isWithinWindow(client, now)) {
-    const w = windowFor(client);
+  if (!isWithinWindow(client, now, agentKey)) {
+    const w = windowFor(client, agentKey);
     return block('OUTSIDE_WINDOW', `Outside calling hours (${w.start}:00 to ${w.end}:00, India time).`, true);
   }
   if (await isSuppressed(client.id, to, now)) return block('SUPPRESSED', 'This number asked not to be called. It is on the do-not-call list.');

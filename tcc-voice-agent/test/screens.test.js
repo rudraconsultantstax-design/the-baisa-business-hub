@@ -17,7 +17,7 @@ import { csvCell, toCsv, csvDate, csvPhone } from '../public/assets/csv.js';
 import { telHref, waHref, callCols } from '../public/assets/people.js';
 import { HINDI, hour as hindiHour } from '../public/assets/hindi.js';
 import { voiceOfName } from '../public/assets/practice.js';
-import { USUAL_VOICE } from '../public/assets/facts.js';
+import { nameFits, USUAL_VOICE } from '../public/assets/facts.js';
 import { versus } from '../public/assets/figures.js';
 import { atTime, bookedLine, clientKey, clockTime, doneWord, listFrom, listToSend, named, PERMISSION, wantsRing, wantsRingBack } from '../public/assets/ui.js';
 import { addDays, closedOn, closedTime, endOf, mondayOf, openTimes, partsOfDay, timesProblem, weekInWords, weekName } from '../public/assets/diary.js';
@@ -362,6 +362,8 @@ test('voice: the screens know the usual voice of every trade, and which names do
   assert.deepEqual(USUAL_VOICE, Object.fromEntries(Object.values(VERTICALS).map((v) => [v.key, v.voice])));
   assert.deepEqual(['Suresh', ' neha ', 'Rahul ji', 'Kiran', ''].map(voiceOfName), ['male', 'female', 'male', null, null], 'a name both can have is never asked about');
   for (const v of Object.values(VERTICALS)) assert.ok([null, v.voice].includes(voiceOfName(v.persona)), `${v.persona} goes with the voice of ${v.key}`);
+  // Nobody is asked about a name that fits, one that both can have, an empty box, or a voice nobody knows.
+  for (const [name, has] of [['Nisha', 'female'], ['Rahul', 'male'], ['Kiran', 'male'], ['', 'male'], ['Nisha', undefined]]) assert.equal(nameFits(name, has, '', () => assert.fail('nothing was asked')), true, `${name}, ${has}`);
 });
 
 test('follow-ups: something that was agreed is handled, and only somebody who waits for a ring is called back', () => {
@@ -377,6 +379,9 @@ test('website: every sentence that the page or the server says has its Hindi', a
   const text = (s) => s.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
   for (const [, tag, inside] of page.matchAll(/<(\w+)(?=[^>]*\sdata-t[\s>])[^>]*>([\s\S]*?)<\/\1>/g)) assert.ok(HINDI[text(inside)] || !/[a-z]/i.test(text(inside)), `<${tag}> ${text(inside)}`);
   for (const [, quoted] of (site + talk).matchAll(/\bt\(('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")/g)) { const s = quoted.slice(1, -1).replace(/\\(['"])/g, '$1'); assert.ok(HINDI[s], s); }
+  // What the form answers is said through a helper of its own.
+  const said = [...site.slice(site.indexOf("$('#lead').addEventListener")).matchAll(/'((?:[^'\\]|\\.)* (?:[^'\\]|\\.)*\.)'/g)].map((m) => m[1]);
+  assert.ok(said.length >= 9, 'the answers of the form were found'); for (const s of said) assert.ok(HINDI[s], s);
   // The note under the plans stands on the page and is written again with the server's number of months: one wording.
   const note = text(page.match(/id="plan-terms">([\s\S]*?)<\/p>/)[1]).replace('3 months', '{n} months');
   assert.match(note, /The first month counts as a full calendar month/); assert.ok(HINDI[note], 'the note as it stands in index.html'); assert.ok(site.includes(note.replace(/'/g, "\\'")), 'and the one in site.js');
@@ -390,7 +395,10 @@ test('website: a request outside calling hours gets the hours as numbers too, so
     assert.equal(json.calling, false); assert.deepEqual(json.hours, { start, end: start + 5 });
     assert.ok(HINDI['We call between {a} and {b}, India time. Our team will call you then.']); assert.equal(hindiHour(13), 'दोपहर 1 बजे');
     process.env.SITE_DEMO_CALLS = 'false'; assert.equal('hours' in (await env.post('/api/public/lead', { name: 'Asha', phone: '9820770013', consent: true, callMe: true })).json, false);
-  } finally { for (const k of ['SITE_DEMO_CALLS', 'CALL_WINDOW_START', 'CALL_WINDOW_END']) { if (was[k] === undefined) delete process.env[k]; else process.env[k] = was[k]; } resetRateLimits(); await env.close(); }
+    // A day that has had its fill is not "too many requests from this connection": the page tells the two apart by the code.
+    process.env.SITE_LEADS_DAILY_CAP = '2'; const full = await env.post('/api/public/lead', { name: 'Asha', phone: '9820770014', consent: true });
+    assert.deepEqual([full.status, full.json.code], [429, 'FULL']); delete process.env.SITE_LEADS_DAILY_CAP; resetRateLimits(); let last; for (let i = 0; i < 6; i++) last = await env.post('/api/public/lead', {}); assert.deepEqual([last.status, last.json.code], [429, undefined]);
+  } finally { for (const k of ['SITE_DEMO_CALLS', 'SITE_LEADS_DAILY_CAP', 'CALL_WINDOW_START', 'CALL_WINDOW_END']) { if (was[k] === undefined) delete process.env[k]; else process.env[k] = was[k]; } resetRateLimits(); await env.close(); }
 });
 
 test('report: what is not known is said in words, never as a 0, and only like is compared with like', () => {

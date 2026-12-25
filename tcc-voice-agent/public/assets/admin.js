@@ -116,7 +116,7 @@ const need = (i) => h('li', { class: `a-need ${i.kind}` }, h('span', { class: 'a
 function needsNow(o, leads, { setup, unpaid = [] }) {
   const t = o.totals.today, out = [], put = (kind, title, text, act, pic) => out.push({ kind, title, text, act, icon: pic });
   const newest = o.followUps[0], back = t.toCallBack, check = t.toCheck, fromNew = fresh(leads);
-  if (back + check) put('warn', back ? `${count(back, 'person is', 'people are')} waiting for your team` : `${count(check, 'call')} to check`, [back && check ? `And ${count(check, 'call')} to check.` : '', newest ? `The newest: ${newest.name || newest.customer || newest.to || 'no number'}, for ${newest.clientName}.` : ''].filter(Boolean).join(' '), ['See who', () => app.go('calls', { followUp: true })], 'phone');
+  if (back + check) put('warn', back ? `${count(back, 'call is', 'calls are')} waiting for your team` : `${count(check, 'call')} to check`, [back && check ? `And ${count(check, 'call')} to check.` : '', newest ? `The newest: ${newest.name || newest.customer || newest.to || 'no number'}, for ${newest.clientName}.` : ''].filter(Boolean).join(' '), ['See who', () => app.go('calls', { followUp: true })], 'phone');
   if (fromNew.length) put('warn', count(fromNew.length, 'new website enquiry', 'new website enquiries'), fromNew.slice(0, 3).map((l) => [l.name, l.business].filter(Boolean).join(' of ')).join(', ') + (fromNew.length > 3 ? ` and ${num(fromNew.length - 3)} more` : ''), ['Open enquiries', () => app.go('enquiries')], 'inbox');
   // What the server says has to be put right before it can be relied on (no invoice can be issued yet, a do-not-call
   // expiry is switched on, invoice numbering is on hold).

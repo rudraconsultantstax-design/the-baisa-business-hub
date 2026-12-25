@@ -5,7 +5,7 @@ process.env.NODE_ENV = 'test';
 process.env.INTERNAL_API_KEY = 'admin-test-key';
 process.env.BOLNA_WEBHOOK_TOKEN = 'whsec-test';
 process.env.CALL_WINDOW_START = '0';
-process.env.CALL_WINDOW_END = '24';
+process.env.CALL_WINDOW_END = '24'; process.env.SALES_WINDOW_START = '0';
 process.env.SEED_DEMO = 'true';
 process.env.SCHEDULER_ENABLED = 'false';
 process.env.RATE_LIMIT_PER_MIN = '100000';

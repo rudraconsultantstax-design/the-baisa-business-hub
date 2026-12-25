@@ -1,5 +1,6 @@
 // Cal.com through its public page, the way the two sides meet, WhatsApp calls as a line of their own, and the example
 // portal, which must never touch anything real.
+import { asSpoken } from '../src/verticals/say.js';
 import test, { after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -150,6 +151,14 @@ test('the example hands out no address that leads nowhere, and no real client ca
   const { invoices } = (await env.get('/api/example/invoices')).json; assert.ok(invoices.length); for (const i of invoices) assert.deepEqual([i.url, i.paymentLink], [undefined, undefined]);
   await assert.rejects(createClient({ name: 'Example Clinic', vertical: 'clinic' }), /"example-clinic" is kept for the examples/); assert.equal((await env.post('/api/admin/clients', { name: 'Example Ca Tax', vertical: 'ca_tax' }, ADMIN)).status, 400);
   assert.equal((await env.post('/api/admin/clients', { name: 'Example Clinic', id: 'clinic-of-examples', vertical: 'clinic' }, ADMIN)).status, 201);
+});
+test('what is said on a booked call of the example is the day and time in its diary', async () => {
+  const { calls } = (await env.get('/api/example/calls?limit=500')).json, booked = calls.filter((x) => x.outcome === 'booked'); assert.ok(booked.length > 5);
+  const DAY = { सोमवार: 1, मंगलवार: 2, बुधवार: 3, गुरुवार: 4, शुक्रवार: 5, शनिवार: 6 };
+  for (const { bookings: [b], callId } of booked.slice(0, 12)) {
+    const { transcript } = (await env.get(`/api/example/calls/bolna/${callId}`)).json.call; const [, day, time] = /जी, (\S+) (.+?) बजे दाँत/.exec(transcript); assert.equal(DAY[day], new Date(`${b.day}T00:00:00Z`).getUTCDay(), transcript);
+    assert.equal(time, asSpoken({ time: b.time }, 'hi').time); assert.doesNotMatch(transcript, /[{}]|undefined/);
+  }
 });
 test('the example portal reaches no other service, even when everything is live', async () => {
   forgetExample(); const out = []; globalThis.fetch = async (u, o) => { const url = String(u); if (url.startsWith(env.base)) return realFetch(u, o); out.push(url); return new Response('{}', { status: 200 }); };

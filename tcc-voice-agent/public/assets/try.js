@@ -127,7 +127,7 @@ export async function mountTry({ root, t, el, icon, hindiTime, trades, trade, on
   function idle(off = false) {
     phone.dataset.phase = 'idle'; const why = off ? 'broken' : [usedUp[trade], usedUp.all].includes(today()) ? 'enough' : null;
     phone.replaceChildren(el('div', { className: 'start' }, ...(why ? [el('p', { textContent: t(PROBLEM[why]) }), toForm()] : [
-      el('p', { className: 'hello' }, el('b', { textContent: t('{name} answers', { name: who.name }) }), who.hello),
+      el('p', { className: 'hello' }, el('b', { textContent: t('{name} answers', { name: t(who.name) }) }), who.hello),
       button(t('Start the call'), () => begin(), 'btn green', icon('phone')),
       el('span', { className: 'muted', textContent: t('Or start with one of these:') }), ready(OPEN[trade] || NEXT.slice(0, 3), (s) => begin(s)),
       el('p', { className: 'test', textContent: t('This is a test with an example business. What you type or say goes to an AI service, so use made-up names and details.') })])));
@@ -156,7 +156,7 @@ export async function mountTry({ root, t, el, icon, hindiTime, trades, trade, on
     // `booked` stays on the line in which it was said: the server keeps nothing of a test call and reads it from there.
     function line(from, said, booked) {
       me.history.push({ who: from, text: said, ...(booked ? { booked } : {}) });
-      add(el('p', { className: `bub ${from === 'user' ? 'you' : ''}` }, el('b', { className: 'sr', textContent: `${from === 'user' ? t('You') : who.name}: ` }), said));
+      add(el('p', { className: `bub ${from === 'user' ? 'you' : ''}` }, el('b', { className: 'sr', textContent: `${from === 'user' ? t('You') : t(who.name)}: ` }), said));
       if (booked) add(el('p', { className: 'noted' }, icon('check', 20), t('Would be booked: {when}, {name}', { when: whenOf(booked), name: booked.name })));
     }
     function offer() {
@@ -199,7 +199,7 @@ export async function mountTry({ root, t, el, icon, hindiTime, trades, trade, on
     }
     const form = el('form', { className: 'typed', noValidate: true }, label, text, mic, go);
     form.addEventListener('submit', (e) => { e.preventDefault(); const s = text.value.trim(); if (!s) return text.focus(); if (me.phase === 'thinking') return; text.value = ''; user(s); });
-    phone.replaceChildren(el('div', { className: 'phone-bar' }, el('span', { className: 'dot' }), el('div', { className: 'who' }, el('b', { textContent: who.name }), state), mute, end), log, note, offers, form); phone.setAttribute('data-call', ''); // the window then has one height, and only the conversation scrolls (site.css)
+    phone.replaceChildren(el('div', { className: 'phone-bar' }, el('span', { className: 'dot' }), el('div', { className: 'who' }, el('b', { textContent: t(who.name) }), state), mute, end), log, note, offers, form); phone.setAttribute('data-call', ''); // the window then has one height, and only the conversation scrolls (site.css)
     me.tick = setInterval(clock, 1000); relabel(); line('assistant', who.hello);
     phone.scrollIntoView({ block: 'nearest' }); // smooth or not is said once, in base.css
     if (first) user(first); else aloud(who.hello);
@@ -221,7 +221,7 @@ export async function mountTry({ root, t, el, icon, hindiTime, trades, trade, on
   function drawResult(focus) {
     phone.dataset.phase = 'done'; const { r, bad, history, seconds } = result;
     const again = () => button(t('Talk again'), () => { result = null; idle(); phone.querySelector('button')?.focus(); }, 'btn quiet');
-    const words = el('details', { className: 'said' }, el('summary', { textContent: t('Read the call again') }), ...history.map((l) => el('p', {}, el('b', { textContent: `${l.who === 'user' ? t('You') : who.name}: ` }), l.text)));
+    const words = el('details', { className: 'said' }, el('summary', { textContent: t('Read the call again') }), ...history.map((l) => el('p', {}, el('b', { textContent: `${l.who === 'user' ? t('You') : t(who.name)}: ` }), l.text)));
     const title = el('h3', { tabIndex: -1, textContent: t(bad ? 'The message could not be written' : 'This is what your front desk would have received') });
     if (bad) phone.replaceChildren(el('div', { className: 'after' }, title, el('p', { textContent: t(PROBLEM[bad] || PROBLEM.broken) }), el('div', { className: 'acts' }, toForm(), bad === 'enough' ? null : button(t('Try again'), workOut, 'btn quiet')), words));
     else {
