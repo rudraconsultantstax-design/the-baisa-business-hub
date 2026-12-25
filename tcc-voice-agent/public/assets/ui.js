@@ -19,6 +19,9 @@ export function h(tag, attrs = {}, ...kids) {
   return n;
 }
 export const $ = (s, r = document) => r.querySelector(s);
+// A name for an element that another one points to (a label, a dialog's title). Unique on the page, and that is all it has to be.
+let ids = 0;
+export const nextId = (start) => `${start}${++ids}`;
 // A button with a picture and a word: button('Place a call', { icon: 'phone', onclick }). `kind` is one or more of the
 // classes of .btn (quiet, plain, danger, green); a size of '' gives the large one.
 export const button = (text, { icon: pic, kind = '', size = 'small', ...rest } = {}) => h('button', { class: ['btn', size, kind].filter(Boolean).join(' '), type: 'button', ...rest }, pic ? icon(pic, 18) : null, text);
@@ -166,7 +169,7 @@ export function flag(control, message) {
 // `side` opens it at the side of the screen, for reading a record while the list stays in view; `sub` is a line under
 // the title (text or a node). A side window closes when the page beside it is pressed. On a phone both come from below.
 export function dialog(title, body, actions = [], { side = false, sub = null } = {}) {
-  const id = 'dlg' + Math.random().toString(36).slice(2, 8);
+  const id = nextId('dlg');
   const d = h('dialog', { 'aria-labelledby': id, class: side ? 'sheet' : null }, h('header', {}, h('div', {}, h('h2', { id, text: title }), sub ? h('p', {}, sub) : null), h('button', { class: 'x', type: 'button', 'aria-label': 'Close', title: 'Close', onclick: () => d.close() }, icon('close', 22))), h('div', { class: 'body' }, body),
     actions.length ? h('footer', {}, actions) : null);
   d.addEventListener('close', () => {
@@ -349,7 +352,7 @@ export function chips(control, label) {
   control.addEventListener('change', draw); draw(); return box;
 }
 
-export const field = (label, control, hint) => { const id = control.id || (control.id = 'f' + Math.random().toString(36).slice(2, 8)); return h('div', { class: 'field' }, h('label', { for: id, text: label }), control, hint ? h('span', { class: 'hint' }, hint) : null); };
+export const field = (label, control, hint) => { const id = control.id || (control.id = nextId('f')); return h('div', { class: 'field' }, h('label', { for: id, text: label }), control, hint ? h('span', { class: 'hint' }, hint) : null); };
 export const input = (attrs = {}) => h('input', attrs);
 export const select = (options, value, attrs = {}) => h('select', attrs, options.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, words(o)]; return h('option', { value: v, selected: v === value, text: l }); }));
 

@@ -313,18 +313,18 @@ test('diary: other opening hours than the diary has are noticed, and can be take
   const env = await boot();
   try {
     const c = await createClient({ name: 'Clinic H', vertical: 'clinic', tier: 'growth', status: 'active', profile: { hours: 'Mon-Sat 10 am to 7 pm' } }, 'test'), key = { 'x-api-key': c.apiKey };
-    const diary = async () => (await env.get('/api/v1/diary?days=1', key)).json, say = (hours) => env.call('PATCH', '/api/v1/me/profile', { headers: key, body: { hours } });
+    const diary = async () => (await env.get('/api/v1/diary?days=1', key)).json, say = (hours) => env.patch('/api/v1/me/profile', { hours }, key);
     assert.equal((await diary()).otherHours, null, 'a diary that is off books nothing, so nothing is said');
-    assert.equal((await env.call('PATCH', '/api/v1/diary?days=1', { headers: key, body: { on: true } })).status, 200);
+    assert.equal((await env.patch('/api/v1/diary?days=1', { on: true }, key)).status, 200);
     assert.equal((await diary()).otherHours, null, 'the same times');
     assert.equal((await say('Mon-Sat 10 am to 2 pm and 5 pm to 9 pm')).status, 200);
     const d = await diary(), week = d.otherHours.week;
     assert.deepEqual(week.mon, [['10:00', '14:00'], ['17:00', '21:00']]); assert.deepEqual(d.settings.week.mon, [['10:00', '19:00']], 'the diary itself is not changed by the line');
     assert.equal(weekInWords(week), 'Monday to Saturday 10 am to 2 pm and 5 pm to 9 pm, Sunday closed');
-    assert.equal((await env.call('PATCH', '/api/v1/diary?days=1', { headers: key, body: { week } })).json.otherHours, null, 'taken over: nothing is left to say');
+    assert.equal((await env.patch('/api/v1/diary?days=1', { week }, key)).json.otherHours, null, 'taken over: nothing is left to say');
     await say('open mostly in the mornings'); assert.deepEqual((await diary()).otherHours, { week: null }, 'a line that cannot be read as times is not taken for the same times');
     await say(''); assert.equal((await diary()).otherHours, null);
-  } finally { await env.stop(); }
+  } finally { await env.close(); }
   assert.equal(hoursBeside({ diary: { on: true, kind: 'calcom' } }, 'Mon-Fri 9 am to 5 pm'), null, 'Cal.com keeps its own times');
   const days = { mon: [['09:30', '17:00']], tue: [['09:30', '17:00']], wed: [], thu: [['00:00', '24:00']], fri: [], sat: [], sun: [] };
   assert.equal(weekInWords(days), 'Monday and Tuesday 9:30 am to 5 pm, Wednesday closed, Thursday all day, Friday to Sunday closed');
@@ -352,10 +352,10 @@ test('campaign list: an Excel file is named as one, and the column "permission" 
   const env = await boot();
   try {
     const c = await createClient({ name: 'Clinic L', vertical: 'clinic', tier: 'growth', status: 'active' }, 'test'), key = { 'x-api-key': c.apiKey };
-    const r = await env.post('/api/v1/campaigns', { name: 'Old patients', agent: 'reactivation', csv: listToSend('phone,service,permission\n9829400001,cleaning,form of 12 May\n'), start: false }, key);
+    const r = await env.post('/api/v1/campaigns', { name: 'Old patients', agent: 'reactivation', csv: listToSend('phone,customer_name,service,permission\n9829400001,Meena,cleaning,form of 12 May\n'), start: false }, key);
     assert.equal(r.status, 201, r.text);
     assert.deepEqual((await db.list('campaign_contacts', { where: { campaignId: r.json.campaign.id } })).map((x) => x.consentRef), ['form of 12 May']);
-  } finally { await env.stop(); }
+  } finally { await env.close(); }
 });
 
 test('voice: the screens know the usual voice of every trade, and which names do not go with it', () => {
@@ -372,11 +372,11 @@ test('follow-ups: something that was agreed is handled, and only somebody who wa
 
 // ---------------------------------------------------------------- the website in two languages
 test('website: every sentence that the page or the server says has its Hindi', async () => {
-  const read = (f) => fs.readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8'), page = read('index.html'), site = read('assets/site.js');
-  for (const v of Object.values(VERTICALS)) { const s = sampleLine(v); for (const x of [s.line, s.label, v.label, v.persona]) assert.ok(HINDI[x], `${v.key}: ${x}`); }
+  const read = (f) => fs.readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8'), page = read('index.html'), site = read('assets/site.js'), talk = read('assets/try.js');
+  for (const v of Object.values(VERTICALS)) { const s = sampleLine(v.key); for (const x of [s.line, s.label, v.label, v.persona]) assert.ok(HINDI[x], `${v.key}: ${x}`); }
   const text = (s) => s.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
   for (const [, tag, inside] of page.matchAll(/<(\w+)(?=[^>]*\sdata-t[\s>])[^>]*>([\s\S]*?)<\/\1>/g)) assert.ok(HINDI[text(inside)] || !/[a-z]/i.test(text(inside)), `<${tag}> ${text(inside)}`);
-  for (const [, quoted] of site.matchAll(/\bt\(('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")/g)) { const s = quoted.slice(1, -1).replace(/\\(['"])/g, '$1'); assert.ok(HINDI[s], s); }
+  for (const [, quoted] of (site + talk).matchAll(/\bt\(('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")/g)) { const s = quoted.slice(1, -1).replace(/\\(['"])/g, '$1'); assert.ok(HINDI[s], s); }
   // The note under the plans stands on the page and is written again with the server's number of months: one wording.
   const note = text(page.match(/id="plan-terms">([\s\S]*?)<\/p>/)[1]).replace('3 months', '{n} months');
   assert.match(note, /The first month counts as a full calendar month/); assert.ok(HINDI[note], 'the note as it stands in index.html'); assert.ok(site.includes(note.replace(/'/g, "\\'")), 'and the one in site.js');
@@ -390,7 +390,7 @@ test('website: a request outside calling hours gets the hours as numbers too, so
     assert.equal(json.calling, false); assert.deepEqual(json.hours, { start, end: start + 5 });
     assert.ok(HINDI['We call between {a} and {b}, India time. Our team will call you then.']); assert.equal(hindiHour(13), 'दोपहर 1 बजे');
     process.env.SITE_DEMO_CALLS = 'false'; assert.equal('hours' in (await env.post('/api/public/lead', { name: 'Asha', phone: '9820770013', consent: true, callMe: true })).json, false);
-  } finally { for (const k of ['SITE_DEMO_CALLS', 'CALL_WINDOW_START', 'CALL_WINDOW_END']) { if (was[k] === undefined) delete process.env[k]; else process.env[k] = was[k]; } resetRateLimits(); await env.stop(); }
+  } finally { for (const k of ['SITE_DEMO_CALLS', 'CALL_WINDOW_START', 'CALL_WINDOW_END']) { if (was[k] === undefined) delete process.env[k]; else process.env[k] = was[k]; } resetRateLimits(); await env.close(); }
 });
 
 test('report: what is not known is said in words, never as a 0, and only like is compared with like', () => {

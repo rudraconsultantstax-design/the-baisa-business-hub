@@ -3,7 +3,8 @@
 // A public booking page needs none: whoever can book there in a browser can do it here, with the name of the page
 // ("clinic33" of cal.com/clinic33). Then `key` is empty and the request carries no sign-in.
 // Somebody is on the phone while the times are read and one is booked. `until` is the moment by which that call has to have
-// its answer: then nothing is asked twice, and no request waits longer than that. Without it a person sits at a screen.
+// its answer: then nothing is asked twice, and no request waits longer than that. Without it a person sits at a screen,
+// who can wait for a second try.
 import { httpJson } from '../util/http.js';
 import { dayOf, minuteOf } from '../util/clock.js';
 
@@ -56,6 +57,7 @@ export async function findByRef({ key, ref, since, until }) {
   const got = await api('GET', `/bookings?${q}`, { key, version: '2026-05-01', retries: 1, until });
   if (!Array.isArray(got?.data)) throw new Error('cal.com: the answer is not a list of bookings');
   const b = got.data.find((x) => x?.uid && x.metadata?.ref === ref && !['cancelled', 'rejected'].includes(x.status));
+  if (!b && got.pagination?.hasMore) throw new Error('cal.com: the list of bookings goes on'); // not in this part of it is not the same as not there
   return b ? made(b) : null;
 }
 export const cancel = ({ key, uid, why, until }) => api('POST', `/bookings/${encodeURIComponent(uid)}/cancel`, { key, version: '2026-02-25', until, body: { cancellationReason: why } });
@@ -80,12 +82,12 @@ function needs(e, key) {
   return { ...(ask.length ? { ask } : {}), ...(cannot ? { cannot } : {}), ...(toConfirm ? { toConfirm } : {}) };
 }
 // Whose key it is: the name of that account's page, or null when Cal.com gives none.
-export const ownerOf = async (key) => pageName((await api('GET', '/me', { key, version: '2024-08-13', retries: 1 }))?.data?.username);
+export const ownerOf = async (key, until) => pageName((await api('GET', '/me', { key, version: '2024-08-13', retries: 1, until }))?.data?.username);
 // The event types of the account, so that the settings page can offer them by name. It is also the test of a new key,
 // or of the name of a page. An answer that cannot be read is no empty account.
-export async function eventTypes({ key, user }) {
-  const username = key ? await ownerOf(key) : user;
-  const got = await api('GET', `/event-types${username ? `?username=${encodeURIComponent(username)}` : ''}`, { key, version: '2026-06-12', retries: 1 });
+export async function eventTypes({ key, user, until }) {
+  const username = key ? await ownerOf(key, until) : user;
+  const got = await api('GET', `/event-types${username ? `?username=${encodeURIComponent(username)}` : ''}`, { key, version: '2026-06-12', retries: 1, until });
   if (!Array.isArray(got?.data)) throw new Error('cal.com: the answer is not a list of event types');
   return got.data.filter((e) => e?.id).map((e) => ({ id: Number(e.id), title: String(e.title || e.slug || e.id).slice(0, 80), minutes: Number(e.lengthInMinutes) || null, ...needs(e, key) }));
 }

@@ -136,7 +136,7 @@ function drawCatalogue() {
   // What is kept as the proof of consent is the English sentence, so that one stays on the page in Hindi too.
   if (c.consentText) $('#consent-text').textContent = c.consentText;
   const inHindi = lang === 'hi' && words[$('#consent-text').textContent]; $('#consent-hi').hidden = !inHindi; $('#consent-hi').textContent = inHindi || '';
-  $('#consent-text').firstChild.data = (inHindi ? t('In English:') + ' ' : '') + (c.consentText || $('#consent-text').textContent);
+  $('#consent-text').textContent = (inHindi ? t('In English:') + ' ' : '') + (c.consentText || $('#consent-text').textContent);
   const s = c.seller || {};
   if (s.name) {
     $('#brand').textContent = s.name; for (const n of $$('[data-seller]')) n.textContent = lang === 'hi' ? t(s.name) : s.name;

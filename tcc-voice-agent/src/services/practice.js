@@ -33,7 +33,7 @@ const one = (v, max) => (typeof v === 'object' ? '' : String(v ?? '')).replace(/
 export const PER_DAY = { client: 80, reseller: 400, sends: 10 };
 const used = new Map();
 export const resetPractice = () => used.clear();
-class Enough extends Error { constructor(m) { super(m); this.status = 429; this.expose = true; this.code = 'PRACTICE_LIMIT'; } }
+class Enough extends Error { constructor(m, code = 'PRACTICE_LIMIT') { super(m); this.status = 429; this.expose = true; this.code = code; } }
 // The example businesses of the website answer anybody, without a key. So they have a day of their own, which leaves
 // the clients theirs: about two test calls for one visitor (`client.visitor` is the address, see routes/example.js), a
 // share for each kind of business, and a total for all of them.
@@ -47,7 +47,7 @@ function takeExample({ id, visitor }, now) {
   const counts = [];
   for (const [k, max] of [['example', EXAMPLE_DAY.all], [`example:${id}`, EXAMPLE_DAY.trade], [`visitor:${visitor}`, EXAMPLE_DAY.visitor]]) {
     const u = countOf(k, ist(now).day); counts.push(u);
-    if (u.answers >= max) throw new Enough(`${k.startsWith('visitor:') ? "You have used up today's test calls with the example." : "Today's test calls with this example are used up."} There are new ones tomorrow.`);
+    if (u.answers >= max) throw new Enough(`${k.startsWith('visitor:') ? "You have used up today's test calls with the example." : "Today's test calls with this example are used up."} There are new ones tomorrow.`, k === `example:${id}` ? 'PRACTICE_LIMIT_TRADE' : 'PRACTICE_LIMIT'); // with the first one, another kind of business still answers
   }
   for (const u of counts) u.answers++;
   return () => { for (const u of counts) u.answers--; };

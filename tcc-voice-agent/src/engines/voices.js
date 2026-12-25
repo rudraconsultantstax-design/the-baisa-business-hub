@@ -27,8 +27,9 @@ export const VOICES = [
 const STANDARD = { 'sonic-3.6': { female: '56e35e2d-6eb6-4226-ab8b-9776515a7094', male: '6303e5fb-a0a7-48f9-bb1a-dd42c216dc5d' }, 'bulbul:v3': { male: 'shubh', female: 'priya' }, 'bulbul:v4-flash': { female: 'aparna_hi_customer' } };
 // A model we know no voice of cannot be spoken with, unless BOLNA_VOICE_ID names one: the standard model speaks then.
 const USUAL = 'sonic-3.6';
-const firstOf = (model) => { const of = (g) => VOICES.find((v) => v.model === model && v.gender === g)?.id, std = { female: of('female'), male: of('male') }; return std.female || std.male ? std : null; };
-const voicesOf = (model) => STANDARD[model] || firstOf(model);
+// One that Bolna has stopped offering is not spoken with either way.
+const GONE = /^bulbul:v[12]$/;
+const voicesOf = (model) => STANDARD[model] || null;
 const known = (id) => VOICES.find((v) => v.id === String(id || '').trim().toLowerCase());
 const V4_ID = /^([a-z]+)_[a-z]{2,4}_([a-z]+)$/; // <name>_<language>_<use>: how the ids of bulbul:v4-flash are made
 
@@ -44,12 +45,13 @@ export const fixedVoice = () => envStr('BOLNA_VOICE_ID').trim();
 // An explicit id is used when it belongs to the voice model in use, or when it is one we cannot judge: a voice added
 // after this list was written, named on purpose by whoever runs the installation.
 const foreignTo = (model, id) => { const v = known(id); return v ? v.model !== model : V4_ID.test(id) && !!voicesOf(model) && !/^bulbul:v4/.test(model); };
-const modelInUse = () => { const model = cfg.bolnaVoiceModel, id = fixedVoice(); return voicesOf(model) || (id && !foreignTo(model, id)) ? model : USUAL; };
+const modelInUse = () => { const model = cfg.bolnaVoiceModel, id = fixedVoice(); return voicesOf(model) || (id && !GONE.test(model) && !foreignTo(model, id)) ? model : USUAL; };
 // The voices that can be chosen on this installation (for the console).
 export const voiceChoices = () => VOICES.filter((v) => v.model === modelInUse()).map(({ id, name, gender, suits }) => ({ id, name: shortName(name), gender, suits }));
 // What is wrong with the two settings, as a sentence for whoever runs the installation; null when they go together.
 export function voiceWarning() {
   const model = cfg.bolnaVoiceModel, id = fixedVoice();
+  if (GONE.test(model)) return `BOLNA_VOICE_MODEL is "${model}", which Bolna no longer offers, so the assistants speak with ${USUAL}. Take BOLNA_VOICE_MODEL out${id && foreignTo(USUAL, id) ? ', and BOLNA_VOICE_ID with it' : ''}.`;
   if (modelInUse() !== model) return `BOLNA_VOICE_MODEL is "${model}", and this service knows no voice of that model, so the assistants speak with ${USUAL}. Set BOLNA_VOICE_ID to a voice of "${model}", or take BOLNA_VOICE_MODEL out.`;
   return id && foreignTo(model, id) ? `BOLNA_VOICE_ID is "${id}", which is not a voice of ${model}, so it is not used. Take it out, or name a voice of ${model}.` : null;
 }

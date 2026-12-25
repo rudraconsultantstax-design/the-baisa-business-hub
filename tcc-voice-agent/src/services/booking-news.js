@@ -45,20 +45,20 @@ export const teamNews = async (client, bookings, { customer, agentKey, now, left
 // when that has not worked for ten minutes, only a person can look: then the team and the business are told.
 const LOOK_FOR_MS = 10 * 60000;
 async function settleDoubts(now) {
-  for (const b of await unsureBookings()) {
-    if (b.told) continue;
+  // All at once: while Cal.com is out of reach each look takes five seconds, and the dialer waits for them.
+  await Promise.all((await unsureBookings()).filter((b) => !b.told).map(async (b) => {
     try {
-      const client = await getClient(b.clientId); if (!client) continue;
+      const client = await getClient(b.clientId); if (!client) return;
       const got = await settleDoubt(client, b, { now, until: Date.now() + 5000 });
-      if (got?.status === 'booked' || (got && now - Date.parse(b.createdAt) < LOOK_FOR_MS && await canLookUp(client))) continue; // one that was found is told like any other
+      if (['booked', 'settled'].includes(got?.status) || (got && now - Date.parse(b.createdAt) < LOOK_FOR_MS && await canLookUp(client))) return; // one that was found is told like any other
       if (got) await doubtTold(b);
       const what = `${b.name}, ${bookingLine(b)}${b.reason ? ` (${b.reason})` : ''}`, phone = b.number || 'not known';
       await notifyTeam(`${client.name}: Cal.com did not answer in time when the assistant wanted to book an appointment: ${what}. Phone: ${phone}. ${got ? 'It may stand in Cal.com under that name and time: please look there.' : 'It is not in Cal.com, so nothing is booked.'} The caller was told that the team confirms the time: please let them know.`, { clientId: client.id, name: b.name });
-      if (client.internal || client.callNotice === false) continue;
+      if (client.internal || client.callNotice === false) return;
       const values = [client.name, b.name, phone, `An appointment on ${bookingLine(b)}${b.reason ? ` (${b.reason})` : ''}. Cal.com did not answer in time. ${got ? 'Please look there whether it is booked' : 'It is not booked yet'}`, 'as soon as you can'];
       await tell(client, 'caller_waiting', `an appointment that is not certain (${b.name}, ${phone})`, { values, text: `Phone message for ${client.name}. From: ${values[1]}, ${values[2]}. Wants: ${values[3]}. Call back: ${values[4]}.` });
     } catch (e) { log.error('diary', 'an unclear appointment could not be settled', { clientId: b.clientId, ref: b.ref, error: e.message }); }
-  }
+  }));
 }
 
 export async function announceForgotten(now = new Date()) {

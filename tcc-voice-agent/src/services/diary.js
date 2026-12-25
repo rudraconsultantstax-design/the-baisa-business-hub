@@ -25,7 +25,8 @@ import { romanise } from '../util/roman.js';
 export const MAX = { perCall: 3, perNumber: 5, blocks: 200, blockDays: 60 };
 const LOOK = 21; // how many days on a full or closed day is searched past, for the next ones with room
 // How long a caller waits for Cal.com in all, and how much of it is kept for the booking itself after the look for free
-// times. The line is hung up after 15 seconds of silence, and nobody likes to wait for half of that.
+// times. Giving back an earlier time may take a moment longer. The line is hung up after 15 seconds of silence, and
+// nobody likes to wait for half of that.
 const CALL_MS = 5000, BOOK_MS = 2500, GIVE_BACK_MS = 1500;
 const bad = (m, status = 400, more = {}) => { throw Object.assign(new ValidationError(m), { status, ...more }); };
 const text = (v, max) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '').replace(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, max);
@@ -165,9 +166,9 @@ async function ownOf(client, sid, number, agentKey, now) {
 // Gives back what a change of mind during the call left behind. What cannot be given back is marked, and the team is
 // told of it with the appointment. -> true when all of it is free again.
 async function giveBack(client, list, now, until) {
-  let all = true;
+  let all = true; const end = Math.max(until, Date.now() + GIVE_BACK_MS); // for all of them together
   for (const b of list) {
-    try { await release(client, b, { keep: false, now, why: 'Moved to another time during the call', until: Math.max(until, Date.now() + GIVE_BACK_MS) }); }
+    try { await release(client, b, { keep: false, now, why: 'Moved to another time during the call', until: end }); }
     catch (e) { all = false; log.error('diary', 'the earlier time of a moved appointment could not be given back', { clientId: client.id, error: e.message }); await db.patch('bookings', b.id, { leftOver: true }); }
   }
   return all;
@@ -180,13 +181,15 @@ const unsureAnswer = (b) => ({ booked: NOT_YET, ...brief(b), note: `The diary di
 export const canLookUp = async (client) => !!(await calKey(client));
 export const unsureBookings = (clientId) => db.list('bookings', { where: { ...(clientId ? { clientId } : {}), status: UNSURE }, sort: 'createdAt', dir: 'asc' });
 // Whether it stands in Cal.com after all, looked up by the reference that was sent with it. -> the appointment, null when
-// there is none, or the same row when nobody can say: without a key Cal.com shows no bookings.
+// there is none, or the same row when nobody can say: without a key Cal.com shows no bookings. `settled` when the row was
+// dealt with while Cal.com was asked: by the caller's next yes, or because this person's data was erased.
 export async function settleDoubt(client, b, { now = new Date(), until } = {}) {
   const key = await calKey(client), created = Date.parse(b.createdAt); if (!key) return b;
   let got; try { got = await calcom.findByRef({ key, ref: b.ref, since: new Date(created - 600000).toISOString(), until }); }
   catch (e) { log.warn('diary', 'an unclear appointment could not be looked up in Cal.com', { clientId: client.id, ref: b.ref, error: e.message }); return b; }
+  const cur = await db.get('bookings', b.id); if (!cur) return { status: 'settled' };
   if (!got && now.getTime() - created < SURE_AFTER_MS) return b;
-  const { id, told, ...doc } = b, row = got && await keepCal(client, { ...doc, status: 'booked', bookedIn: dayOf(new Date(created)).slice(0, 7), pending: true, late: true }, got);
+  const { id, told, ...doc } = { ...cur, id: b.id }, row = got && await keepCal(client, { ...doc, status: 'booked', bookedIn: dayOf(new Date(created)).slice(0, 7), pending: true, late: true }, got);
   await db.del('bookings', id); if (row) await audit('assistant', 'booking.add', `${client.id}:${b.ref}`, { day: b.day, time: b.time, agent: b.agentKey, foundInCalcom: true });
   return row;
 }
@@ -345,7 +348,7 @@ export async function agenda(client, { from, days = 7 } = {}, now = new Date()) 
     return { day, label: sayDay(day), open: s.week[weekdayOf(day)], blocks: blocks.filter((b) => overlaps(b, whole)).map(publicBlock), bookings: rows.map(publicBooking) };
   });
 }
-export const publicBooking = ({ id, clientId, purged, callSid, pending, calUid, at, bookedIn, leftOver, late, told, ...b }) => ({ ...b, ...(calUid ? { inCalcom: true } : {}) });
+export const publicBooking = ({ id, clientId, purged, callSid, pending, calUid, at, bookedIn, leftOver, late, told, claimed, ...b }) => ({ ...b, ...(calUid ? { inCalcom: true } : {}) });
 const publicBlock = ({ clientId, at, ...b }) => b;
 
 export async function addBlock(client, input, { actor = 'admin', now = new Date() } = {}) {
@@ -380,7 +383,7 @@ export async function claimBookings({ clientId, engine, callId, callSid, number,
     rows = (await db.list('bookings', { where: standing(clientId, { number, source: 'call' }) })).filter((b) => (!b.callId && b.createdAt >= since && !(sid && b.callSid)) || b.callId === callId);
   }
   const out = [], over = { engine, callId, ...(number ? { number } : {}) };
-  for (const b of rows) out.push({ ...b, ...(await db.patch('bookings', b.id, over)) });
+  for (const b of rows) out.push({ ...b, ...(await db.patch('bookings', b.id, { ...over, claimed: true })) });
   for (const b of await unsureBookings(clientId)) if (!b.callId && (sid && b.callSid ? b.callSid === sid : !!number && b.number === number)) await db.patch('bookings', b.id, over);
   return out.sort(by('start'));
 }
@@ -393,8 +396,9 @@ export async function otherBookings(clientId, number, refs, now = new Date()) {
 }
 export const doubtTold = (b) => db.patch('bookings', b.id, { told: true });
 export const settleBookings = (rows) => Promise.all(rows.map((b) => db.patch('bookings', b.id, { pending: false })));
-// Booked on a call whose report never came, or found in Cal.com after the report: nobody has been told of these yet.
-export const forgottenBookings = async (now, minutes = 15) => (await db.list('bookings', { where: { pending: true }, sort: 'start', dir: 'asc' })).filter((b) => (b.late && b.callId) || b.createdAt < new Date(now.getTime() - minutes * 60000).toISOString());
+// Booked on a call whose report never came, or found in Cal.com after the report: nobody has been told of these yet. One
+// that is `claimed` is being told with its call just now.
+export const forgottenBookings = async (now, minutes = 15) => (await db.list('bookings', { where: { pending: true }, sort: 'start', dir: 'asc' })).filter((b) => (b.late && b.callId && !b.claimed) || b.createdAt < new Date(now.getTime() - minutes * 60000).toISOString());
 export const bookingLine = (b) => `${sayDay(b.day)}, ${sayTime(fromHhmm(b.time))}`;
 
 // ---------------------------------------------------------------- the diary in a calendar app

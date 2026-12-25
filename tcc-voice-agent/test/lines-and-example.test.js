@@ -62,9 +62,12 @@ test('Cal.com: the page, the key and the event type always belong together', asy
   await put({ key: KEY }); assert.equal((await save({ on: true, kind: 'calcom', calcomEventTypeId: 5 })).status, 200); assert.deepEqual(await now(), [true, null, 5]);
   // The page of the same account: nothing is lost.
   const same = await put({ user: 'clinic33' }); assert.equal(same.on, true); assert.equal(same.hasCalcomKey, true); assert.doesNotMatch(same.note, /removed|switched off/); assert.deepEqual(await now(), [true, 'clinic33', 5]);
-  // A setting that has nothing to do with Cal.com is saved while it is down, and nobody asks it.
-  down = true; asked = 0; assert.equal((await save({ noticeMinutes: 120 })).status, 200); assert.equal(asked, 0); assert.match((await save({ calcomEventTypeId: 6 })).json.error, /could not be reached/);
+  // A setting that has nothing to do with Cal.com is saved while it is down, without a second try there.
+  down = true; asked = 0; assert.equal((await save({ noticeMinutes: 120 })).status, 200); assert.equal(asked, 1); assert.match((await save({ calcomEventTypeId: 6 })).json.error, /could not be reached/);
   down = 'page'; assert.match((await save({ calcomEventTypeId: 6 })).json.error, /could not be reached/, 'an answer that is no list does not say that the event type is gone'); down = false;
+  // A question that was added to its form since is answered from the next save on, and one nobody can answer is said.
+  const form = (type) => { TYPES.clinic33[0].bookingFields = [{ field: 'custom', required: true, type, slug: 'why', label: 'Why' }]; };
+  form('shortText'); assert.equal((await save({ on: true, calcomEventTypeId: 5 })).status, 200); assert.deepEqual((await getClient(c.id)).diary.calcomAsk, ['why']); form('select'); assert.match((await save({ on: true, calcomEventTypeId: 5 })).json.error, /cannot be booked by the assistant/); delete TYPES.clinic33[0].bookingFields; await save({ on: true });
   // The page of another account: the key goes, and callers are no longer booked into the old calendar.
   const other = await put({ user: 'other-page' }); assert.match(other.note, /saved key does not belong to this page.*removed.*event type chosen before is not there.*switched off.*takes messages/); assert.deepEqual([other.on, other.calcomEventTypeId, other.hasCalcomKey, other.eventTypes.map((t) => t.id)], [false, null, false, [9]]); assert.deepEqual(await now(), [false, 'other-page', null]); assert.equal(await hasKey(), false);
   // What the list offers can be chosen.

@@ -49,16 +49,16 @@ diaryApi.patch('/diary', wrap(async (req, res) => {
   if (wish.on && req.client.engine === 'elevenlabs') throw new ValidationError('The assistants of this account run on a voice service that cannot look into a diary during a call, so it cannot be switched on.');
   if (b.calcomUser !== undefined && calcom.pageName(b.calcomUser) !== diaryOf(req.client).calcomUser) throw new ValidationError('Enter the Cal.com page by itself first (PUT /diary/calcom): it is looked up there.');
   // The form of a Cal.com event type can ask for things nobody can answer on the phone. That is found out here, when it is
-  // chosen, and not by the first caller. Cal.com is not asked about a change that has nothing to do with it: the other
-  // settings can be saved while it is down.
+  // chosen, and not by the first caller. The form can also have changed since, so it is looked at with every save. A change that
+  // has nothing to do with Cal.com is saved all the same while Cal.com is down, after a short wait.
   const cur = diaryOf(req.client), next = { ...cur, ...wish }, asks = !diaryOn(req.client) || next.kind !== cur.kind || Number(next.calcomEventTypeId) !== Number(cur.calcomEventTypeId);
-  if (next.kind === 'calcom' && next.on && next.calcomEventTypeId && asks) {
+  if (next.kind === 'calcom' && next.on && next.calcomEventTypeId) {
     const access = await accessOf(req.client);
     if (access.key || access.user) {
-      const type = (await asPerson(() => calcom.eventTypes(access))).find((t) => t.id === Number(next.calcomEventTypeId));
-      if (!type) throw new ValidationError('This event type is not on the Cal.com page any more. Load the list again and choose another one.');
-      if (type.cannot) throw new ValidationError(`"${type.title}" cannot be booked by the assistant. ${type.cannot}`);
-      wish.calcomAsk = type.ask || []; wish.calcomConfirm = !!type.toConfirm;
+      const types = await (asks ? asPerson(() => calcom.eventTypes(access)) : calcom.eventTypes({ ...access, until: Date.now() + 4000 }).catch(() => null)), type = types?.find((t) => t.id === Number(next.calcomEventTypeId));
+      if (types && !type) throw new ValidationError('This event type is not on the Cal.com page any more. Load the list again and choose another one.');
+      if (type?.cannot) throw new ValidationError(`"${type.title}" cannot be booked by the assistant. ${type.cannot}`);
+      if (type) { wish.calcomAsk = type.ask || []; wish.calcomConfirm = !!type.toConfirm; }
     }
   }
   const c = await updateClient(req.client.id, { diary: wish }, req.actor), was = diaryOn(req.client), is = diaryOn(c);

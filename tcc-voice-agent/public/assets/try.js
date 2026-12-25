@@ -32,7 +32,9 @@ async function send(path, trade, body) {
   let r, j;
   try { r = await fetch(`/api/example/practice/${path}?trade=${encodeURIComponent(trade)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); j = await r.json(); } catch { throw new Error('offline'); }
   if (r.ok && j.ok !== false) return j;
-  throw new Error(j.code === 'PRACTICE_LIMIT' ? 'enough' : r.status === 429 || /^AI_(BUSY|TIMEOUT|DOWN|UNUSABLE)$/.test(j.code || '') ? 'busy' : 'broken');
+  // Used up for the day: for this kind of business only, or for all of them.
+  if (/^PRACTICE_LIMIT/.test(j.code || '')) throw Object.assign(new Error('enough'), { only: j.code === 'PRACTICE_LIMIT_TRADE' });
+  throw new Error(r.status === 429 || /^AI_(BUSY|TIMEOUT|DOWN|UNUSABLE)$/.test(j.code || '') ? 'busy' : 'broken');
 }
 
 export async function mountTry({ root, t, el, icon, hindiTime, trades, trade, onTrade }) {
@@ -123,7 +125,7 @@ export async function mountTry({ root, t, el, icon, hindiTime, trades, trade, on
   const usedUp = {}, today = () => new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
   const ready = (list, onpick) => el('div', { className: 'ready' }, ...list.map((s) => button(t(s), () => onpick(t(s)), '')));
   function idle(off = false) {
-    phone.dataset.phase = 'idle'; const why = off ? 'broken' : usedUp[trade] === today() ? 'enough' : null;
+    phone.dataset.phase = 'idle'; const why = off ? 'broken' : [usedUp[trade], usedUp.all].includes(today()) ? 'enough' : null;
     phone.replaceChildren(el('div', { className: 'start' }, ...(why ? [el('p', { textContent: t(PROBLEM[why]) }), toForm()] : [
       el('p', { className: 'hello' }, el('b', { textContent: t('{name} answers', { name: who.name }) }), who.hello),
       button(t('Start the call'), () => begin(), 'btn green', icon('phone')),
@@ -185,7 +187,7 @@ export async function mountTry({ root, t, el, icon, hindiTime, trades, trade, on
         line('assistant', r.text, r.booked); aloud(r.text, r.end || me.said >= MOST);
       } catch (e) {
         dots.remove(); if (call !== me) return; enter('stuck');
-        if (e.message === 'enough') { usedUp[trade] = today(); me.over = me.enough = true; offers.replaceChildren(); form.hidden = true; } // nothing more can be said today
+        if (e.message === 'enough') { usedUp[e.only ? trade : 'all'] = today(); me.over = me.enough = true; offers.replaceChildren(); form.hidden = true; } // nothing more can be said today
         note.replaceChildren(el('div', { className: 'oops' }, el('p', { textContent: t(PROBLEM[e.message] || PROBLEM.broken) }), el('div', { className: 'acts' }, e.message === 'enough' ? null : button(t('Ask again'), () => { log.focus({ preventScroll: true }); note.replaceChildren(); answer(); }, 'btn small quiet'), toForm('btn small'))));
         log.scrollTop = log.scrollHeight; note.scrollIntoView({ block: 'nearest' });
       }

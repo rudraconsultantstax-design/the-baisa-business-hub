@@ -445,6 +445,26 @@ test('Cal.com: a booking whose answer never came is noted, looked up, and never 
   two.cal.list = [{ uid: 'late2', status: 'accepted', start: two.cal.posts[0].start, end: '2026-12-26T05:00:00.000Z', metadata: two.cal.posts[0].metadata }];
   await announceForgotten(plus(40)); await announceForgotten(plus(70)); assert.equal(about(two.c).length, 1); assert.match(about(two.c)[0], /new appointment\. Meena.*the caller does not know yet that it is there: please tell them/); assert.ok((await rows(two.c))[0].callId);
 });
+test('Cal.com: an unclear booking is told once, by whoever knows, and what is gone stays gone', async () => {
+  const found = (cal) => { cal.list = [{ uid: 'x1', status: 'accepted', start: cal.posts[0].start, end: '2026-12-26T05:00:00.000Z', metadata: cal.posts[0].metadata }]; };
+  // Found while the call was still going on: the report of the call tells of it, and a pass at the same moment does not.
+  const a = await withCal(); a.cal.answer = broken; await book(a.c); found(a.cal); alerts.length = 0; await announceForgotten(plus(40)); assert.deepEqual(about(a.c), []);
+  const claim = () => diary.claimBookings({ clientId: a.c.id, engine: 'bolna', callId: 'e1', callSid: 'sid-1', number: '+919829012345', seconds: 60, now: plus(60) }); assert.equal((await claim())[0].late, true);
+  await announceForgotten(plus(60)); assert.deepEqual(about(a.c), []); await announceForgotten(plus(1000)); assert.equal(about(a.c).length, 1, 'unless that report was cut off'); assert.equal(diary.publicBooking((await rows(a.c))[0]).claimed, undefined);
+  // This person's data is erased while Cal.com is being asked: it does not come back.
+  const b = await withCal(); b.cal.answer = broken; await book(b.c); found(b.cal); const ask = globalThis.fetch; let go; const gate = new Promise((r) => { go = r; });
+  globalThis.fetch = async (u, o = {}) => { if (/\/v2\/bookings\?/.test(String(u))) await gate; return ask(u, o); }; alerts.length = 0; const pass = announceForgotten(plus(40)); await new Promise((r) => setTimeout(r, 50)); await db.delWhere('bookings', { clientId: b.c.id }); go(); await pass; assert.equal((await rows(b.c)).length, 0); assert.deepEqual(about(b.c), []);
+  // A list that goes on does not say that it is not there.
+  const d = await withCal(); d.cal.answer = broken; await book(d.c); const plain = globalThis.fetch; globalThis.fetch = async (u, o = {}) => (/\/v2\/bookings\?/.test(String(u)) ? new Response(JSON.stringify({ data: [], pagination: { hasMore: true } })) : plain(u, o));
+  alerts.length = 0; await announceForgotten(plus(60)); assert.deepEqual(about(d.c), []); await announceForgotten(plus(700)); assert.match(about(d.c)[0], /may stand in Cal\.com/);
+});
+test('Cal.com: several unclear bookings are looked up at once, and earlier times are given back within one short wait', async () => {
+  const list = []; for (let i = 0; i < 3; i++) { const x = await withCal(); x.cal.answer = broken; await book(x.c); list.push(x); }
+  const ask = globalThis.fetch; globalThis.fetch = (u, o = {}) => (/\/v2\/bookings\?/.test(String(u)) ? hang(o) : ask(u, o)); let t = Date.now(); await announceForgotten(plus(40)); assert.ok(Date.now() - t < 8000, `${Date.now() - t} ms`); await db.delWhere('bookings', { status: 'unsure' });
+  const { c, cal } = await withCal(), plain = globalThis.fetch; globalThis.fetch = (u, o = {}) => (/cancel$/.test(String(u)) ? hang(o) : plain(u, o)); await book(c); await db.patch('bookings', (await rows(c))[0].id, { leftOver: true });
+  await db.put('bookings', `${c.id}:2026-12-26T12:00:cal-z`, { ...(await rows(c))[0], id: undefined, ref: 'bk_second', time: '12:00', calUid: 'z' }); cal.answer = async () => { await new Promise((r) => setTimeout(r, 4400)); return {}; };
+  t = Date.now(); assert.equal((await book(c, { time: '11:00' })).booked, true); assert.ok(Date.now() - t < 7000, `${Date.now() - t} ms`);
+});
 test('Cal.com: when nobody can say whether it was booked, the team is asked to look, once', async () => {
   // Not there after half a minute: nothing is booked, and the person waits for a call.
   const a = await withCal(); a.cal.answer = broken; alerts.length = 0; toClients.length = 0; await book(a.c); process.env.CLIENT_MESSAGE_URL = 'https://n8n.example/messages';

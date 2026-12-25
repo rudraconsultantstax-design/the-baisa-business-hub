@@ -10,7 +10,7 @@
 
 import { questionsFor } from './questions.js';
 import { opening, howToSpeak, whichLanguage, STOP_QUESTION } from './speech.js';
-import { howYouTalk, howYouWin, objections, aPerson } from './talk.js';
+import { howYouTalk, howYouWin, objections, aPerson, inWords } from './talk.js';
 import { businessFacts, leftOutNote, pricesOf, clean } from './facts.js';
 import { voiceFor } from '../engines/voices.js';
 import { booksFor } from '../services/diary-settings.js';
@@ -78,8 +78,8 @@ export const VERTICALS = {
     words: ['BHK', 'RERA', 'site visit', 'possession', 'carpet area', 'plot', 'villa', 'flat', 'JDA patta', 'loan', 'brokerage', 'registry'],
     step: 'a visit to the site, or the details and the location on WhatsApp, sent by the team.', choice: { hi: '"Site देखने सुबह आएँगे, या शाम को?"', en: '"a visit in the morning, or in the evening?"' },
     needs: [
-      'Buying or renting: one light question at a time: the area, then BHK or plot, then the budget as a range ("50 तक देख रहे हैं, या 50 से 80?").',
-      'Then one option from the business facts that fits, never a list, and the visit. No area or property of that kind in the facts: do not say that there is something. Take down what they look for, and the team rings back with what there is.',
+      'Buying or renting: one light question at a time: the area, then BHK or plot, then the budget as a range (<<"50 तक देख रहे हैं, या 50 से 80?"|"up to 50, or 50 to 80?">>).',
+      '"Is there a 2 BHK in Mansarovar?": you know only the areas and projects that the business facts name. Not named there: <<"Mansarovar में अभी क्या-क्या है, यह team देखकर बताएगी। Budget 50 तक का है, या 50 से 80?"|"The team will check what there is in Mansarovar right now and tell you. Is your budget up to 50, or 50 to 80?">> Then the team rings back with what there is. Never "yes, we have", never "good options". Named there: one that fits, never a list, and the visit.',
       'An owner who wants to sell or let: ask where it is and what it is, then a call back.',
       'Say that something is the last one only when the business facts say so.',
     ],
@@ -388,7 +388,7 @@ export function buildAgentSpec(client, key) {
     `GOAL: ${goals.map((g, i) => `(${i + 1}) ${books && /^say what (?:the team does next|happens next)/.test(g) ? `if nothing was booked, ${g}` : g}`).join(' ')}`,
     howYouTalk(lang),
     sells && howYouWin(lang, offers),
-    sells && `WHAT PEOPLE CALL ABOUT:\n- ${v.needs.join('\n- ')}`,
+    sells && `WHAT PEOPLE CALL ABOUT:\n- ${v.needs.map((n) => inWords(n, lang)).join('\n- ')}`,
     sells && objections(lang, v),
     a.note && `NOTE: ${books ? unhurried(a.note) : a.note}`,
     a.makesDates && !books && `NOTE: ${NO_DIARY}`,

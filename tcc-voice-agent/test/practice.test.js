@@ -218,7 +218,7 @@ test('practice: the examples on the website have a day of their own, which clien
     resetPractice(); Object.assign(EXAMPLE_DAY, { visitor: 2, trade: 3, all: 5 });
     const ask = (trade, visitor) => exampleStore().then((s) => inStore(s, async () => reply({ client: { ...(await getClient(exampleId(trade))), visitor }, agent: 'receptionist', history: line.history }).then(() => 'ok', (e) => e.code)));
     const seen = []; for (const [t, v] of [['clinic', 'a'], ['clinic', 'a'], ['clinic', 'a'], ['clinic', 'b'], ['clinic', 'c'], ['ca_tax', 'c'], ['ca_tax', 'c'], ['nbfc', 'd']]) seen.push(await ask(t, v));
-    assert.deepEqual(seen, ['ok', 'ok', 'PRACTICE_LIMIT', 'ok', 'PRACTICE_LIMIT', 'ok', 'ok', 'PRACTICE_LIMIT']);
+    assert.deepEqual(seen, ['ok', 'ok', 'PRACTICE_LIMIT', 'ok', 'PRACTICE_LIMIT_TRADE', 'ok', 'ok', 'PRACTICE_LIMIT'], 'with a kind of business used up, another one still answers, and the page can tell');
     assert.ok(limits.visitor * 4 <= limits.trade && limits.trade < limits.all);
   } finally { Object.assign(EXAMPLE_DAY, limits); }
 });

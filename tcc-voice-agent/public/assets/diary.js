@@ -1,7 +1,7 @@
 // The diary: when a business has time, and who comes when. One screen, used by the client portal and by the reseller's
 // console. The assistant books in it during a call; here people look at the week, enter, move and cancel by hand, close
 // days and choose the settings. A wide screen shows the week as a calendar, a phone one day of it at a time.
-import { h, icon, button, head, tag, field, input, select, chips, flag, toast, fail, dialog, sheet, menu, confirmDo, copy, num, when, phone, PHONE_HELP, transcript, now, istDay, istInput, longDay, clockTime, atTime, onLeave, EXAMPLE, inExample, focusAgain } from './ui.js';
+import { h, icon, button, head, tag, field, input, select, chips, flag, toast, fail, dialog, sheet, menu, confirmDo, copy, num, when, phone, PHONE_HELP, transcript, now, istDay, istInput, longDay, clockTime, atTime, onLeave, EXAMPLE, inExample, focusAgain, nextId } from './ui.js';
 import { numberLine, telHref } from './people.js';
 
 const quiet = (text, onclick, more = {}) => button(text, { kind: 'quiet', onclick, ...more });
@@ -60,7 +60,7 @@ function dayTimes(name, extra) {
   const list = h('div', { class: 'ranges' }), shut = h('p', { class: 'muted', text: 'Closed' });
   const more = button('Add a time', { icon: 'plus', kind: 'plain', onclick: () => { add(['', '']); rows.at(-1).from.focus(); }, 'aria-label': `Add a time on ${name}` });
   const tidy = () => { shut.hidden = rows.length > 0; more.hidden = rows.length >= RANGES; };
-  const box = (value, what) => input({ type: 'time', value, 'aria-label': `${name}, ${what}`, id: `t${Math.random().toString(36).slice(2, 8)}` });
+  const box = (value, what) => input({ type: 'time', value, 'aria-label': `${name}, ${what}`, id: nextId('t') });
   function add([a, b]) {
     const row = { from: box(a, 'open from'), to: box(b === '24:00' ? '00:00' : b, 'open until') };
     row.node = h('div', { class: 'range' }, row.from, h('span', { text: 'to' }), row.to, h('button', { class: 'x', type: 'button', title: 'Remove', 'aria-label': `Remove this time on ${name}`, onclick: () => { flag(row.from, ''); rows = rows.filter((r) => r !== row); row.node.remove(); tidy(); more.focus(); } }, icon('close', 20)));

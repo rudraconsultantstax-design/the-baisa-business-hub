@@ -112,7 +112,8 @@ test('BOLNA_VOICE_ID wins for the whole installation, grammar included; a voice 
   for (const m of ['bulbul:v4', 'eleven_v4_turbo']) await withEnv({ BOLNA_VOICE_MODEL: m }, () => { assert.deepEqual(spec({ voice: 'female' }).voice, { ...KAVITA, model: 'sonic-3.6' }, m); assert.ok(voiceChoices().some((v) => v.id === KAVITA.id)); assert.match(voiceWarning(), new RegExp(`"${m}".*no voice of that model.*speak with sonic-3\\.6.*BOLNA_VOICE_ID`)); });
   await withEnv({ BOLNA_VOICE_MODEL: 'bulbul:v4', BOLNA_VOICE_ID: 'priya' }, () => assert.equal(spec().voice.id, KAVITA.id, 'a voice of a third model does not help'));
   await withEnv({ BOLNA_VOICE_MODEL: 'eleven_v4_turbo', BOLNA_VOICE_ID: 'AbCdEf123456' }, () => { assert.equal(spec().voice.id, 'AbCdEf123456'); assert.equal(spec().voice.model, undefined); assert.equal(voiceWarning(), null); });
-  await withEnv({ BOLNA_VOICE_MODEL: 'bulbul:v2' }, () => { assert.equal(spec({ voice: 'female' }).voice.id, 'anushka'); assert.equal(spec({ voice: 'male' }).voice.id, 'abhilash'); });
+  // What the first version was set to. Bolna does not offer that model any more: sent all the same, the call would be silent.
+  for (const id of ['', 'anushka']) await withEnv({ BOLNA_VOICE_MODEL: 'bulbul:v2', BOLNA_VOICE_ID: id }, () => { assert.deepEqual(spec({ voice: 'female' }).voice, { ...KAVITA, model: 'sonic-3.6' }); const t = task(spec()).tools_config.synthesizer; assert.deepEqual([t.provider, t.provider_config.model], ['cartesia', 'sonic-3.6']); assert.match(voiceWarning(), /no longer offers.*speak with sonic-3\.6\. Take BOLNA_VOICE_MODEL out/); assert.equal(/BOLNA_VOICE_ID/.test(voiceWarning()), !!id); });
   await withEnv({ BOLNA_VOICE_ID: 'simran_en_sales' }, () => { assert.deepEqual(spec().voice, KAVITA); assert.match(voiceWarning(), /"simran_en_sales", which is not a voice of sonic-3\.6/); });
   assert.equal(voiceWarning(), null);
   for (const ok of ['', 'female', 'male', 'priya', 'aparna_hi_customer', KAVITA.id]) assert.equal(voiceProblem(ok), null, ok);
@@ -177,7 +178,7 @@ test('the opening is short, everybody is talked to like a person, and only calls
     const sells = s.category === 'inbound' || s.category === 'promotional';
     for (const part of [/HOW YOU WIN THE CALLER/, /WHAT PEOPLE CALL ABOUT/, /WHEN THEY HESITATE/]) assert.equal(part.test(p), sells, `${v}/${k} ${part}`);
     assert.equal(p.split('\n').at(-1).startsWith('WHICH LANGUAGE'), true);
-    const en = spec({ language: 'english' }, k, v).systemPrompt; assert.doesNotMatch(en.replace(/^You are .*$/m, '').replace(/OPT-OUT.*|If you cannot tell.*|- TIME.*|- Say amounts.*|YOUR VOICE.*|WRITING.*/g, '').replace(/\("50 तक[^)]*\)/, ''), /[\u0900-\u097F]{3}.*[\u0900-\u097F]{3}/, `${v}/${k}: an English assistant is shown an English tone`);
+    const en = spec({ language: 'english' }, k, v).systemPrompt; assert.doesNotMatch(en.replace(/^You are .*$/m, '').replace(/OPT-OUT.*|If you cannot tell.*|- TIME.*|- Say amounts.*|YOUR VOICE.*|WRITING.*/g, ''), /[\u0900-\u097F]{3}.*[\u0900-\u097F]{3}/, `${v}/${k}: an English assistant is shown an English tone`); assert.doesNotMatch(p + en, /<<|>>/);
   });
 });
 

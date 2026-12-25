@@ -121,6 +121,10 @@ const OVER = `The conversation is over when one of these has happened, and only 
 // Hanging up is a function that the talking AI has to call itself, and it comes BEFORE the goodbye: Bolna answers the call
 // with "say a brief goodbye", has that spoken, and then puts the phone down. A model that says goodbye in words has used up
 // its turn, and the line stays open until the silence runs out: gpt-5.6-luna did so on every call until it was told this. (docs/VOICE.md: which models were tried, and why this one.)
+// Which language to answer in stays the last thing the model reads: with this text behind it, an English caller was
+// answered in Hindi from the second question on.
+const LAST = '\nWHICH LANGUAGE: ';
+const withHangUp = (prompt) => { const at = prompt.lastIndexOf(LAST); return at < 0 ? `${prompt}\n${HANG_UP}` : `${prompt.slice(0, at)}\n${HANG_UP}${prompt.slice(at)}`; };
 const HANG_UP = `ENDING THE CALL: you hang up with the function end_call. Nobody else does it, and until you do the line stays open and costs money. It comes INSTEAD of a spoken reply: write no words, only call it. You are then asked for the goodbye, in English whatever was spoken: say it then, two or three words, in the language of this call ("धन्यवाद, नमस्ते!" after a Hindi one, "Thank you, goodbye!" after an English one).
 - Call it when the person says goodbye or a closing thanks, and at whatever they answer to your own goodbye. RIGHT: they say "ठीक है, धन्यवाद, नमस्ते", you call end_call and write nothing. WRONG: they say "ठीक है, धन्यवाद, नमस्ते", you write "धन्यवाद, नमस्ते". That leaves them on an open line.
 - They want no more calls, or it is a wrong number: this one time speak first. No more calls: "माफ़ कीजिए। आपके नंबर पर अब हमारी तरफ़ से कोई call नहीं आएगी।" (in English: "I am sorry. We will not call this number again.") Wrong number: one word of sorry. Then call it at whatever they answer, also a bare "ठीक है".
@@ -165,7 +169,7 @@ export function buildBody(spec, { clientId }) {
         },
       }],
     },
-    agent_prompts: { task_1: { system_prompt: `${spec.systemPrompt}\n${HANG_UP}` } },
+    agent_prompts: { task_1: { system_prompt: withHangUp(spec.systemPrompt) } },
   };
 }
 

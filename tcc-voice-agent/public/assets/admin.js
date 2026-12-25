@@ -1,7 +1,7 @@
 // Reseller console: every client, every call, what is there to sell with, and month-end billing.
 import { h, icon, button, client, gate, shell, head, section, kpis, table, tag, meter, columns, ranked, blank, slip, chips, dialog, sheet, menu, confirmDo, toast, fail, flag, copy, field, input, select, inr, num, when, day, longDay, words, monthName,
   placeCallDialog, signedOut, keyOf, keepKey, dropKey, KEY_GONE, istDay, istMonth, webLink, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf,
-  phone, PHONE_HELP, wantsRingBack, doneWord, blockedWhy, LIST_HELP, LIST_FILES, atTime, bookedLine, followKind, listFrom, listToSend, PERMISSION } from '/assets/ui.js';
+  phone, PHONE_HELP, wantsRingBack, doneWord, blockedWhy, LIST_HELP, LIST_FILES, atTime, bookedLine, followKind, listFrom, listToSend, PERMISSION, nextId } from '/assets/ui.js';
 import { moreFacts, leftOutNotice, sampleNotice } from '/assets/facts.js';
 import { setupPage, setupLeft } from '/assets/setup.js';
 import { practiceScreen } from '/assets/practice.js';
@@ -536,7 +536,7 @@ function whatsappPanel(c, reload, may) {
 // ---- one client's page: its name and what can be done, then one part at a time ----
 // Parts are drawn when they are opened, and kept until the page is drawn again.
 function tabs(list, at, onOpen) {
-  const uid = Math.random().toString(36).slice(2, 7), panel = h('div', { class: 'a-tabpanel', role: 'tabpanel', tabindex: -1, id: `p${uid}` }), made = {};
+  const uid = nextId(''), panel = h('div', { class: 'a-tabpanel', role: 'tabpanel', tabindex: -1, id: `p${uid}` }), made = {};
   const bar = h('div', { class: 'a-parts-bar', role: 'tablist', 'aria-label': 'Parts of this page' }, list.map((t) => h('button', { type: 'button', role: 'tab', id: `t${uid}-${t.id}`, 'aria-controls': `p${uid}`, onclick: () => open(t.id) }, t.label, t.todo ? h('i', { class: 'a-dot', title: 'Something is open here' }, h('span', { class: 'sr', text: 'something is open here' })) : null)));
   let turn = 0;
   async function open(id, focus = false) {

@@ -104,7 +104,10 @@ test('bolna agent body carries script, webhook and call limits', () => {
   const spec = buildAgentSpec({ name: 'Acme', vertical: 'ca_tax' }, 'gst_reminder');
   const b = bolna.buildBody(spec, { clientId: 'acme' });
   assert.equal(b.agent_config.agent_welcome_message, spec.welcome);
-  assert.ok(b.agent_prompts.task_1.system_prompt.startsWith(`${spec.systemPrompt}\nENDING THE CALL: `)); // only this engine hangs up that way
+  const sent = b.agent_prompts.task_1.system_prompt, lines = sent.split('\n'); // only this engine hangs up that way
+  assert.equal(lines.filter((l) => l.startsWith('ENDING THE CALL: ')).length, 1);
+  assert.ok(spec.systemPrompt.split('\n').every((l) => lines.includes(l)), 'nothing of the script is lost');
+  assert.match(lines.at(-1), /^WHICH LANGUAGE: /, 'the language rule is the last thing that is read');
   assert.match(b.agent_config.webhook_url, /client_id=acme&agent=gst_reminder/);
   assert.equal(b.agent_config.tasks[0].task_config.call_terminate, 90);
   assert.equal(b.agent_config.tasks[0].tools_config.synthesizer.provider, 'cartesia');
