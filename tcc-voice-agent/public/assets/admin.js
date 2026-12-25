@@ -127,7 +127,7 @@ function needsNow(o, leads, { setup, unpaid = [] }) {
     const open = (at) => ['Open client', () => openClient(c.id, at)], used = `${num(c.minutes, 1)} of ${num(c.includedMinutes)} minutes`, on = c.status === 'active' || c.status === 'trial', full = on && c.includedMinutes > 0 && c.minutes >= c.includedMinutes, near = on && !full && c.usagePct >= 80;
     if (c.status === 'trial' && full) put('bad', `${c.name}: the free trial is used up`, `${used}. Outgoing calls are held back until the account moves to a paid plan.`, open('billing'), 'clock');
     else if (c.status === 'trial' && near) put('soon', `${c.name}: the free trial is nearly used up`, `${used}. A good moment to talk about a plan.`, open('billing'), 'clock');
-    else if (full) put('soon', `${c.name}: all minutes of the plan are used`, `${used} this month. Any more are billed at the overage rate; a bigger plan may suit them better.`, open('billing'), 'chart');
+    else if (full) put('soon', `${c.name}: all minutes of the plan are used`, `${used} this month. Each further minute costs extra, so a bigger plan may suit them better.`, open('billing'), 'chart');
     else if (near) put('info', `${c.name}: ${Math.floor(c.usagePct)}% of the minutes are used`, `${used} this month.`, open('billing'), 'chart');
     if (c.assistantsNeedUpdate) put('soon', `${c.name}: the assistants need updating`, 'What they say on calls is behind the client\'s details, or behind this service.', open('assistants'), 'headset');
     if (c.gstinWarning) put('bad', `${c.name}: the GSTIN needs correcting`, 'No invoice is issued for this client until then.', open('billing'), 'receipt');

@@ -57,7 +57,7 @@ tenantApi.get('/me', wrap(async (req, res) => {
   // `sharedVoice`: callers of every business here hear the same voice, so the client's own choice does not change it.
   // `lines`: the numbers people can ring to reach this assistant. A shared number that only calls out is none.
   const lines = { phone: c.phoneLine?.number || null, whatsapp: c.whatsappLine?.number || null };
-  res.json({ ok: true, client: tenantView(req, c), lines, sharedVoice: c.engine !== 'bolna' || !!fixedVoice(), window: compliance.windowFor(c), agents: agentKeysFor(c).map((k) => ({ key: k, label: ARCHETYPES[k].label, category: ARCHETYPES[k].category, vars: ARCHETYPES[k].vars, required: ARCHETYPES[k].required })) });
+  res.json({ ok: true, client: tenantView(req, c), lines, sharedVoice: c.engine !== 'bolna' || !!fixedVoice(), window: compliance.windowFor(c), agents: agentKeysFor(c).map((k) => ({ key: k, label: ARCHETYPES[k].label, category: ARCHETYPES[k].category, vars: ARCHETYPES[k].vars, required: buildAgentSpec(c, k).required })) });
 }));
 
 // Answers with what `work` gives, or with null after `ms` at the latest; the work carries on either way.

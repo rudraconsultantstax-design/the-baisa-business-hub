@@ -18,7 +18,7 @@ export const PORTAL = 'example-clinic'; // the business whose portal is shown
 export const exampleId = (trade) => (trade && Object.hasOwn(VERTICALS, trade) ? `example-${trade.replaceAll('_', '-')}` : null);
 
 const BUSINESS = {
-  ca_tax: { name: 'Demo Tax Associates', persona: 'Sahayak', voice: 'female', city: 'Jaipur', address: 'Demo House, Jaipur', hours: 'Monday to Saturday, 10 am to 7 pm. Closed on Sunday.', services: ['GST registration and returns', 'Income tax returns', 'Replies to tax notices', 'Company and LLP registration'],
+  ca_tax: { name: 'Demo Tax Associates', persona: 'Sahayak', city: 'Jaipur', address: 'Demo House, Jaipur', hours: 'Monday to Saturday, 10 am to 7 pm. Closed on Sunday.', services: ['GST registration and returns', 'Income tax returns', 'Replies to tax notices', 'Company and LLP registration'],
     faqs: [{ q: 'What does GST registration cost?', a: 'The fee is told after a short talk about the business, before any work starts.' }, { q: 'Which papers are needed for an income tax return?', a: 'PAN, Aadhaar, Form 16 or the business figures, and the bank statement of the year.' }] },
   clinic: { name: 'Demo Dental Clinic', persona: 'Aarogya', city: 'Jaipur', address: 'Demo House, near the metro station, Jaipur', hours: 'Monday to Saturday, 10 am to 2 pm and 5 pm to 9 pm. Closed on Sunday.', services: ['Check-up and cleaning', 'Root canal treatment', 'Braces and aligners', 'Tooth removal', 'Dental implants'],
     prices: [{ item: 'Check-up', price: '₹300' }, { item: 'Cleaning', price: 'from ₹1,200' }, { item: 'Root canal treatment', price: 'from ₹3,500, told after the check-up' }],

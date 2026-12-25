@@ -78,7 +78,7 @@ Service calls to a client's own customers (appointment, delivery, due-date remin
 
 - [ ] The client is registered on a telecom operator's **DLT** portal. On the client's page > **More** > **Edit details**, enter both the **DLT entity ID** and the **DLT 140-series header**. If either is missing, sales calls are refused.
 - [ ] The number the sales calls go out from is itself of the **140 series**: it begins with `+91140`. The client gets it from its telecom company with the registration; connect it under **Phone number**. On Bolna the software refuses a sales call that would go out from any other number. For ElevenLabs it does not know the number, so look there yourself. All calls of a client go out from the same number, its reminders too, and a 140 number is meant for sales calls only. So before you offer one client both, ask the telecom company how to keep them apart.
-- [ ] Every number in a sales campaign has **recorded consent** (`POST /api/v1/consent`, a `consent_ref` column in the list, or one `consent_ref` for the whole campaign).
+- [ ] Every number in a sales campaign has **recorded consent** (`POST /api/v1/consent`, a column named `permission` in the list, or one `consent_ref` for the whole campaign).
 - [ ] Consent that comes only from an **enquiry** counts for 7 days: the form on your website, or a consent record whose source contains "enquiry". After that, sales calls to that person are refused until clear consent is recorded or they enquire again.
 - [ ] Optional: a DND scrub service in `DND_SCRUB_URL`. Without one, the software does not look at the Do Not Disturb register.
 

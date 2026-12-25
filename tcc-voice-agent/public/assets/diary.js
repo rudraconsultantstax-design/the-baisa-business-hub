@@ -417,6 +417,7 @@ export async function diaryScreen({ call, reseller = false, name = '', back = nu
 
   // ---- the settings ----
   function settings() {
+    turn++; week = d.days[0].day; // another week may still be on its way: it must not take the place of this page
     const s = d.settings, first = !d.configured, able = d.engineCanBook;
     const on = input({ type: 'checkbox', checked: able && (first || d.on), disabled: !able }), kind = select([['own', 'Here, in this diary'], ['calcom', 'In our Cal.com']], s.kind), meet = select([['visit', 'They come to us'], ['phone', 'We ring them'], ['online', 'Online, by video']], s.meet || 'visit');
     const times = weekTimes(first && d.proposedWeek ? d.proposedWeek : s.week);

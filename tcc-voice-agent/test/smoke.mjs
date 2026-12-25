@@ -6,7 +6,7 @@
 //   DATABASE_URL=postgres://… npm run smoke     the same story on Postgres
 import { spawn } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,7 +72,7 @@ try {
 
   await step('health, readiness and version', async () => {
     const h = await call('GET', '/health');
-    assert.equal(h.json.ok, true); assert.equal(h.json.dryRun, true); assert.match(h.json.version, /^2\./);
+    assert.equal(h.json.ok, true); assert.equal(h.json.dryRun, true); assert.equal(h.json.version, JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version);
     assert.equal((await call('GET', '/ready')).json.ok, true);
   });
 

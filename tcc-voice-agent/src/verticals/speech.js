@@ -37,7 +37,16 @@ export const howToSpeak = (lang, gender) => [LANGUAGE[lang] || LANGUAGE.hinglish
 // The call opens in Hindi, and a model that has begun in Hindi stays in it: told at the top of the script to "mirror the
 // caller", it answered three of four English sentences in Hindi. As the last thing it reads, and with an example, the
 // same rule is followed.
-export const whichLanguage = (lang) => (lang === 'english' ? '' : 'WHICH LANGUAGE: before every reply look at the caller\'s last sentence. If it is an English sentence, your whole reply is in English, in Latin letters, without one Hindi word, also when everything before was Hindi. Examples: "Are you open tomorrow?" gets "Yes, we are open tomorrow. What time would suit you?"; "how long does it take" gets "Usually about a week. Shall the team call you today?", never "एक हफ़्ता लगता है"; "I will think about it" gets "Of course, take your time." The examples in Hindi above are for callers who speak Hindi. If it is Hindi, or Hindi mixed with English words, reply in Hindi. After only a name, a number or "okay", stay in the language the caller used before.');
+// The listener writes Hindi in Devanagari and English in Latin letters. That is a sign a model can go by; "if it is an
+// English sentence" was not: an English caller got Hindi on the first question.
+export const whichLanguage = (lang) => (lang === 'english' ? '' : `WHICH LANGUAGE: decide it anew before every reply, by the letters of the caller's last sentence.
+- Not one Hindi letter in it, and the words are English ("how long does it take", "can you help me with this", "i will think about it"): this is somebody who speaks English. Your whole reply is in English then, from the first word: no "जी", no "अच्छा", not one Hindi letter, even though your greeting and everything above is in Hindi.
+  "can you help me with this" gets "Yes, sure. Is it for you, or for your business?"
+  "how long does it take" gets "Usually about a week. Shall the team call you today, or tomorrow?"
+  "i will think about it" gets "Of course, take your time. Shall the team send you the fee and the list on WhatsApp?"
+  "okay thank you bye" gets the English goodbye.
+- Hindi letters in it, also with English words between them, or Hindi typed in Latin letters ("kitna lagega", "chahiye"): reply in Hindi.
+- Only a name, a number or "okay": stay in the language of your last reply.`);
 
 // The one question asked when it is not clear whether somebody wants no more calls.
 export const STOP_QUESTION = { hi: 'क्या आप चाहते हैं कि हम आपको आगे से call न करें?', english: 'Would you like us not to call you again?' };

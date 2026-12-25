@@ -159,3 +159,11 @@ test('scheduler: retention purge and month-end invoicing run once', async () => 
   const again = await runOnce(new Date('2026-09-01T04:00:00Z'));
   assert.equal(again.invoiced, undefined, 'the month-end run happens once');
 });
+
+test('the column that says how each person agreed may be called "permission", and is never a blank of the script', async () => {
+  const { contactsFromCsv } = await import('../src/services/campaigns.js');
+  for (const column of ['consent_ref', 'Permission', 'permission']) {
+    const [c] = contactsFromCsv(`Mobile,Name,${column}\n9829000001,Ravi,form of 3 May`);
+    assert.equal(c.consentRef, 'form of 3 May', column); assert.equal(c.vars.customer_name, 'Ravi'); assert.ok(!('permission' in c.vars) && !('consent_ref' in c.vars), column);
+  }
+});

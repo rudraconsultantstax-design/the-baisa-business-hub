@@ -22,6 +22,8 @@ const CALLBACK_HOURS = 20; // "call me tomorrow"
 // "WhatsApp", "Customer Mobile"), so the usual names are known and the rest are recognised by shape.
 const PHONE_COLS = ['phone', 'mobile', 'number', 'to', 'to_number', 'contact', 'phone_number', 'mobile_number', 'मोबाइल', 'फोन', 'फ़ोन', 'नंबर', 'नम्बर', 'मोबाइल_नंबर', 'मोबाइल_नम्बर', 'फोन_नंबर', 'फ़ोन_नंबर'];
 const PHONE_SHAPE = /^(?:(?:[a-z]+_)?(?:phone|mobile|mob|cell|cellphone|contact|whatsapp|telephone|tel|ph)(?:_(?:no|num|number|phone|mobile))?|(?:customer|client|patient|lead)_(?:no|number))$/;
+// How each person agreed to sales calls. The screens and guides call the column "permission".
+const CONSENT_COLS = ['consent_ref', 'permission'];
 const isPhoneCol = (h) => PHONE_COLS.includes(h) || PHONE_SHAPE.test(h);
 
 function readCsv(text, scriptVars = []) {
@@ -32,10 +34,10 @@ function readCsv(text, scriptVars = []) {
   const cols = header.filter(isPhoneCol).map((h) => ({ h, n: filled(h) })).sort((a, b) => b.n - a.n || rank(a.h) - rank(b.h)).map((x) => x.h);
   const contacts = rows.map((r) => {
     const col = cols.find((c) => r.values[c]);
-    const vars = Object.fromEntries(Object.entries(r.values).filter(([k]) => k !== 'consent_ref' && (!cols.includes(k) || scriptVars.includes(k))));
+    const vars = Object.fromEntries(Object.entries(r.values).filter(([k]) => (!CONSENT_COLS.includes(k) || scriptVars.includes(k)) && (!cols.includes(k) || scriptVars.includes(k))));
     const name = vars.name || vars['नाम'] || vars['ग्राहक_का_नाम'];
     if (name && !vars.customer_name) vars.customer_name = name;
-    return { to: col ? r.values[col] : '', vars, consentRef: r.values.consent_ref || null, line: r.line, problem: r.problem };
+    return { to: col ? r.values[col] : '', vars, consentRef: r.values.consent_ref || r.values.permission || null, line: r.line, problem: r.problem };
   });
   return { header, contacts, phoneCol: cols[0] || null };
 }

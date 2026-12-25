@@ -152,11 +152,12 @@ test('the script tells the model how to write Hindi, to keep replies short and t
 
 // Measured with the practice model: with the rule only at the top, 25 of 33 English sentences got a Hindi answer; with
 // the rule and its example at the end, none of 22. So it has to stay the last thing the model reads.
-test('the last line of the script says to answer an English sentence in English, and no script says how to confirm an appointment', () => {
+test('the end of the script says to answer an English sentence in English, and no script says how to confirm an appointment', () => {
   every((v, k) => {
     for (const language of ['hinglish', 'hindi']) {
-      const last = spec({ language }, k, v).systemPrompt.split('\n').at(-1);
-      assert.match(last, /^WHICH LANGUAGE: before every reply look at the caller's last sentence\./); assert.match(last, /without one Hindi word/); assert.match(last, /Yes, we are open tomorrow/);
+      const p = spec({ language }, k, v).systemPrompt, last = p.slice(p.lastIndexOf('\nWHICH LANGUAGE: ') + 1);
+      assert.match(last, /by the letters of the caller's last sentence/); assert.match(last, /not one Hindi letter, even though your greeting/); assert.match(last, /"how long does it take" gets "Usually/);
+      assert.match(last, /- Only a name, a number or "okay": stay in the language of your last reply\.$/, 'nothing comes after it');
     }
     assert.doesNotMatch(spec({ language: 'english' }, k, v).systemPrompt, /WHICH LANGUAGE/);
     assert.match(spec({}, k, v).systemPrompt, /in English "1,499 rupees"/);
@@ -177,7 +178,7 @@ test('the opening is short, everybody is talked to like a person, and only calls
     assert.match(p, /HOW YOU TALK: /); assert.match(p, /Answer their question in your first sentence/); assert.match(p, /Do not ask for their phone number: the team sees the number of this call/);
     const sells = s.category === 'inbound' || s.category === 'promotional';
     for (const part of [/HOW YOU WIN THE CALLER/, /WHAT PEOPLE CALL ABOUT/, /WHEN THEY HESITATE/]) assert.equal(part.test(p), sells, `${v}/${k} ${part}`);
-    assert.equal(p.split('\n').at(-1).startsWith('WHICH LANGUAGE'), true);
+    assert.match(p, /\nWHICH LANGUAGE: [^\n]*(\n- [^\n]*|\n  "[^\n]*)*$/);
     const en = spec({ language: 'english' }, k, v).systemPrompt; assert.doesNotMatch(en.replace(/^You are .*$/m, '').replace(/OPT-OUT.*|If you cannot tell.*|- TIME.*|- Say amounts.*|YOUR VOICE.*|WRITING.*/g, ''), /[\u0900-\u097F]{3}.*[\u0900-\u097F]{3}/, `${v}/${k}: an English assistant is shown an English tone`); assert.doesNotMatch(p + en, /<<|>>/);
   });
 });
@@ -201,7 +202,7 @@ test('what does not fit into a script is left out from the end, whole, and is na
     const s = spec(heavy, k, v), n = LIMITS.faqs - s.leftOut.length;
     assert.ok(n > 5 && s.leftOut.length > 0 && s.leftOut.every((x) => x.kind === 'question'), 'prices stay, the last questions go');
     assert.ok(s.systemPrompt.includes(`Question ${n} `) && !s.systemPrompt.includes(`Question ${n + 1} `));
-    assert.ok(s.systemPrompt.length < FACTS_MAX + 12500);
+    assert.ok(s.systemPrompt.length < FACTS_MAX + 13500);
   });
   const left = factsLeftOut({ name: 'A', vertical: 'ca_tax', profile: heavy });
   assert.equal(left.count, left.items.length); assert.match(left.note, new RegExp(`the last ${left.count} questions are not used on calls \\(from "Question \\d+ `)); assert.match(left.note, /put the important ones first, and save again/);

@@ -173,7 +173,7 @@ Portal or console > **Campaigns** > **New campaign**:
 - **Start calling**: save it as a draft, start as soon as it is created, or start at a set India time.
 - **Tries per number**: how many times to ring someone who does not answer, 1 to 5. Two unless you change it.
 
-For a sales call, add a `consent_ref` column with the client's record of each person's permission, or record consent first.
+For a sales call, add a column named `permission` with the client's record of how each person agreed, or record consent first.
 
 The list is checked on upload. Rows with no valid number, rows that repeat a number, and rows with an empty value in a required column are left out, and a dialog lists them under "Rows left out, and why". If no row can be used, the campaign is not created and the message says which columns are needed and, for a pasted list or a file, which it found: "Columns found in the file: phone, naam, din." A list pasted from a sheet is read by its tabs, also when a heading has a comma in it; a file without tabs is read by semicolons when its first row has more of them than commas, otherwise by commas.
 
