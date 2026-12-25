@@ -105,6 +105,22 @@ test('times, dates and amounts from a list are spoken as people say them', () =>
   assert.deepEqual(['₹2,000', '1499 रुपये', 'INR 500', '1,499', 'free'].map((amount) => asSpoken({ amount }, 'hi').amount), ['2,000', '1499', '500', '1,499', 'free']);
 });
 
+test('names, dates and returns are said as people say them, however the list has them', () => {
+  const said = (k, v, lang = 'hi') => asSpoken({ [k]: v }, lang)[k];
+  assert.deepEqual(['PRASAD JI', 'ankit ji', 'Mohan जी', 'Mr. Karan Sharma sir', 'A K SHARMA', 'ABC Traders', 'राकेश जी', 'Ji', 'Rajiv', 'Sanjit'].map((x) => said('customer_name', x)), ['Prasad', 'Ankit', 'Mohan', 'Karan Sharma', 'A K Sharma', 'ABC Traders', 'राकेश', 'Ji', 'Rajiv', 'Sanjit']);
+  assert.equal(said('customer_name', 'Mr Sharma', 'english'), 'Mr Sharma');
+  assert.deepEqual(['31 dec', '25 DEC 2026', '31-Dec-2026', '1st January', 'Dec 31, 2026', 'December 31', '20 tareekh', 'next march', '45 dec'].map((x) => said('due_date', x)), ['31 December', '25 December', '31 December', '1 January', '31 December', '31 December', '20 tareekh', 'next march', '45 dec']);
+  assert.deepEqual(['gstr9', 'GSTR 3b', 'gstr-1', 'itr', 'Annual return'].map((x) => said('return_type', x)), ['GSTR-9', 'GSTR-3B', 'GSTR-1', 'ITR', 'Annual return']);
+});
+
+test('a phone that answers for its owner is not taken for the person', () => {
+  for (const [vertical, v] of Object.entries(VERTICALS)) for (const key of v.agents || []) {
+    const spec = buildAgentSpec(client(vertical), key);
+    assert.equal(/A MACHINE \(/.test(spec.systemPrompt), spec.category !== 'inbound', `${vertical} ${key}`);
+  }
+  assert.doesNotMatch(buildAgentSpec(client('ca_tax'), 'payment_reminder').systemPrompt, /due since/);
+});
+
 test('on every kind of call the assistant is asked what it promised to send', () => {
   for (const [key, a] of Object.entries(ARCHETYPES)) assert.ok(a.capture.includes('to_send'), key);
 });

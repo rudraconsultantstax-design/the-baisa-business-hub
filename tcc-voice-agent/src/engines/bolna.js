@@ -51,7 +51,7 @@ function listener(spec, lang) {
 // Who speaks. The text goes to the voice when `buffer_size` characters are there or the reply is complete: with 200 a
 // caller waited for the whole reply to be written, with 80 the voice begins after the first few words.
 // A Hindi voice reads short forms as words or in its own way, so it is told how: only cartesia and elevenlabs take that.
-const SAY = { GST: 'जी एस टी', GSTIN: 'जी एस टी आई एन', ITR: 'आई टी आर', TDS: 'टी डी एस', PAN: 'पैन', ROC: 'आर ओ सी', LLP: 'एल एल पी', MSME: 'एम एस एम ई', FSSAI: 'एफ एस एस ए आई', DSC: 'डी एस सी', EMI: 'ई एम आई', CIBIL: 'सिबिल', UPI: 'यू पी आई', OTP: 'ओ टी पी', COD: 'सी ओ डी', OPD: 'ओ पी डी', BHK: 'बी एच के', RERA: 'रेरा', NEET: 'नीट', JEE: 'जे ई ई', PF: 'पी एफ', ESI: 'ई एस आई', IEC: 'आई ई सी', NRI: 'एन आर आई' };
+const SAY = { GST: 'जी एस टी', GSTR: 'जी एस टी आर', GSTIN: 'जी एस टी आई एन', ITR: 'आई टी आर', TDS: 'टी डी एस', PAN: 'पैन', ROC: 'आर ओ सी', LLP: 'एल एल पी', MSME: 'एम एस एम ई', FSSAI: 'एफ एस एस ए आई', DSC: 'डी एस सी', EMI: 'ई एम आई', CIBIL: 'सिबिल', UPI: 'यू पी आई', OTP: 'ओ टी पी', COD: 'सी ओ डी', OPD: 'ओ पी डी', BHK: 'बी एच के', RERA: 'रेरा', NEET: 'नीट', JEE: 'जे ई ई', PF: 'पी एफ', ESI: 'ई एस आई', IEC: 'आई ई सी', NRI: 'एन आर आई' };
 const pronunciation = Object.entries(SAY).map(([word, say_as]) => ({ word, say_as }));
 const SPARE = { female: { voice: 'Aparna (Customer)', voice_id: 'aparna_hi_customer', model: 'bulbul:v4-flash' }, male: { voice: 'Shubh', voice_id: 'shubh', model: 'bulbul:v3' } };
 function speaker(spec, lang) {

@@ -1,4 +1,4 @@
-// The blanks of a script (time, date, amount), brought into the form they are spoken in. Lists come from a shop owner's
+// The blanks of a script (name, time, date, amount), brought into the form they are spoken in. Lists come from a shop owner's
 // own sheet: "4 pm", "16:00", "Rs 1,499/-", "2026-12-28". Put into "{time} बजे" or "{amount} रुपये" as they are, the
 // first sentence the customer hears is broken. What is not recognised stays as it was written.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -29,11 +29,29 @@ function time(written, lang) {
   return known ? `${PART[lang][h < 4 || h >= 20 ? 0 : h < 12 ? 1 : h < 16 ? 2 : 3]} ${clock}` : clock;
 }
 
+const byName = (word) => MONTHS.findIndex((m) => m.toLowerCase().startsWith(word.toLowerCase().slice(0, 3))) + 1;
+const MONTH_WORD = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?', YEAR = "(?:[\\s,'-]*(?:\\d{4}|\\d{2}))?";
+const DAY_FIRST = new RegExp(`^(\\d{1,2})(?:st|nd|rd|th)?[\\s-]*${MONTH_WORD}${YEAR}$`, 'i'), MONTH_FIRST = new RegExp(`^${MONTH_WORD}[\\s-]*(\\d{1,2})(?:st|nd|rd|th)?(?:[\\s,]+\\d{4})?$`, 'i');
 function date(raw) {
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(raw), dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](?:\d{4}|\d{2})$/.exec(raw); // in India the day comes first
-  const [d, mo] = iso ? [Number(iso[3]), Number(iso[2])] : dmy ? [Number(dmy[1]), Number(dmy[2])] : [0, 0];
+  const words = DAY_FIRST.exec(raw), turned = MONTH_FIRST.exec(raw); // "31 dec", "25 DEC 2026", "Dec 31, 2026"
+  const [d, mo] = iso ? [Number(iso[3]), Number(iso[2])] : dmy ? [Number(dmy[1]), Number(dmy[2])] : words ? [Number(words[1]), byName(words[2])] : turned ? [Number(turned[2]), byName(turned[1])] : [0, 0];
   return d >= 1 && d <= 31 && MONTHS[mo - 1] ? `${d} ${MONTHS[mo - 1]}` : raw;
 }
+
+// "PRASAD JI" in the list became "PRASAD JI जी" in the first sentence of a real call. The script says "जी" itself, and
+// a voice may spell out what stands in capitals. "A K SHARMA" keeps its two letters, "ABC" stays "ABC".
+const POLITE = /\s+(?:ji|jee|जी|sir|saab|sahab|साहब|madam|maam|ma'am|mam)\.?$/i;
+const word = (w) => (/^[A-Z]{3,}$/.test(w) && /[^AEIOUY][AEIOUY]/.test(w) ? w[0] + w.slice(1).toLowerCase() : /^[a-z]{2,}$/.test(w) ? w[0].toUpperCase() + w.slice(1) : w);
+function customerName(raw, lang) {
+  let n = raw.replace(/\s+/g, ' ');
+  if (lang !== 'english') n = n.replace(/^(?:mr|mrs|ms|miss)\b\.?\s*(?=\S)/i, '');
+  while (POLITE.test(n)) n = n.replace(POLITE, '');
+  return n.split(' ').map(word).join(' ');
+}
+
+// "gstr9" and "gstr 3b" are one word to a voice; "GSTR-9" is said letter by letter.
+const returnType = (raw) => raw.replace(/\bgstr[\s-]*(\d{1,2}[a-c]?)\b/gi, (_, n) => `GSTR-${n.toUpperCase()}`).replace(/\b(?:gst|itr|tds|tcs|roc|epf|esic?|pf)\b/gi, (w) => w.toUpperCase());
 
 const amount = (raw) => { const n = raw.replace(/^(?:rs\.?|inr|₹|रु\.?)\s*/i, '').replace(/\s*(?:\/-|rs\.?|rupees?|rupaye|rupay|रुपये|रुपए|रूपये)\s*$/i, '').trim(); return /\d/.test(n) ? n : raw; };
 
@@ -44,7 +62,7 @@ const PRICE = new RegExp(`${SIGN}(${NUMBER})${UNIT}(?:(?:-|–|\\s[-–]\\s(?=${
 const inFull = (u) => (!u ? '' : /^l$/i.test(u) ? ' lakh' : /^k$/i.test(u) ? ' thousand' : /^\s?cr$/i.test(u) ? ' crore' : ` ${u.trim()}`);
 export const inRupees = (text) => String(text).replace(PRICE, (_, from, unit, to, unit2) => `${from}${inFull(unit)}${to ? ` to ${to}${inFull(unit2)}` : ''} rupees`);
 
-const FORM = { time, date, due_date: date, amount };
+const FORM = { time, date, due_date: date, amount, customer_name: customerName, return_type: returnType };
 /** `lang` is 'english', 'hi' (Devanagari, what is spoken) or 'roman' (the same in Latin letters, only shown). */
 export const asSpoken = (vars, lang) => Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, FORM[k] && String(v).trim() ? FORM[k](String(v).trim(), lang) : v]));
 

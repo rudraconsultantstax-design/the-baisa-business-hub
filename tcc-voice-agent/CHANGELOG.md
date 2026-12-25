@@ -1,5 +1,15 @@
 # Changelog
 
+## v3.3.1 — Names, dates and amounts the way people say them
+
+From the first real reminder calls:
+
+- **"PRASAD JI" in the list no longer becomes "PRASAD JI जी".** The assistant adds the "जी" itself; "ji", "sir" and "Mr" from the list are left out, and capitals are not spelled out.
+- **"31 dec" and "25 DEC 2026" are said as "31 December" and "25 December"**, "gstr9" as "GSTR-9". The list, the bill and the messages keep what was written.
+- **A bill that falls due tomorrow is no longer "due since" tomorrow**, and 50,000 is said as "50 हज़ार".
+- **"Please stay on the line" from a phone that answers for its owner is not taken for the customer's answer.** The assistant says who it is, whom it wants, and waits.
+- `docs/VOICE.md` says what a minute costs and what makes it cheaper.
+
 ## v3.3.0 — What was promised on the call can go out by itself
 
 - **`call.completed` says what the call was about.** `given` holds the invoice, amount, return and last date the assistant was given, and any other column of the list (an email address, for example). With it, your own software can send the customer the right list of documents or the right bill straight after the call.

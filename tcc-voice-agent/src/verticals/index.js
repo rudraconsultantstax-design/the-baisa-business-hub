@@ -10,8 +10,8 @@
 
 import { TRADES } from './trades/index.js';
 import { questionsFor } from './questions.js';
-import { opening, howToSpeak, whichLanguage, STOP_QUESTION } from './speech.js';
-import { howYouTalk, howYouWin, objections, complaints, aPerson, askOnce, serviceTrouble, inWords } from './talk.js';
+import { opening, howToSpeak, roundAmounts, whichLanguage, STOP_QUESTION } from './speech.js';
+import { howYouTalk, howYouWin, objections, complaints, aPerson, askOnce, serviceTrouble, A_MACHINE, inWords } from './talk.js';
 import { inRupees } from './say.js';
 import { businessFacts, leftOutNote, pricesOf, clean } from './facts.js';
 import { voiceFor } from '../engines/voices.js';
@@ -88,7 +88,7 @@ export const ARCHETYPES = {
     // Amounts are only spoken after the right person confirms they are on the line.
     who: true, ask: WHO,
     role: (c) => `You remind an EXISTING ${c.customer} {customer_name} about a pending ${c.payNoun}. This is a transactional call, not sales.`,
-    goal: ['then state reference {invoice_no}, amount Rs {amount}, due since {due_date}', 'ask when they can pay, and offer that the team sends the payment link on WhatsApp', PAID],
+    goal: ['then state reference {invoice_no}, amount Rs {amount}, due date {due_date} ("was due" only if that day is over)', 'ask when they can pay, and offer that the team sends the payment link on WhatsApp', PAID],
     capture: ['identity_confirmed (true/false)', 'promised_pay_date', 'already_paid (true/false)', 'dispute (true/false)', 'note', 'needs_human (true/false)'],
     note: 'Polite, brief, never pushy, never threaten. Under 60 seconds.',
   },
@@ -285,6 +285,7 @@ export function buildAgentSpec(client, key) {
   const prompt = [
     `You are ${persona}${personaHi ? ` (in Hindi: ${personaHi})` : ''}, the AI voice assistant of ${brand}, ${v.about}.`,
     ...howToSpeak(lang, voice.gender),
+    a.vars.includes('amount') && roundAmounts(lang),
     `ROLE: ${a.role(ctx)}`,
     `GOAL: ${goals.map((g, i) => `(${i + 1}) ${books && /^say what (?:the team does next|happens next)/.test(g) ? `if nothing was booked, ${g}` : g}`).join(' ')}`,
     howYouTalk(lang),
@@ -301,6 +302,7 @@ export function buildAgentSpec(client, key) {
     `ALWAYS:\n- ${[...COMMON_RULES(lang, a.category === 'inbound'), clockRule(p.hours, books), transfer && TRANSFER(transfer.hours)].filter(Boolean).join('\n- ')}`,
     CHECK_FACTS(lang),
     sells ? askOnce(lang, offers) : serviceTrouble(lang),
+    a.category !== 'inbound' && A_MACHINE,
     who && SECRET(lang),
     whichLanguage(lang, sells && offers),
   ].filter(Boolean).join('\n');
