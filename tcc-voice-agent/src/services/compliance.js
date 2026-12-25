@@ -1233,7 +1233,9 @@ export async function holdMinutes({ client, agentKey, now = new Date() }) {
       return { ok: true, id, seconds };
     }
     const behind = sum(others.filter((h) => h.at > at || (h.at === at && h.id > id)), (h) => h.seconds || 0);
-    if (round < 3 && usedSec < capSec && taken - behind < capSec) { await pause(15 + 15 * round); continue; }
+    // It fits if those who came after it step back, and they do as soon as they have looked. On a slow database that can
+    // take a moment, so this one waits up to 0.4 seconds in all; otherwise nobody would get the minutes that are there.
+    if (round < 7 && usedSec < capSec && taken - behind < capSec) { await pause(15 + 15 * round); continue; }
     await db.del('minute_holds', id);
     return { ok: false, ...minuteRefusal(spent, usedSec >= capSec) };
   }
