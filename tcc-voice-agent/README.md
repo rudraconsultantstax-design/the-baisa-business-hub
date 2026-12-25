@@ -190,7 +190,7 @@ What the software does not do today. Read this before you promise a client somet
 src/
   server.js, app.js        start-up and HTTP wiring
   config/                  settings (env.js) and plans (tiers.js)
-  verticals/               the six trades and thirteen assistants, as data
+  verticals/               sixteen trades (trades/, one file each) and fifteen kinds of call, as data
   engines/                 Bolna and ElevenLabs adapters
   services/                calls, rules, call analysis, practice calls, diary, monthly report, billing, campaigns, privacy, backup, scheduler
   routes/                  public, webhooks, admin, client API, diary, report, what an assistant can do during a call (tools)

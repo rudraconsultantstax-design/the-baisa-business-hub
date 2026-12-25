@@ -13,7 +13,7 @@ import { normalizeDiary } from './diary-settings.js';
 import { ENGINES, getEngine } from '../engines/index.js';
 import { newApiKey, sha256, normalizePhone, isValidE164, newId } from '../util/ids.js';
 import { audit } from './audit.js';
-import { windowFor } from './compliance.js';
+import { windowFor, isSalesNumber } from './compliance.js';
 import { isPublicHttpsUrl } from '../util/net.js';
 import { isGstStateCode, gstinCheckChar, gstinFault } from '../util/money.js';
 import { aside } from '../util/scope.js';
@@ -96,11 +96,20 @@ function validate(c, fresh = null) {
   }
   for (const k of NUMERIC) if (c[k] != null && !(typeof c[k] === 'number' && Number.isFinite(c[k]) && c[k] >= 0)) bad(`${k} must be a number, 0 or more (or null to remove it).`);
   if (isNew('profile') || isNew('fromNumber')) { const why = transferLoop(c.profile?.transferPhone, c.fromNumber, c.phoneLine?.number); if (why) bad(why); }
+  if (isNew('salesNumber') && c.salesNumber && !isSalesNumber(c.salesNumber)) bad(`The number for sales calls: ${c.salesNumber} is not of the 140 series. Sales calls may go out from such a number only: it has ten digits and begins with 140.`);
+  if (isNew('dlt') && c.dlt != null) {
+    if (typeof c.dlt !== 'object' || Array.isArray(c.dlt)) bad('dlt must be an object, for example {"entityId": "1101234567890", "promoHeader": "140123"}.');
+    const d = c.dlt.declaredOn;
+    if (d != null && d !== '' && !isDate(d)) bad('The day the automated calls were declared must be a date written as YYYY-MM-DD, for example 2026-12-28 (or empty for none).');
+  }
   if (isNew('crm') && c.crm?.type === 'zoho' && !c.internal) bad('Only your own account can be connected to Zoho: the Zoho login of this installation is yours, so a client\'s leads would land in your CRM. Use the client\'s webhook address instead.');
   if (c.alertOn != null && !ALERT_ON.includes(c.alertOn)) bad('alertOn must be "urgent" (only calls that need somebody) or "every_message" (every message taken on an incoming call).');
   for (const k of ['webhookTranscript', 'dailySummary', 'monthlyReport', 'bookingNotice', 'callNotice']) if (c[k] != null && typeof c[k] !== 'boolean') bad(`${k} must be true or false.`);
   if (c.setupBilledMonth != null && !(typeof c.setupBilledMonth === 'string' && MONTH_RE.test(c.setupBilledMonth))) bad('setupBilledMonth must be a month written as YYYY-MM, for example 2026-07 (or null for none).');
 }
+
+// A day that exists: 2026-02-30 is read by Date as the 2nd of March.
+const isDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
 
 // Handing a call over to the number the assistant itself answers would send the caller round in a circle.
 export function transferLoop(transferPhone, ...own) {
@@ -111,7 +120,7 @@ export function transferLoop(transferPhone, ...own) {
 export const ALERT_ON = ['urgent', 'every_message'];
 const EDITABLE = ['name', 'contact', 'phone', 'email', 'gstin', 'stateCode', 'address', 'tier', 'vertical', 'engine', 'status',
   'profile', 'agentKeys', 'dlt', 'callWindow', 'webhookUrl', 'whatsapp', 'crm', 'monthlyOverride', 'overageOverride',
-  'setupBilledMonth', 'minuteCap', 'fromNumber', 'enginePhoneNumberId', 'internal', 'notes', 'webhookTranscript', 'alertOn', 'dailySummary',
+  'setupBilledMonth', 'minuteCap', 'fromNumber', 'salesNumber', 'enginePhoneNumberId', 'internal', 'notes', 'webhookTranscript', 'alertOn', 'dailySummary',
   'diary', 'noticePhone', 'monthlyReport', 'bookingNotice', 'callNotice'];
 // Set by the service as the record changes; never taken from a request. Billing reads all of them:
 //   activatedAt     the first time the client became a paying one (null = it never has)
@@ -135,7 +144,7 @@ const toNumber = (v) => (typeof v === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(v) 
 
 // A phone number being set now must be one we can ring or message: anything else is refused in plain words,
 // never stored as an empty value that looks like "no number given". (A value already on file is left alone.)
-const PHONE_FIELDS = { phone: 'phone (the contact number)', fromNumber: 'fromNumber (the number calls are made from)', noticePhone: 'The WhatsApp number for messages' };
+const PHONE_FIELDS = { phone: 'phone (the contact number)', fromNumber: 'fromNumber (the number calls are made from)', salesNumber: 'The number for sales calls', noticePhone: 'The WhatsApp number for messages' };
 function phoneField(c, input, k) {
   if (input[k] === undefined) return;
   if (input[k] == null || String(input[k]).trim() === '') { c[k] = input[k] == null ? null : ''; return; } // cleared on purpose
@@ -154,6 +163,7 @@ function shape(input, base = {}) {
   // GSTIN can have its state set on its own; with one, a state sent alongside must agree with it (validate checks).
   if (c.gstin && (input.stateCode === undefined || !c.stateCode)) c.stateCode = c.gstin.slice(0, 2);
   phoneField(c, input, 'fromNumber');
+  phoneField(c, input, 'salesNumber');
   phoneField(c, input, 'noticePhone');
   if (input.noticePhone && !/^\+91/.test(c.noticePhone || '')) bad('Messages go to Indian WhatsApp numbers only. Enter a 10-digit Indian mobile number.');
   if (input.diary !== undefined) c.diary = normalizeDiary(input.diary, base.diary, bad);

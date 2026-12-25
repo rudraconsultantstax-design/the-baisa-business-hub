@@ -40,6 +40,11 @@ export function isWithinWindow(client, now = new Date(), agentKey = null) {
   return h >= start && h < end;
 }
 
+// The number a call leaves from. The 140 series is for sales calls and for nothing else, so a client that makes both
+// kinds has two numbers: `salesNumber` for the sales calls, `fromNumber` for everything else.
+export const isSalesNumber = (n) => /^\+91140\d{7}$/.test(n || '');
+export const callsFrom = (client, agentKey) => (isPromotional(agentKey) && client?.salesNumber) || client?.fromNumber || cfg.bolnaFrom || null;
+
 // ---- suppression (opt-out / DND) — per client, plus a reseller-wide list under clientId "*" ----
 // A do-not-call request stays for good: only a person removing the entry ends it. OPTOUT_SUPPRESSION_DAYS
 // (a positive number) brings back an expiry that many days after the request; 0 or unset means never.

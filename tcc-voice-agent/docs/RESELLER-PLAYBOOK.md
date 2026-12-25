@@ -23,20 +23,34 @@ Two features make these outcomes easier to see:
 
 Start where a missed call has an obvious price and the calls follow a pattern.
 
+The trades stand in the order in which we would knock on doors. That order is our judgement of December 2026, from what buyers in India are reported to use; nearly all published results come from sellers of such software, so quote none of them as a promise. Ask about the prospect's own numbers instead.
+
 | Trade | A question to open with | First assistant to switch on |
 |---|---|---|
-| Clinics, dental, diagnostics | "How many appointment calls come after 7 pm?" | Receptionist with the diary, then appointment reminders |
+| Real estate developers and brokers | "An enquiry that comes at night or on Sunday: how long until somebody rings back?" | Receptionist, site-visit confirmation, both with the diary; then lead follow-up |
+| Clinics, dental, diagnostics | "Last week, how many calls did the front desk not pick up? May we look at the missed-call list together?" | Receptionist with the diary, then appointment reminders |
+| Schools, colleges, coaching | "During admissions, an enquiry after 6 pm: is it answered the same day?" | Receptionist, then fee reminders, lead follow-up |
+| Solar installers | "How many days until a new enquiry has its site survey?" | Receptionist with the diary, then survey reminders |
+| Recruitment and staffing | "When a hundred people apply, how many can your team ring on the first day?" | Receptionist, interview reminders |
+| Online shops with COD | "Of last month's returned COD parcels, how many got a call before dispatch?" | COD confirmation, failed-delivery rescue |
+| Car dealers and workshops | "How long after a test-drive enquiry does the showroom ring?" | Receptionist with the diary, service reminders |
+| Banquets, hotels, restaurants | "When the whole team is at a wedding, who picks up the phone for the next one?" | Receptionist, booking confirmation |
+| Transport, logistics, packers and movers | "How many calls a day only ask where the truck is, and how many rate enquiries are missed meanwhile?" | Receptionist, pickup confirmation, payment reminders |
+| Manufacturers and wholesalers | "Of the buyer enquiries from the portals, how many are rung within the hour?" | Receptionist, payment reminders |
+| Home repairs and services | "In summer, when all technicians are out, who takes the call for the next job?" | Receptionist, booking confirmation, service reminders |
+| Travel agents | "Who answers the package enquiry that comes in the evening?" | Receptionist, trip reminders |
 | CA and tax firms | "In the last week before the GST date, who answers the phone?" | Receptionist, then filing reminders |
-| Real estate | "Of last month's portal leads, how many got a call within five minutes?" | Lead follow-up, site-visit confirmation, both with the diary |
-| E-commerce with COD | "What share of COD orders come back undelivered?" | COD confirmation, failed-delivery rescue |
-| Coaching and schools | "During admissions, how many enquiries wait a day for a call back?" | Receptionist, lead follow-up |
-| NBFC and lenders | "Who answers when a borrower rings after office hours?" | Receptionist. EMI reminders only with a 1600 number, see below |
+| Lenders | "Who answers when a borrower rings after office hours?" | Receptionist. EMI reminders only with a 1600 number, see below |
+| Salons and gyms, insurance agents | Only chains and larger offices: a single small shop seldom earns the fee back | Receptionist |
 
-Three things to know before you promise a trade anything:
+**A link for each trade.** `/demo/real-estate`, `/demo/transport`, `/demo/clinic` and so on open your website on that trade, ready to talk to: send it on WhatsApp instead of explaining. The names are the `vertical` keys in [API.md](API.md#clients), with `-` for `_`.
+
+Four things to know before you promise a trade anything:
 
 - **Lead follow-up is a sales call.** The software refuses it unless consent is on record for the number and, in production, the client's DLT details are on file and the call goes out from a number of the 140 series. Sell it only to a client who can show where its leads agreed to be called.
 - **Lenders get shorter hours.** For a client in the loans trade the software places no outgoing call after 7 pm; with the default settings its calls go out from 9 am to 7 pm. Whether automated reminder calls suit a particular lender is for that lender and its advocate.
 - **Banks, lenders and insurers need a 1600 number.** By a direction of TRAI of 19 November 2025, companies under the Reserve Bank may ring their customers, also to remind them, only from numbers of the 1600 series; the last of its dates for them was 1 March 2026. The software does not check this. Do not sell outgoing calls to such a client without a 1600 number and your advocate's word. [COMPLIANCE.md](COMPLIANCE.md#banks-lenders-and-insurers-the-1600-series) has the source and the insurers' date.
+- **Couriers and logistics firms have a series of their own too: 1601**, for service calls such as a pickup or a delivery. The telecom companies had to bring such firms over to it by November 2026. Before you sell a transport client outgoing reminders, ask its telecom company which number they may go out from. Calls it only answers are not affected. [COMPLIANCE.md](COMPLIANCE.md#other-service-calls-the-1601-series) has the source.
 
 Your own existing clients are the warmest list you have.
 
@@ -100,7 +114,7 @@ Each call appears in the portal shortly after it ends, when the voice engine rep
 
 **If you are still in dry run.** Hold a practice call: client's page > **Practice call**. They talk to the assistant in your browser, with their own hours, prices and questions, and see the result a real call would have. It needs only a free AI key. Say plainly that the voice and the AI model on the phone are different ones. Microsoft Edge has the best free Hindi voices.
 
-**The quickest way to show it** is the example portal on your own website, `/portal/example`: a made-up month of calls, appointments and messages, with nothing to sign in to, and an assistant to talk to. Send the link before you meet. The example is a dental clinic, whatever trade you are selling to; say so to an owner of another one. For his own trade, let him talk to the assistant: "Try it" on the home page can be switched to another trade. Everything in the example is invented and says so; do not present it as a client's results.
+**The quickest way to show it** is the link for the trade (see [Who to sell to first](#who-to-sell-to-first)): the person talks to an example business of their own kind and sees the message at the end. After that comes the example portal on your own website, `/portal/example`: a made-up month of calls, appointments and messages, with nothing to sign in to, and an assistant to talk to. Send the link before you meet. The example is a dental clinic, whatever trade you are selling to; say so to an owner of another one. For his own trade, let him talk to the assistant: "Try it" on the home page can be switched to another trade. Everything in the example is invented and says so; do not present it as a client's results.
 
 You can also show the screens. `node src/cli.js demo-data` fills every active client with sample calls, leads and usage for the current month, so the console and the portal look as they will in use (trial clients get none). That means every active client, your own account and real clients included: the sample calls appear in their call lists, statistics and usage, and so on their next invoice. Run it on a trial installation, never on one that has real clients. The command says how many sample calls it stored. When you place a call from the console or the portal, the dialog answers "Simulated. Calls are in dry run, so nothing was dialled": nobody's phone rings, and the logged call never gets a transcript or a result. Say so plainly; do not present sample data as a client's real calls. To let a prospect hear the real voice before you are live, use the voice engine's own dashboard.
 

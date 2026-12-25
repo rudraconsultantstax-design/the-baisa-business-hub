@@ -78,6 +78,8 @@ section.band{background:var(--paper);border-top:1px solid var(--line);border-bot
 .picks button:hover{border-color:var(--cobalt);color:var(--cobalt-d)}
 .picks [aria-selected=true],.picks [aria-checked=true]{background:var(--cobalt);border-color:var(--cobalt);color:#fff}
 .picks [aria-selected=true]:hover,.picks [aria-checked=true]:hover{color:#fff}
+.more{display:none;margin-top:var(--s3)}
+@media (max-width:820px){.picks.few button:nth-child(n+8):not([aria-selected=true]):not([aria-checked=true]){display:none}.more{display:inline-flex}}
 
 /* ---- talk to it ---- */
 .try{display:grid;grid-template-columns:minmax(0,4.4fr) minmax(0,6fr);grid-template-rows:auto 1fr;gap:0 var(--s8);align-items:start}

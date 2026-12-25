@@ -10,7 +10,8 @@ import { overview } from '../services/stats.js';
 import { listDeliveries, resendEvent, sendTestEvent, rotateEventSecret } from '../services/outbox.js';
 import { runOnce } from '../services/scheduler.js';
 import { TIERS, MIN_TERM_MONTHS, TRIAL_MINUTES } from '../config/tiers.js';
-import { VERTICALS, ARCHETYPES, TIER_AGENT_LIMIT, LANGUAGES, sampleLine, agentKeysFor } from '../verticals/index.js';
+import { ARCHETYPES, TIER_AGENT_LIMIT, LANGUAGES, sampleLine, agentKeysFor } from '../verticals/index.js';
+import { TRADES } from '../verticals/trades/index.js';
 import { engineStatus } from '../engines/index.js';
 import { audit } from '../services/audit.js';
 import { monthLabel } from '../util/money.js';
@@ -28,7 +29,7 @@ const month = (q) => (billing.isMonth(q) ? q : billing.monthKey());
 
 export const catalog = () => ({
   tiers: Object.values(TIERS).map((t) => ({ ...t, agentLimit: TIER_AGENT_LIMIT[t.key] })), minTermMonths: MIN_TERM_MONTHS, trialMinutes: TRIAL_MINUTES, languages: LANGUAGES,
-  verticals: Object.values(VERTICALS).map((v) => ({ key: v.key, label: v.label, persona: v.persona, agents: v.agents, callWindow: v.callWindow || null, sampleServices: v.sampleServices, sample: sampleLine(v.key) })),
+  verticals: TRADES.map(({ vertical: v, open }) => ({ key: v.key, label: v.label, short: v.short, open, persona: v.persona, agents: v.agents, callWindow: v.callWindow || null, sampleServices: v.sampleServices, sample: sampleLine(v.key) })),
   agents: Object.entries(ARCHETYPES).map(([key, a]) => ({ key, label: a.label, category: a.category, vars: a.vars, required: a.required })),
 });
 

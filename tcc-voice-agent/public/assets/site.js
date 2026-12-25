@@ -71,9 +71,19 @@ redraw.push(count); count();
 
 // ---- the parts that come from the catalogue: trades, plans, rules, prices, the form ----
 const KIND = { inbound: 'answers calls', service: 'reminder', promotional: 'needs consent' };
-const SHORT = { clinic: 'Clinic', ca_tax: 'Tax or CA office', ecommerce: 'Online shop', real_estate: 'Property', education: 'Coaching or school', nbfc: 'Lender' };
 let c = null, trade = null, talk = null, chosen = '';
-const nameOf = (v) => t(SHORT[v.key] || v.label);
+const nameOf = (v) => t(v.short || v.label);
+// Every trade at once would push the rest off a phone, so the first ones are shown there, and the others at a press.
+let unfolded = false; const folds = [];
+function foldable(picks, many) {
+  if (unfolded) return null;
+  picks.classList.add('few'); const more = el('button', { type: 'button', className: 'more btn small quiet', textContent: t('All {n} kinds of business', { n: many }) });
+  folds.push(() => { picks.classList.remove('few'); more.remove(); });
+  const open = () => { unfolded = true; for (const f of folds.splice(0)) f(); };
+  more.addEventListener('click', () => { open(); picks.children[FEW]?.focus(); }); picks.addEventListener('keydown', open); // the arrow keys go through all of them
+  return more;
+}
+const FEW = 7; // as in site.css
 // One choice for the whole page: the trade picked in one place is the trade everywhere, also in the form.
 function pickTrade(key, from) {
   trade = key;
@@ -153,8 +163,7 @@ redraw.push(drawCatalogue);
 const failed = () => { $('#panel').replaceChildren(el('p', { className: 'muted', textContent: t('Examples could not be loaded. Request a demo and we will show you a live call.') })); };
 fetch('/api/public/catalog').then((r) => r.json()).then((got) => {
   if (!got.ok) return failed();
-  c = got; const tabs = $('#tabs'), select = $('#f-trade'), order = Object.keys(SHORT), rank = (v) => (order.includes(v.key) ? order.indexOf(v.key) : 99);
-  const list = [...c.verticals].sort((a, b) => rank(a) - rank(b));
+  c = got; const tabs = $('#tabs'), select = $('#f-trade'), list = c.verticals; // in the order of the server
   for (const v of list) {
     const b = el('button', { type: 'button', id: `tab-${v.key}` }); b.dataset.key = v.key;
     b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'panel'); b.addEventListener('click', () => pickTrade(v.key, 'tabs')); tabs.append(b);
@@ -165,18 +174,22 @@ fetch('/api/public/catalog').then((r) => r.json()).then((got) => {
     const next = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? all[(i + 1) % all.length] : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? all[(i - 1 + all.length) % all.length] : null;
     if (next) { e.preventDefault(); next.focus(); next.click(); }
   });
-  drawCatalogue(); if (list[0]) pickTrade(list[0].key);
-  tryIt(list);
+  const more = foldable(tabs, list.length); if (more) { tabs.after(more); redraw.push(() => { more.textContent = t('All {n} kinds of business', { n: list.length }); }); }
+  // A link for one trade, /demo/transport, opens the page on that trade, in the form too.
+  const asked = list.find((v) => v.key === new URLSearchParams(location.search).get('for'));
+  drawCatalogue(); if (list[0]) pickTrade((asked || list[0]).key, asked && 'link');
+  tryIt(list, !!asked);
 }).catch(failed);
 
 // ---- "talk to it": only where the server has it switched on ----
-async function tryIt(list) {
+async function tryIt(list, asked) {
   try {
     const { mountTry } = await import('/assets/try.js');
-    talk = await mountTry({ root: $('#try'), t, el, icon, hindiTime: (h, m) => (lang === 'hi' ? words.hour(h, m) : null), trades: list.map((v) => ({ key: v.key, name: () => nameOf(v) })), trade, onTrade: (k) => pickTrade(k, 'talk') });
+    talk = await mountTry({ root: $('#try'), t, el, icon, hindiTime: (h, m) => (lang === 'hi' ? words.hour(h, m) : null), foldable, trades: list.map((v) => ({ key: v.key, open: v.open || [], name: () => nameOf(v) })), trade, onTrade: (k) => pickTrade(k, 'talk') });
   } catch { talk = null; }
   if (!talk) return;
   redraw.push(talk.draw); for (const n of $$('[data-try]')) n.hidden = false;
+  if (asked && scrollY < 40) $('#try').scrollIntoView(); // this part is not there before the server has said so; who has scrolled already stays
   const second = $('#second'); second.href = '#try'; still.find(([n]) => n === second)[1] = 'Talk to it now'; second.textContent = t('Talk to it now');
 }
 

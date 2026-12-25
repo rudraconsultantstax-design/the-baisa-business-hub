@@ -6,6 +6,7 @@ import { hmac } from '../src/util/ids.js';
 import { sent as alerts } from '../src/integrations/notify.js';
 import { resetRateLimits } from '../src/middleware.js';
 import * as billing from '../src/services/billing.js';
+import { VERTICALS } from '../src/verticals/index.js';
 
 const env = await boot();
 test.after(() => env.close());
@@ -14,7 +15,7 @@ let A, B; // two tenants with their own API keys
 
 test('health, readiness and security headers', async () => {
   const h = await env.get('/health');
-  assert.equal(h.status, 200); assert.equal(h.json.version, '3.1.0'); assert.ok(h.json.agents.includes('receptionist'));
+  assert.equal(h.status, 200); assert.equal(h.json.version, '3.2.0'); assert.ok(h.json.agents.includes('receptionist'));
   assert.equal(h.headers.get('x-content-type-options'), 'nosniff'); assert.match(h.headers.get('content-security-policy'), /script-src 'self'/);
   assert.equal(h.headers.get('x-powered-by'), null);
   assert.deepEqual((await env.get('/ready')).json, { ok: true, storage: db.kind });
@@ -29,7 +30,7 @@ test('admin API requires the admin key', async () => {
   assert.equal(o.status, 200); assert.equal(o.json.totals.mrr, 62000); assert.equal(o.json.totals.clients, 3);
   assert.equal((await env.get('/api/admin/overview', { authorization: 'Bearer admin-test-key' })).status, 200);
   const cat = await env.get('/api/admin/catalog', ADMIN);
-  assert.equal(cat.json.verticals.length, 6); assert.equal(cat.json.tiers.length, 3);
+  assert.equal(cat.json.verticals.length, Object.keys(VERTICALS).length); assert.ok(cat.json.verticals.every((v) => v.short && v.open.length === 3 && v.sample.line)); assert.equal(cat.json.tiers.length, 3);
 });
 
 test('onboarding a client returns a one-time API key and provisions its agents', async () => {

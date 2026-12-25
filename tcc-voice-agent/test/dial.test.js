@@ -8,7 +8,7 @@ import * as compliance from '../src/services/compliance.js';
 import { placeCall, callDocId } from '../src/services/calls.js';
 import { processCallEvent } from '../src/services/events.js';
 import * as billing from '../src/services/billing.js';
-import { getClient, createClient } from '../src/services/clients.js';
+import { getClient, createClient, updateClient } from '../src/services/clients.js';
 import * as bolna from '../src/engines/bolna.js';
 import * as eleven from '../src/engines/elevenlabs.js';
 import { httpJson, HttpError } from '../src/util/http.js';
@@ -469,6 +469,20 @@ test('a sales call goes out only from a number of the 140 series, and the values
       const ok = await sale({ ...c, fromNumber: '+911401234567' }); assert.equal(ok.ok, true, ok.reason || ok.error); assert.equal(JSON.parse(m.hits[0].body).from_phone_number, '+911401234567');
       const reminder = await placeCall({ client: { ...c, fromNumber: '+919800000001' }, agentKey: 'gst_reminder', to: num(), vars: { return_type: 'GSTR-3B', due_date: '2026-08-20' }, now: JULY });
       assert.equal(reminder.ok, true, 'a service call leaves from any connected number'); assert.equal(JSON.parse(m.hits[1].body).user_data.due_date, '20 August');
+      // Two numbers beside each other: each kind of call leaves from its own.
+      const two = { ...c, fromNumber: '+919800000001', salesNumber: '+911401234567' }, from = (i) => JSON.parse(m.hits[i].body).from_phone_number;
+      assert.equal((await sale(two)).ok, true); assert.equal(from(2), '+911401234567');
+      assert.equal((await placeCall({ client: two, agentKey: 'gst_reminder', to: num(), vars: { return_type: 'GSTR-3B', due_date: '2026-08-20' }, now: JULY })).ok, true); assert.equal(from(3), '+919800000001', 'a reminder never leaves from the 140 number');
     });
   } finally { await m.close(); }
+});
+
+test('the number for sales calls is of the 140 series, and the day of the declaration is a day', async () => {
+  const c = await mk('Two Numbers', 'transport');
+  const set = (patch) => updateClient(c.id, patch, 'test');
+  assert.equal((await set({ salesNumber: '140 123 4567' })).salesNumber, '+911401234567'); assert.equal((await set({ salesNumber: '' })).salesNumber, '');
+  await assert.rejects(() => set({ salesNumber: '9829012345' }), /The number for sales calls: \+919829012345 is not of the 140 series/); await assert.rejects(() => set({ salesNumber: '12' }), /The number for sales calls: "12" is not a phone number/);
+  assert.equal((await set({ dlt: { entityId: '1101', promoHeader: '140', declaredOn: '2026-12-28' } })).dlt.declaredOn, '2026-12-28');
+  for (const declaredOn of ['28.12.2026', '2026-02-30', '2026-13-01', 5]) await assert.rejects(() => set({ dlt: { declaredOn } }), /written as YYYY-MM-DD/);
+  await assert.rejects(() => set({ dlt: 'yes' }), /dlt must be an object/);
 });

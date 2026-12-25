@@ -145,6 +145,7 @@ const KINDS = {
   gst_reminder: ['Filing date', 'It says what is due and by when, and asks whether your papers are ready.'], recall_reminder: ['Follow-up due', 'It says why you should come back, and offers an appointment.'],
   site_visit: ['Site visit', 'It asks whether you are still coming, and takes down another time if not.'], emi_reminder: ['EMI due', 'It makes sure who is on the line, then asks when the instalment will be paid.'],
   cod_confirm: ['Cash on delivery', 'It checks your order and your address before the parcel goes out.'], ndr_resolution: ['Failed delivery', 'It says why the parcel did not arrive, and asks for another day.'],
+  pickup_confirm: ['Pickup of goods', 'It asks whether your goods will be ready, and takes down what has changed.'], booking_confirm: ['Booking', 'It asks whether your booking still suits you, and takes down another time if not.'],
   cart_recovery: ['Left in the cart', 'It asks what kept you from finishing your order.'],
 };
 // What the lines under "What would happen next" are about. The names are the server's (services/practice.js).

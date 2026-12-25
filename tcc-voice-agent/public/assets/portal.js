@@ -182,7 +182,7 @@ async function find(q) {
 // ---- campaigns ----
 // One example row per kind of call, so that nobody has to guess what a column holds. The numbers begin with 5: no
 // phone in India has such a number, should the file ever be uploaded as it is.
-const SAMPLE = { customer_name: ['Meena Sharma', 'Ramesh Gupta'], expert: ['Dr. Mehra', 'Dr. Mehra'], date: ['Monday', 'Tuesday'], time: ['11 am', '5:30 pm'], reason: ['six-month check-up', 'second visit'], invoice_no: ['1024', '1025'], amount: ['1500', '2400'], due_date: ['5 January', '7 January'], service: ['teeth cleaning', 'full body check-up'], [PERMISSION]: ['form of 12 May', 'WhatsApp of 3 June'] };
+const SAMPLE = { customer_name: ['Meena Sharma', 'Ramesh Gupta'], expert: ['Dr. Mehra', 'Dr. Mehra'], date: ['Monday', 'Tuesday'], time: ['11 am', '5:30 pm'], reason: ['six-month check-up', 'second visit'], invoice_no: ['1024', '1025'], amount: ['1500', '2400'], due_date: ['5 January', '7 January'], service: ['teeth cleaning', 'full body check-up'], project: ['Demo Residency', 'Demo Residency'], city: ['Delhi', 'Ahmedabad'], booking: ['hall booking for 200 guests', 'Goa trip for four'], order_id: ['5521', '5522'], product: ['cotton kurta', 'silk saree'], [PERMISSION]: ['form of 12 May', 'WhatsApp of 3 June'] };
 function exampleFile(a) {
   const cols = ['phone', ...a.vars, ...(a.category === 'promotional' ? [PERMISSION] : [])], cell = (k, i) => (k === 'phone' ? `500001234${i + 5}` : SAMPLE[k]?.[i] || words(k));
   saveCsv(`example-${a.key}.csv`, toCsv(cols.map((k) => [k, (i) => cell(k, i)]), [0, 1]));

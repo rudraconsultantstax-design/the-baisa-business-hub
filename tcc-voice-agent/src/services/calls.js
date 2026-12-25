@@ -34,8 +34,8 @@ export async function placeCall({ client, agentKey, to, vars = {}, consentRef = 
   const live = !engine.isDry();
   // The header on file is only a note: what the phone company sees is the number a call leaves from. (Which number an
   // ElevenLabs call leaves from is set there and not known here.)
-  const from = client.fromNumber || cfg.bolnaFrom;
-  if (live && client.engine === 'bolna' && cfg.requireDltForPromo && isPromotional(agentKey) && !/^\+91140\d{7}$/.test(from || '')) {
+  const from = compliance.callsFrom(client, agentKey);
+  if (live && client.engine === 'bolna' && cfg.requireDltForPromo && isPromotional(agentKey) && !compliance.isSalesNumber(from)) {
     return blocked('DLT_REQUIRED', `Sales calls have to leave from this client's own number of the 140 series. ${from ? 'The number connected now is an ordinary one' : 'No number is connected'}. Reminders and other service calls are not affected.`, false);
   }
   let agent = await getAgent(client.id, agentKey);
@@ -87,7 +87,7 @@ export async function placeCall({ client, agentKey, to, vars = {}, consentRef = 
 
   let r;
   try {
-    r = await engine.placeCall({ agentId: agent.engineAgentId, to: number, from: client.fromNumber, vars: filled, phoneNumberId: client.enginePhoneNumberId });
+    r = await engine.placeCall({ agentId: agent.engineAgentId, to: number, from, vars: filled, phoneNumberId: client.enginePhoneNumberId });
   } catch (e) {
     // Certain refusals: the engine said no (4xx), was never reached, or the adapter stopped before sending.
     const certain = e?.notDialled === true || neverSent(e) || (e instanceof HttpError && e.status >= 400 && e.status < 500);

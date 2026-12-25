@@ -434,13 +434,15 @@ test('assistants made by an earlier version, or before a change of the voice or 
 });
 
 test('two phone companies: a number no assistant can answer is refused, and a move that stops half-way is taken back', async () => {
-  const st = await standIn(); st.numbers = [num(1, { telephony_provider: 'vonage' }), num(2, { telephony_provider: 'Vobiz' }), num(3, { telephony_provider: 'exotel' })];
+  const st = await standIn(); st.numbers = [num(1, { telephony_provider: 'vonage' }), num(2, { telephony_provider: 'Vobiz' }), num(3, { telephony_provider: 'exotel' }), num(4, { telephony_provider: 'vobiz', phone_number: '+911401234567' })];
   try {
     await withEnv(st.live, async () => {
       const c = await open({ name: 'Two Companies' }), on = (i) => env.post(`/api/admin/clients/${c.client.id}/phone`, { numberId: hex(i) }, ADMIN);
       const lines = async () => new Set(await Promise.all((await clients.listAgents(c.client.id)).map(async (a) => st.agents.get(a.engineAgentId).agent_config.tasks[0].tools_config.input.provider)));
       const no = await on(1);
       assert.equal(no.status, 400); assert.match(no.json.error, /\+911415000001 is with another phone company \(vonage\).*Plivo, Vobiz, Exotel or Twilio.*Choose another number/);
+      const sales = await on(4); assert.equal(sales.status, 400); assert.match(sales.json.error, /140 series.*nobody can ring it.*number for sales calls/); assert.equal((await env.patch(`/api/admin/clients/${c.client.id}`, { salesNumber: '1401234567' }, ADMIN)).status, 200);
+      const shown = (await env.get('/api/admin/phone-numbers', ADMIN)).json.numbers.find((x) => x.number === '+911401234567'); assert.equal(shown.client.id, c.client.id, 'the list says whose sales number it is');
       assert.equal(st.sent('/inbound/setup').length, 0);
       let left = 3; st.refuse = (b) => b.agent_config.tasks[0].tools_config.input.provider === 'exotel' && left-- <= 0;
       const half = await on(3); assert.equal(half.status, 502); assert.match(half.json.error, /could not be prepared for \+911415000003, so it was not connected/);

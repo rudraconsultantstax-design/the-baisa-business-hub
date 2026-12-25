@@ -2,7 +2,7 @@
 
 Testing on your own firm first? [FIRST-TEST.md](FIRST-TEST.md) leads you through it step by step. This page explains each part.
 
-Two places tell you at any time what is missing. In the console, the **Setup** page lists 15 steps, says which are done and what to do for each of the others. It works this out from the real state; nothing is ticked by hand. On the server, this command checks the whole installation:
+Two places tell you at any time what is missing. In the console, the **Setup** page lists 16 steps, says which are done and what to do for each of the others. It works this out from the real state; nothing is ticked by hand. On the server, this command checks the whole installation:
 
 ```bash
 docker compose exec app node src/cli.js doctor      # or: node src/cli.js doctor
@@ -77,14 +77,14 @@ Numbers for ElevenLabs are connected in ElevenLabs, not in this console. Handing
 Service calls to a client's own customers (appointment, delivery, due-date reminders) are not asked for any of this by the software. Sales calls (lead follow-up, win-back, abandoned cart) are.
 
 - [ ] The client is registered on a telecom operator's **DLT** portal. On the client's page > **More** > **Edit details**, enter both the **DLT entity ID** and the **DLT 140-series header**. If either is missing, sales calls are refused.
-- [ ] The number the sales calls go out from is itself of the **140 series**: it begins with `+91140`. The client gets it from its telecom company with the registration; connect it under **Phone number**. On Bolna the software refuses a sales call that would go out from any other number. For ElevenLabs it does not know the number, so look there yourself. All calls of a client go out from the same number, its reminders too, and a 140 number is meant for sales calls only. So before you offer one client both, ask the telecom company how to keep them apart.
+- [ ] The number the sales calls go out from is itself of the **140 series**: it begins with `+91140`. The client gets it from its telecom company with the registration; enter it on the client's page > **More** > **Edit details** > **Number for sales calls**. Only sales calls go out from it; reminders keep the ordinary number, and nobody can ring a 140 number. On Bolna the software refuses a sales call that would go out from any other number. For ElevenLabs it does not know the number, so look there yourself. The 140 number has to be in the same Bolna account and with the same phone company as the client's other number, because an assistant is set up for one phone company.
 - [ ] Every number in a sales campaign has **recorded consent** (`POST /api/v1/consent`, a column named `permission` in the list, or one `consent_ref` for the whole campaign).
 - [ ] Consent that comes only from an **enquiry** counts for 7 days: the form on your website, or a consent record whose source contains "enquiry". After that, sales calls to that person are refused until clear consent is recorded or they enquire again.
 - [ ] Optional: a DND scrub service in `DND_SCRUB_URL`. Without one, the software does not look at the Do Not Disturb register.
 
 **Lenders.** Banks and other lenders under the Reserve Bank need a number of another series, 1600, even to remind their own customers. The software does not check that. Do not sell outgoing calls to a lender without such a number and your advocate's word ([COMPLIANCE.md](COMPLIANCE.md#banks-lenders-and-insurers-the-1600-series)).
 
-For every kind of automated call, sales or not: tell your telecom company beforehand that you make such calls, and from which numbers. Calls that were not declared are treated as spam.
+For every kind of automated call, sales or not: tell your telecom company beforehand that you make such calls, and from which numbers. Calls that were not declared are treated as spam. Ask the company the number comes from (on Bolna: Bolna's support), keep the answer, and write the day on the client's page under **More** > **Edit details**.
 
 This is what the software asks for. Whether a call counts as a sales call, and what registration, consent and scrubbing your clients need, is for your advocate to confirm. See [COMPLIANCE.md](COMPLIANCE.md).
 

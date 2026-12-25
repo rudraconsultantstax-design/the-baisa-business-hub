@@ -54,9 +54,18 @@ const listField = (label, editor, hint) => h('div', { class: 'field' }, h('span'
 
 // The voice each trade's assistant has when nothing else is chosen (src/verticals: voice). It decides how the assistant
 // speaks of itself, "bol raha hoon" or "bol rahi hoon", whatever its name is.
-export const USUAL_VOICE = { ca_tax: 'male', clinic: 'female', real_estate: 'female', nbfc: 'male', ecommerce: 'female', education: 'male' };
+export const USUAL_VOICE = {
+  real_estate: 'female', transport: 'male', clinic: 'female', education: 'male', solar: 'male', automobile: 'male', hospitality: 'male',
+  ca_tax: 'male', ecommerce: 'female', manufacturing: 'male', home_services: 'female', recruitment: 'female', travel: 'female', nbfc: 'male',
+  salon_fitness: 'female', insurance: 'female',
+};
 // What a trade can offer for nothing as the first step (src/verticals: free). Ticked, the assistant says so when it offers it.
-export const FREE_STEP = { ca_tax: 'The first call with an expert is free', clinic: 'The first check-up is free', real_estate: 'A visit to the site is free', education: 'The demo class is free' };
+export const FREE_STEP = {
+  real_estate: 'A visit to the site is free', clinic: 'The first check-up is free', education: 'The demo class is free',
+  solar: 'The survey of the roof is free', automobile: 'The test drive is free', ca_tax: 'The first call with an expert is free',
+  recruitment: 'Registration is free for candidates', travel: 'The travel plan and the quotation are free',
+  salon_fitness: 'The first gym or yoga session is free',
+};
 const A_VOICE = { female: 'a woman\'s', male: 'a man\'s' }, agreed = new Set(); // names that were kept with the other voice: nobody is asked twice, nor about what was saved like that before
 
 // True when the name of the assistant goes with its voice (`has`: a man's or a woman's; `at`: what stands in the list).

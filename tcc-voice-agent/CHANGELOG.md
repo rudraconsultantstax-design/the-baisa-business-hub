@@ -1,5 +1,33 @@
 # Changelog
 
+## v3.2.0 — Sixteen trades to try, and a number of its own for sales calls
+
+### On the website
+
+- **Ten more trades to talk to**: transport and logistics (packers and movers too), solar, car dealers, hotels, restaurants and banquets, manufacturers and wholesalers, home repairs, recruitment, travel agents, salons and gyms, insurance offices. Sixteen in all.
+- **Real estate is now made for developers and builders** as well: enquiries for a project, site visits, and people who have bought already and ask about construction, a demand letter or their keys.
+- Every trade has an example business with prices, opening hours and answers of its own, so the assistant has something to say. All of them are invented, and nobody's name is used.
+- **A link for each trade**: `/demo/transport`, `/demo/real-estate` and so on open the website on that trade. Send it to a prospect instead of explaining.
+- On a phone the list shows the first seven trades and a button for all of them.
+
+### For your team
+
+- **Sales calls have a number of their own.** A number of the 140 series may be used for sales calls and for nothing else. Until now a client had one number for everything, so it could not have made both sales calls and reminders. Enter the 140 number under **More** > **Edit details** > **Number for sales calls**; reminders keep the ordinary number.
+- A 140 number can no longer be given to a receptionist by mistake: nobody can ring it.
+- **The day automated calls were declared** to the telecom company can be written down, and the **Setup** page lists it as open until then. Since the change of rules of September 2026 this is asked of every call that a machine dials, reminders too.
+- **Two new kinds of call**: confirming a pickup, and confirming a booking (a hall, a room, a trip, a technician's visit).
+- Example files for campaigns have sensible values for every column.
+
+### Guides
+
+- [COMPLIANCE.md](docs/COMPLIANCE.md): the 1601 series for couriers, logistics firms and large companies; two numbers for one client; who registers as what.
+- [RESELLER-PLAYBOOK.md](docs/RESELLER-PLAYBOOK.md): which trades to visit first, and a question to open with for each.
+
+### After the update
+
+1. Press **Update assistants** for every client.
+2. Ask your telecom company to declare your automated calls, and enter the day.
+
 ## v3.1.0 — Better at winning people, and at looking after them
 
 ### What a caller notices

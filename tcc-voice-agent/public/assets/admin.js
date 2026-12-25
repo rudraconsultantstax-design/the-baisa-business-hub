@@ -82,6 +82,7 @@ function clientProblem(ex, f) {
   if (/webhookUrl/i.test(m)) return flag(f.webhookUrl, 'This must be a public address that starts with https://. Leave it blank to stop sending call results.');
   if (/already exists/i.test(m)) return flag(f.name, 'A client with this name already exists. Add something to tell the two apart.');
   // "phone (the contact number): "98" is not a phone number we can use. Enter a ...": the sentence goes under the Phone box.
+  const sales = /^The number for sales calls: ([\s\S]+)$/.exec(m); if (sales) return flag(f.salesNumber, sales[1]);
   const tel = /^phone \([^)]*\): ([\s\S]+)$/.exec(m);
   if (tel) return flag(f.phone, tel[1]);
   return false;
@@ -346,7 +347,7 @@ function editClient(c, done, at = '') {
     name: input({ value: c.name, required: true }), tier: select(cat.tiers.map((t) => [t.key, t.name]), c.tier), status: select(Object.entries(STANDS), c.status),
     engine: select(Object.keys(cat.engines), c.engine), contact: input({ value: c.contact || '' }), phone: input({ value: c.phone || '', type: 'tel' }), email: input({ value: c.email || '', type: 'email' }),
     gstin: input({ value: c.gstin || '', maxlength: 15 }), address: input({ value: c.address || '' }), webhookUrl: input({ value: c.webhookUrl || '', type: 'url', placeholder: 'https://' }),
-    dltEntity: input({ value: c.dlt?.entityId || '' }), dltHeader: input({ value: c.dlt?.promoHeader || '' }), minuteCap: input({ value: c.minuteCap ?? '', type: 'number', min: 0 }),
+    dltEntity: input({ value: c.dlt?.entityId || '' }), dltHeader: input({ value: c.dlt?.promoHeader || '' }), salesNumber: input({ value: c.salesNumber || '', type: 'tel', placeholder: '140 123 4567' }), declared: input({ value: c.dlt?.declaredOn || '', type: 'date' }), minuteCap: input({ value: c.minuteCap ?? '', type: 'number', min: 0 }),
     setupMonth: input({ value: c.setupBilledMonth || '', type: 'month' }), monthly: input({ value: c.monthlyOverride ?? '', type: 'number', min: 0 }), overage: input({ value: c.overageOverride ?? '', type: 'number', min: 0 }),
     persona: input({ value: p.persona || '' }), spoken: input({ value: p.businessName || c.name }), site: input({ value: p.website || '' }), language: select(cat.languages, p.language || 'hinglish'), hours: input({ value: p.hours || '' }), city: input({ value: p.city || '' }), place: input({ value: p.address || '' }), esc: input({ value: p.escalationPhone || '', type: 'tel' }),
     services: h('textarea', { value: (p.services || []).join('\n') }), policy: h('textarea', { value: p.policy || '' }),
@@ -360,7 +361,7 @@ function editClient(c, done, at = '') {
   const mistake = input({ type: 'checkbox' });
   const id = `edit-${Date.now().toString(36)}`, save = h('button', { class: 'btn small', type: 'submit', form: id, text: 'Save changes' });
   const group = (key, title, text, ...nodes) => h('section', { class: 'form', 'data-at': key }, h('div', {}, h('h3', { text: title }), text ? h('p', { class: 'muted', text }) : null), nodes);
-  const parts = [['account', 'Account'], ['billing', 'Plan and billing'], ['facts', 'What callers are told'], ['connect', 'Sales calls and software']];
+  const parts = [['account', 'Account'], ['billing', 'Plan and billing'], ['facts', 'What callers are told'], ['connect', 'Outgoing calls and software']];
   const form = h('form', { class: 'a-long', id },
     group('account', 'Account', '',
       h('div', { class: 'two' }, field('Business name', f.name), field('Contact person', f.contact)), h('div', { class: 'two' }, field('Phone', f.phone), field('Email', f.email)),
@@ -381,8 +382,10 @@ function editClient(c, done, at = '') {
       field('Services, one per line', f.services), more.lists,
       field('Common questions, one per line', f.faqs, 'Write each as: question | answer'),
       field('Policies the assistant may state', f.policy, 'Refunds, cancellations, how to pay. It will not go beyond this.')),
-    group('connect', 'Sales calls and software', '',
+    group('connect', 'Outgoing calls and software', '',
+      field('Automated calls declared to the telecom company on', f.declared, 'For every kind of automated call, reminders too. Until that is done, such calls are treated as spam. Ask the company the number comes from.'),
       h('div', { class: 'two' }, field('DLT entity ID', f.dltEntity, 'The client\'s own registration. Needed for sales calls.'), field('DLT 140-series header', f.dltHeader)),
+      field('Number for sales calls', f.salesNumber, 'Of the 140 series, from the client\'s telecom company. Only sales calls go out from it; reminders keep the ordinary number.'),
       field('Send call results to', f.webhookUrl, 'Optional. The client\'s own https address; each event is signed. Blank sends nothing.')));
   const jump = (key) => form.querySelector(`[data-at="${key}"]`)?.scrollIntoView({ block: 'start' });
   const d = sheet(`Edit ${c.name}`, [h('div', { class: 'a-jumps' }, parts.map(([k, label]) => button(label, { kind: 'plain', onclick: () => { jump(k); form.querySelector(`[data-at="${k}"]`).querySelector('input,select,textarea')?.focus({ preventScroll: true }); } }))), form], [button('Cancel', { kind: 'quiet', onclick: () => d.close() }), save]);
@@ -402,7 +405,7 @@ function editClient(c, done, at = '') {
       const r = await api('PATCH', `/api/admin/clients/${c.id}`, {
         name: f.name.value.trim(), tier: f.tier.value, status: f.status.value, engine: f.engine.value, contact: f.contact.value.trim(), phone: f.phone.value.trim(), email: f.email.value.trim(),
         gstin: f.gstin.value.trim(), stateCode: state.value(), address: f.address.value.trim(), webhookUrl: f.webhookUrl.value.trim(), minuteCap: n(f.minuteCap), monthlyOverride: n(f.monthly), overageOverride: n(f.overage),
-        setupBilledMonth: f.setupMonth.value || null, dlt: { entityId: f.dltEntity.value.trim(), promoHeader: f.dltHeader.value.trim() },
+        setupBilledMonth: f.setupMonth.value || null, dlt: { entityId: f.dltEntity.value.trim(), promoHeader: f.dltHeader.value.trim(), ...(f.declared.value ? { declaredOn: f.declared.value } : {}) }, salesNumber: f.salesNumber.value.trim(),
         ...(mistake.checked ? { correction: true } : {}),
         profile: { businessName: spoken, persona: f.persona.value.trim(), language: f.language.value, hours: f.hours.value.trim(), city: f.city.value.trim(), address: f.place.value.trim(), website: f.site.value.trim(), escalationPhone: f.esc.value.trim(), services: lines(f.services.value), policy: f.policy.value.trim(), faqs: q.faqs, ...rest },
       });
@@ -504,7 +507,7 @@ const numberSaid = (r, what = 'number') => justSay(r.dryRun ? 'Nothing was chang
 const numberNow = (c) => (!c.phoneLine ? ' is the number calls to customers go out from. It was entered by hand, so connect it here if the receptionist should answer it.'
   : c.engine !== 'bolna' ? ' is still answered by the assistant this client had on Bolna, which does not get changes to the details any more. Disconnect the number to stop that.'
   : c.status === 'churned' ? ' is still answered by this client\'s receptionist, although the account is closed. Disconnect the number to stop that.'
-  : ` is answered by this client's receptionist. Calls to customers go out from ${c.fromNumber === c.phoneLine.number ? 'it too' : c.fromNumber || 'the number set for the whole service'}.`);
+  : ` is answered by this client's receptionist. Calls to customers go out from ${c.fromNumber === c.phoneLine.number ? 'it too' : c.fromNumber || 'the number set for the whole service'}${c.salesNumber ? `, sales calls from ${c.salesNumber}` : ''}.`);
 function numberPanel(c, reload) {
   const number = c.phoneLine?.number || c.fromNumber, may = c.engine === 'bolna' && c.status !== 'churned';
   return [

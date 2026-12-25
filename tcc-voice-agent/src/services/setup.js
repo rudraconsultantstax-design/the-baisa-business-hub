@@ -8,7 +8,7 @@ import { getEngine } from '../engines/index.js';
 import { agentKeysFor, defaultProfile, sampleFacts } from '../verticals/index.js';
 import { aiSetup } from './ai.js';
 import { listClients, listAgents, isSimulated, findOutdatedAssistants } from './clients.js';
-import { ist } from './compliance.js';
+import { ist, isSalesNumber } from './compliance.js';
 import { backupProblem, lastBackup } from './backup.js';
 import { channelsOn, channelLabel, halfSet, lastDeliveries, notifyTeam } from '../integrations/notify.js';
 import { canMessage } from '../integrations/client-message.js';
@@ -20,6 +20,7 @@ export const STALE_MS = 48 * 3600000;     // a backup older than this is
 const HOUR = 3600000, ACCOUNT_MS = 60000, ACCOUNT_WAIT_MS = 8000;
 const item = (key, title, state, detail, how = '', who = 'you') => ({ key, title, state, detail, how: state === 'done' ? '' : how, who });
 const when = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const onDay = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
 const usd = (n) => `$${Number(n).toFixed(2)}`;
 const and = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
 
@@ -151,10 +152,17 @@ function facts(own) {
     'Open your own account under Clients, choose "Business details", press "Edit" and fill them in. The assistant says only what stands there.');
 }
 function sales(own) {
-  // One number is behind every call of an account. ElevenLabs knows it by an ID only, so there it cannot be judged.
-  const saved = !!(own.dlt?.entityId && own.dlt?.promoHeader), from = own.fromNumber || cfg.bolnaFrom, ok = saved && (own.engine === 'elevenlabs' || /^\+91140\d{7}$/.test(from || '')), rule = 'Whatever you call about, tell your telecom company beforehand that you make automated calls, and from which numbers: calls that were not declared are treated as spam.';
-  return item('sales', 'Sales calls', ok ? 'done' : saved ? 'todo' : 'optional', `${saved ? `Your DLT registration (${own.dlt.entityId}) is saved${ok ? '.' : `, but ${from ? `your calls go out from ${from}, which is not` : 'no number of yours is connected, so your calls do not go out from one'} of the 140 series. Sales calls must.`}` : 'Only needed if you want to call people to sell something. Reminders and incoming calls work without it.'} ${rule}`,
-    'Register your business on the DLT portal of a telecom company, then enter the entity ID and the 140-series header under "More", "Edit details" of your own account. The number the calls go out from must itself be of the 140 series (it begins with +91140): connect it under "Phone number".');
+  // ElevenLabs knows its number by an ID only, so there it cannot be judged.
+  const saved = !!(own.dlt?.entityId && own.dlt?.promoHeader), from = own.salesNumber || own.fromNumber || cfg.bolnaFrom, ok = saved && (own.engine === 'elevenlabs' || isSalesNumber(from)), shared = ok && !own.salesNumber && isSalesNumber(from);
+  return item('sales', 'Sales calls', ok ? 'done' : saved ? 'todo' : 'optional', `${saved ? `Your DLT registration (${own.dlt.entityId}) is saved${ok ? '.' : `, but ${from ? `your calls go out from ${from}, which is not` : 'no number of yours is connected, so your calls do not go out from one'} of the 140 series. Sales calls must.`}${shared ? ` Your reminders go out from ${from} too, and a 140 number is for sales calls only: enter it as the number for sales calls and connect an ordinary number for the rest.` : ''}` : 'Only needed if you want to call people to sell something. Reminders and incoming calls do not need a 140 number.'}`,
+    'Register your business on the DLT portal of a telecom company, then enter the entity ID and the 140-series header under "More", "Edit details" of your own account. The number the sales calls go out from must itself be of the 140 series (it begins with +91140): enter it there too, as the number for sales calls.');
+}
+// Since the change of rules of September 2026 calls dialled by a machine are declared to the telecom company beforehand, with
+// their numbers. Nobody but the caller knows whether that was done, so the day is written down by hand.
+function declared(own) {
+  const on = own.dlt?.declaredOn, title = 'Automated calls declared to your telecom company';
+  return item('declared', title, on ? 'done' : 'todo', on ? `Declared on ${onDay(on)}. Declare again whenever a number is added.` : 'No day is written down yet. It counts for every call the assistant makes, reminders too, not for the calls it answers: calls that were not declared are treated as spam, and the number can be barred.',
+    'Ask the company your number comes from to declare your automated calls, with every number they go out from, and keep the answer. Then enter the day under "More", "Edit details" of your own account.');
 }
 // Sample calls, practice calls and simulated ones do not count. Once one was found it is remembered: the list of
 // calls grows, and old calls are deleted when their time is up.
@@ -178,7 +186,7 @@ export async function checklist({ now = Date.now() } = {}) {
     address(), storage(), engineKey(e), realCalls(e),
     own ? assistants(own, e) : none('assistants', 'Set up your assistants on the voice service'), phoneNumber(e),
     own ? facts(own) : none('facts', 'What the assistant knows about your business'), practice(), alerts(), clientMessages(), backups(now), gstin(), contact(),
-    own ? sales(own) : none('sales', 'Sales calls'), own ? firstCall(own, e, now) : none('first_call', 'Your first real call'),
+    own ? declared(own) : none('declared', 'Automated calls declared to your telecom company'), own ? sales(own) : none('sales', 'Sales calls'), own ? firstCall(own, e, now) : none('first_call', 'Your first real call'),
   ]);
   const n = (...s) => items.filter((i) => s.includes(i.state)).length;
   return { items, done: n('done'), total: items.length, open: n('todo', 'waiting'), account: own ? { id: own.id, name: own.name } : null, checkedAt: new Date(now).toISOString() };

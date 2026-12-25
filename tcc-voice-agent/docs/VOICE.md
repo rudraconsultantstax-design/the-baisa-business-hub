@@ -57,7 +57,7 @@ These are single calls with a machine as the caller, so take them as a direction
 
 ## How a script is built
 
-`src/verticals/talk.js` holds what every assistant shares: **HOW YOU TALK**, **HOW YOU WIN THE CALLER**, and what to say **WHEN THEY HESITATE**. `src/verticals/index.js` holds what each trade adds: what people ring about, the one question that shows the assistant knows the work, and the next step to offer.
+`src/verticals/talk.js` holds what every assistant shares: **HOW YOU TALK**, **HOW YOU WIN THE CALLER**, and what to say **WHEN THEY HESITATE**. `src/verticals/trades/` holds what each trade adds, one file for each: what people ring about, the one question that shows the assistant knows the work, and the next step to offer.
 
 - Service calls (a reminder, a confirmation, feedback) get HOW YOU TALK and **IF THE CALL GOES ANOTHER WAY**: somebody is busy, upset, or does not want it any more. They never sell.
 - The assistant never asks for the caller's phone number. The team sees it.

@@ -32,6 +32,9 @@ async function ownLine() {
   const own = await ownAccount(), phone = own?.phoneLine?.number || null, whatsapp = own?.whatsappLine?.number || null;
   return phone || whatsapp ? { phone, whatsapp } : null;
 }
+// A link of its own for every trade, to send to somebody of that trade: the website, open at "Talk to it now".
+publicApi.get('/demo/:trade', (req, res) => { const key = String(req.params.trade).toLowerCase().replaceAll('-', '_'); res.redirect(302, Object.hasOwn(VERTICALS, key) ? `/?for=${key}` : '/'); });
+
 publicApi.get('/api/public/catalog', wrap(async (_req, res) => {
   res.set('Cache-Control', 'public, max-age=300');
   // A do-not-call request never ends by itself unless OPTOUT_SUPPRESSION_DAYS brings an expiry back. The site

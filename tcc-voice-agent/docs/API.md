@@ -94,6 +94,8 @@ curl -X POST https://<host>/api/v1/calls \
 | `gst_reminder` | `return_type`, `due_date` | `customer_name` |
 | `recall_reminder` | `reason` | `customer_name` |
 | `site_visit` | `project`, `date`, `time` | `customer_name` |
+| `pickup_confirm` | `city` (where the goods go), `date`, `time` | `customer_name` |
+| `booking_confirm` | `booking` (a room, a table, a car service), `date`, `time` | `customer_name` |
 | `emi_reminder` | `customer_name`, `amount`, `due_date` | |
 | `cod_confirm` | `order_id`, `amount`, `city` | `customer_name` |
 | `ndr_resolution` | `order_id`, `attempt_reason` | `customer_name` |
@@ -440,13 +442,15 @@ curl -X POST https://<host>/api/admin/clients -H "x-api-key: <admin key>" -H "co
 }'
 ```
 
-`vertical`: `ca_tax`, `clinic`, `real_estate`, `nbfc`, `ecommerce`, `education`. `tier`: `reception`, `growth`, `scale`. `status`: `trial`, `active`, `paused`, `churned`. `engine`: `bolna` or `elevenlabs`.
+`vertical`: `real_estate`, `transport`, `clinic`, `education`, `solar`, `automobile`, `hospitality`, `ca_tax`, `ecommerce`, `manufacturing`, `home_services`, `recruitment`, `travel`, `nbfc`, `salon_fitness`, `insurance`. `tier`: `reception`, `growth`, `scale`. `status`: `trial`, `active`, `paused`, `churned`. `engine`: `bolna` or `elevenlabs`.
 
 What `POST /clients` and `PATCH /clients/:id` check:
 
 - `gstin` must be a real GSTIN: 15 characters, a GST state code, and its built-in check character. The state is taken from it.
 - `stateCode` (two digits, for example `"27"`) is for a client without a GSTIN. Sent with a GSTIN, it must agree with it.
 - `phone` and `fromNumber` must be phone numbers the service can use.
+- `salesNumber` is the number that sales calls go out from, and only they. It must be of the 140 series (`+91140…`). Without one they go out from `fromNumber`.
+- `dlt` is `{"entityId": "…", "promoHeader": "…", "declaredOn": "2026-12-28"}`: the client's DLT registration, its 140-series header, and the day its automated calls were declared to the telecom company. It is stored as a whole: send all three.
 - `monthlyOverride`, `overageOverride` and `minuteCap` are numbers, 0 or more, or `null` to remove them.
 - `setupBilledMonth` is a month, `"2026-07"`, or `null`.
 - `callWindow` is `{"start": 10, "end": 19}`: whole hours that overlap the hours calls are allowed for the client's trade.
@@ -528,6 +532,7 @@ The answer is the file (`application/octet-stream`, named `tcc-voice-YYYYMMDD-HH
 |---|---|
 | `GET /health` | The process is up. Does not touch storage |
 | `GET /ready` | `200` when storage can be reached, `503` when it cannot. With file storage that includes a disk that has refused a save (full, read-only) and still refuses |
+| `GET /demo/:trade` | A link to send to somebody of one trade: leads to the website, open on that trade at "Talk to it now". `:trade` is a `vertical` with `-` for `_`, for example `/demo/real-estate`; an unknown one leads to the website as it is |
 | `GET /api/public/catalog` | Plans, trades and sample lines for the website. `line` holds the numbers of your own receptionist (`{phone, whatsapp}`) when `SITE_SHOW_LINE=true`, otherwise `null` |
 | `GET /api/example/…` | The example portal: every reading request of the client API with made-up records of a dental clinic, without a key. Changes are refused with `403` and the code `EXAMPLE`; only `practice/reply` and `practice/finish` work, up to 10 a minute for each address. The assistant gives 24 answers a day to one address, 150 for one kind of business and 300 in all. Beyond it the answer is `429` with the code `PRACTICE_LIMIT`, or `PRACTICE_LIMIT_TRADE` when another kind of business still answers. `?trade=ca_tax`, or the key of another trade, asks the example of that trade instead. The records are kept apart from every real account, and nothing done here reaches a voice engine, a phone or a message service. Off with `SITE_EXAMPLE=false` |
 | `POST /api/public/lead` `{name, phone, business, vertical, plan, message, consent: true, callMe}` | Website enquiry. Answers `201` with `{ok, id, calling, message}`. `consent` must be `true`; the consent is recorded for your own account and allows sales calls for seven days. The enquiry is also sent as the event `enquiry.created` when your own account has a `webhookUrl`. `callMe: true` asks for a demo call from your own account's lead follow-up assistant. It is made only when `SITE_DEMO_CALLS=true`, to an Indian mobile, once per number per day, within a daily limit and the calling rules; otherwise `calling` is false and `message` says the team will call; outside the calling hours the answer also has `hours` (`{start, end}`). Five requests a minute per address, thirty a minute in all, and a daily limit for all visitors |

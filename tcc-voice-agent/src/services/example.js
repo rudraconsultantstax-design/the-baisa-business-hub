@@ -10,6 +10,7 @@ import { createCampaign } from './campaigns.js';
 import { analyzeCall } from './analysis.js';
 import * as billing from './billing.js';
 import { VERTICALS } from '../verticals/index.js';
+import { TRADES } from '../verticals/trades/index.js';
 import { dayOf, addDays, momentOf, weekdayOf, hhmm, fromHhmm } from '../util/clock.js';
 import { asSpoken } from '../verticals/say.js';
 import { prevMonth } from '../util/money.js';
@@ -18,13 +19,6 @@ import { log } from '../util/log.js';
 export const PORTAL = 'example-clinic'; // the business whose portal is shown
 export const exampleId = (trade) => (trade && Object.hasOwn(VERTICALS, trade) ? `example-${trade.replaceAll('_', '-')}` : null);
 
-const BUSINESS = {
-  ca_tax: { name: 'Demo Tax Associates', persona: 'Sahayak', city: 'Jaipur', address: 'Demo House, Jaipur', hours: 'Monday to Saturday, 10 am to 7 pm. Closed on Sunday.', services: ['GST registration and returns', 'Income tax returns', 'Replies to tax notices', 'Company and LLP registration'],
-    faqs: [{ q: 'What does GST registration cost?', a: 'The fee is told after a short talk about the business, before any work starts.' }, { q: 'Which papers are needed for an income tax return?', a: 'PAN, Aadhaar, Form 16 or the business figures, and the bank statement of the year.' }] },
-  clinic: { name: 'Demo Dental Clinic', persona: 'Aarogya', city: 'Jaipur', address: 'Demo House, near the metro station, Jaipur', hours: 'Monday to Saturday, 10 am to 2 pm and 5 pm to 9 pm. Closed on Sunday.', services: ['Check-up and cleaning', 'Root canal treatment', 'Braces and aligners', 'Tooth removal', 'Dental implants'],
-    prices: [{ item: 'Check-up', price: '₹300' }, { item: 'Cleaning', price: 'from ₹1,200' }, { item: 'Root canal treatment', price: 'from ₹3,500, told after the check-up' }],
-    faqs: [{ q: 'Do I need an appointment?', a: 'Yes, so that nobody has to wait. Pain and swelling are seen the same day.' }, { q: 'Is there parking?', a: 'Yes, in front of the building.' }, { q: 'Do you treat children?', a: 'Yes, from the age of three.' }] },
-};
 const CLINIC_WEEK = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, d === 'sun' ? [] : [['10:00', '14:00'], ['17:00', '21:00']]]));
 const NAMES = ['Ravi Sharma', 'Meena Kumawat', 'Imran Khan', 'Sunita Meena', 'Rakesh Jain', 'Pooja Agarwal', 'Vikram Singh', 'Kavita Saini', 'Deepak Gupta', 'Farah Naaz', 'Harish Chouhan', 'Anita Verma', 'Mohit Bansal', 'Rekha Sharma', 'Suresh Yadav', 'Neha Mathur', 'Gopal Das', 'Shabnam Ali', 'Arjun Rathore', 'Lata Joshi', 'Manish Soni', 'Geeta Devi', 'Karan Malhotra', 'Priya Nair', 'Dinesh Prajapat', 'Komal Sethi', 'Yash Goyal', 'Usha Rani', 'Nitin Tak', 'Asha Bairwa'];
 // What people ring about. [kind of call, weight, seconds, summary, transcript, more about it]
@@ -119,8 +113,8 @@ async function build(now) {
   const store = openAside(), today = dayOf(now), since = `${prevMonth(prevMonth(prevMonth(today.slice(0, 7))))}-04T05:00:00.000Z`;
   try {
     await inStore(store, async () => {
-      for (const v of Object.values(VERTICALS)) {
-        const b = BUSINESS[v.key] || {}, name = b.name || v.demo.brand;
+      for (const { vertical: v, business: b } of TRADES) {
+        const name = b.name || v.demo.brand;
         await createClient({ id: exampleId(v.key), name, vertical: v.key, tier: 'growth', status: 'active', profile: { businessName: name, persona: b.persona || v.persona, city: b.city || 'Jaipur', address: b.address || '', hours: b.hours || 'Monday to Saturday, 10 am to 7 pm. Closed on Sunday.', ...(b.services ? { services: b.services } : {}), ...(b.prices ? { prices: b.prices } : {}), ...(b.faqs ? { faqs: b.faqs } : {}) } }, 'example');
         await db.patch('clients', exampleId(v.key), { createdAt: since, activatedAt: since });
         await updateClient(exampleId(v.key), { diary: { on: true, ...(v.key === 'clinic' ? { week: CLINIC_WEEK } : {}) } }, 'example').catch(() => {});

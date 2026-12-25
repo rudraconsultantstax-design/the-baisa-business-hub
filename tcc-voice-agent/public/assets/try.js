@@ -1,14 +1,6 @@
 // "Talk to it now" on the website: a real conversation with the assistant of an example business, by typing or speaking.
 // The answers and the message at the end are worked out by the server exactly as on a practice call in the portal
 // (services/practice.js). The voice and the listening are the browser's own, borrowed from practice.js when needed.
-const OPEN = {
-  clinic: ['Root canal ka kitna kharcha hai?', 'Do din se daant mein dard hai. Kal subah aa sakta hoon?', 'Kya clinic Sunday ko khula hai?'],
-  ca_tax: ['GST registration karwana hai, kaunse papers lagenge?', 'Income tax ka notice aaya hai, kal tak jawab dena hai', 'ITR bharne ki fees kitni hai?'],
-  ecommerce: ['Mera order abhi tak nahi aaya', 'Saree pasand nahi aayi, wapas ho sakti hai?', 'Cash on delivery milega?'],
-  real_estate: ['2 BHK flat dekhna hai, budget 45 lakh', 'Sunday ko site visit ho sakti hai?', 'Kiraye par dukaan chahiye'],
-  education: ['NEET ke batch kab shuru honge?', 'Kya demo class mil sakti hai?', 'Fees kitni hai?'],
-  nbfc: ['Business loan chahiye, kaise milega?', 'Gold loan ke liye kya chahiye?', 'Kisi se baat karwa dijiye'],
-};
 const NEXT = ['Kal subah ka time mil jaayega?', 'Mera naam Ravi Sharma hai', 'Haan, theek hai', 'Shaam ko call karwa dijiye', 'Bas itna hi, dhanyavaad'];
 const MOST = 12; // lines a visitor can say in one test: the allowance of the day is shared by everybody who tries
 const AGENT = 'receptionist';
@@ -37,7 +29,8 @@ async function send(path, trade, body) {
   throw new Error(r.status === 429 || /^AI_(BUSY|TIMEOUT|DOWN|UNUSABLE)$/.test(j.code || '') ? 'busy' : 'broken');
 }
 
-export async function mountTry({ root, t, el, icon, hindiTime, trades, trade, onTrade }) {
+export async function mountTry({ root, t, el, icon, hindiTime, foldable, trades, trade, onTrade }) {
+  const firstLines = () => { const own = trades.find((x) => x.key === trade)?.open; return own?.length ? own : NEXT.slice(0, 3); };
   const known = {};
   async function about(key) {
     if (known[key]) return known[key];
@@ -110,7 +103,7 @@ export async function mountTry({ root, t, el, icon, hindiTime, trades, trade, on
     });
     side.replaceChildren(
       el('div', { className: 'sec-head' }, el('h2', { textContent: t('Talk to it now') }), el('p', { textContent: t('Be the customer who rings. No sign-up, no phone needed. At the end you see the message your front desk would have received.') })),
-      el('span', { className: 'lab', id: 'try-lab', textContent: t('You are ringing') }), picks);
+      el('span', { className: 'lab', id: 'try-lab', textContent: t('You are ringing') }), el('div', {}, picks, foldable(picks, trades.length)));
     plain.textContent = `${Ear ? t('If you speak, your browser sends the sound to its maker for recognition.') + ' ' : ''}${t('Nothing is saved here. The voice is the one of your browser; real calls have a different one.')}`;
   }
   async function change(key) {
@@ -129,7 +122,7 @@ export async function mountTry({ root, t, el, icon, hindiTime, trades, trade, on
     phone.replaceChildren(el('div', { className: 'start' }, ...(why ? [el('p', { textContent: t(PROBLEM[why]) }), toForm()] : [
       el('p', { className: 'hello' }, el('b', { textContent: t('{name} answers', { name: t(who.name) }) }), who.hello),
       button(t('Start the call'), () => begin(), 'btn green', icon('phone')),
-      el('span', { className: 'muted', textContent: t('Or start with one of these:') }), ready(OPEN[trade] || NEXT.slice(0, 3), (s) => begin(s)),
+      el('span', { className: 'muted', textContent: t('Or start with one of these:') }), ready(firstLines(), (s) => begin(s)),
       el('p', { className: 'test', textContent: t('This is a test with an example business. What you type or say goes to an AI service, so use made-up names and details.') })])));
   }
 
@@ -161,7 +154,7 @@ export async function mountTry({ root, t, el, icon, hindiTime, trades, trade, on
     }
     function offer() {
       if (me.over) return;
-      if (!me.said) return offers.replaceChildren(ready(OPEN[trade] || NEXT.slice(0, 3), user));
+      if (!me.said) return offers.replaceChildren(ready(firstLines(), user));
       offers.replaceChildren(ready(NEXT.filter((s) => !me.used.has(t(s))).slice(0, 3), user)); for (const b of offers.querySelectorAll('button')) b.disabled = me.phase === 'thinking';
     }
     function turn() {

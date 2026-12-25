@@ -19,7 +19,7 @@ From signed agreement to first live call. The steps in the console take under an
 | A number for callbacks that callers may be told | What the assistant says when somebody wants to ring back |
 | If callers may be connected to a person during the call: that person's number, and the hours | Bolna only, Indian numbers only. Without it the assistant takes a message |
 | The number callers should dial, or that calls should come from | Telephony set-up |
-| For sales calls only: DLT entity ID and 140-series header; a phone number of the 140 series (`+91140…`) that these calls go out from; how consent is collected | Without both DLT details, without such a number, and without consent for each person, sales calls are refused |
+| For sales calls only: DLT entity ID and 140-series header; a second phone number, of the 140 series (`+91140…`), that only these calls go out from; how consent is collected | Without both DLT details, without such a number, and without consent for each person, sales calls are refused |
 | If the client is a bank or another lender: which of its calls you are to make, and whether it has a number of the 1600 series | Read [COMPLIANCE.md](COMPLIANCE.md#banks-lenders-and-insurers-the-1600-series) before you say yes to outgoing calls |
 | Signed service agreement | [Template](legal/SERVICE-AGREEMENT-TEMPLATE.md), reviewed by your advocate |
 

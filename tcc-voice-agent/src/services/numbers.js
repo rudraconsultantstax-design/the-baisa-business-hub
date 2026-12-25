@@ -14,6 +14,7 @@ import { audit } from './audit.js';
 import { log } from '../util/log.js';
 import { cfg } from '../config/env.js';
 import { normalizePhone } from '../util/ids.js';
+import { isSalesNumber } from './compliance.js';
 
 const RECEPTIONIST = 'receptionist';
 const refuse = (status, error) => ({ ok: false, status, error });
@@ -27,7 +28,7 @@ const inTurn = (fn) => { const run = line.then(fn); line = run.catch(() => {}); 
 
 // The client a number belongs to: by our own records first, then by the assistant Bolna says answers it.
 async function holder(n, clients) {
-  const own = clients.find((c) => c.phoneLine?.id === n.id) || clients.find((c) => c.fromNumber === n.number);
+  const own = clients.find((c) => c.phoneLine?.id === n.id) || clients.find((c) => c.fromNumber === n.number || c.salesNumber === n.number);
   if (own) return own;
   const agent = await findAgentByEngineId('bolna', n.agentId);
   return agent ? clients.find((c) => c.id === agent.clientId) || null : null;
@@ -113,6 +114,7 @@ export const connectNumber = (clientId, numberId, actor) => inTurn(async () => {
   let list; try { list = await bolna.listNumbers(); } catch (e) { return failed('the phone numbers could not be read', e); }
   const n = list.find((x) => x.id === numberId.trim());
   if (!n) return refuse(404, 'That phone number is not in the Bolna account any more. Load the list again and choose another one.');
+  if (isSalesNumber(n.number)) return refuse(400, `${n.number} is of the 140 series. Such a number can only make sales calls, nobody can ring it, so no receptionist can answer it. Enter it as the number for sales calls under "More", "Edit details" of ${client.name}.`);
   const other = await holder(n, (await listClients()).filter((c) => c.id !== client.id));
   if (other) return refuse(409, `${n.number} already belongs to ${other.name}. Disconnect it there first.`);
   const have = client.phoneLine;

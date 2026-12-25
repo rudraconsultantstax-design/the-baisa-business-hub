@@ -94,12 +94,12 @@ export const STILL_INTERESTED = 'Still interested, no time agreed: please ring t
 const PLAIN_TOMORROW = /^(?:(?:call |ring )?(?:me )?(?:back )?tomorrow|kal|कल|next day|agle din)\W*$/i;
 /** "Ring me this evening": a time the dialer does not keep by itself. A plain "tomorrow" it does. */
 export const namedTime = (v) => told(v) && !PLAIN_TOMORROW.test(String(v).trim());
-const NOT_CONFIRMED = { appointment: 'Did not confirm the appointment: may not be coming', site_visit: 'Did not confirm the visit: may not be coming', cod_confirm: 'Did not confirm the order' };
+const NOT_CONFIRMED = { appointment: 'Did not confirm the appointment: may not be coming', site_visit: 'Did not confirm the visit: may not be coming', booking_confirm: 'Did not confirm the booking: may not be coming', pickup_confirm: 'Did not confirm the pickup: the goods may not be ready', cod_confirm: 'Did not confirm the order' };
 function toDo(f, agentKey, outcome) {
   const cancel = truthy(f.wants_cancel) || (agentKey === 'cod_confirm' && !truthy(f.order_confirmed) && told(f.cancel_reason));
   const time = told(f.preferred_time) ? ` (${say(f.preferred_time)})` : '';
   const open = NOT_CONFIRMED[agentKey] && !cancel && outcome !== 'callback' && !given(f.new_preferred_time) && denied(agentKey === 'cod_confirm' ? f.order_confirmed : f.confirmed);
-  const thing = agentKey === 'appointment' ? 'appointment' : agentKey === 'site_visit' ? 'visit' : 'order';
+  const thing = agentKey === 'appointment' ? 'appointment' : agentKey === 'site_visit' ? 'visit' : agentKey === 'booking_confirm' ? 'booking' : agentKey === 'pickup_confirm' ? 'pickup' : 'order';
   const noted = told(f.note) ? say(f.note) : '';
   return [
     open ? NOT_CONFIRMED[agentKey] : null,
@@ -108,6 +108,7 @@ function toDo(f, agentKey, outcome) {
     agentKey === 'feedback' && Number(f.rating) === 3 && told(f.comment) ? `Not fully happy, 3 of 5 (${say(f.comment)})` : null,
     agentKey === 'cart_recovery' && told(f.blocker) && outcome !== 'not_interested' ? `Stopped at the order (${say(f.blocker)})` : null,
     agentKey === 'ndr_resolution' && noted ? `About the failed delivery: ${noted}` : null,
+    ['pickup_confirm', 'booking_confirm'].includes(agentKey) && !cancel && noted ? `About the ${thing}: ${noted}` : null,
     told(f.ready_by) ? `Documents promised by ${say(f.ready_by)}` : null,
     SEEKS.includes(agentKey) && outcome === 'enquiry' && (truthy(f.still_interested) || truthy(f.interest_confirmed)) && ![f.callback_time, f.preferred_time, f.to_send].some(told) && !/think|sochkar|soch kar|सोच/i.test(String(f.objection || '')) ? STILL_INTERESTED : null,
     !cancel && told(f.redelivery_day) ? `Wants the delivery on another day (${say(f.redelivery_day)})` : null,

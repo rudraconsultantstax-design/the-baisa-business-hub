@@ -400,14 +400,14 @@ test('GET /api/admin/setup: a new installation says what is left, in full senten
   const env = await boot(); t.after(env.close); resetRateLimits();
   assert.equal((await env.get('/api/admin/setup')).status, 401);
   const { json: r } = await env.get('/api/admin/setup', ADMIN);
-  assert.equal(r.total, 15); assert.equal(r.items.length, 15); assert.equal(r.done, r.items.filter((i) => i.state === 'done').length);
-  assert.deepEqual(states(r), { address: 'todo', storage: 'done', engine: 'todo', live: 'todo', assistants: 'waiting', number: 'todo', facts: 'todo', practice: 'todo', alerts: 'todo', client_messages: 'todo', backup: 'todo', gstin: 'done', contact: 'todo', sales: 'optional', first_call: 'waiting' });
+  assert.equal(r.total, 16); assert.equal(r.items.length, 16); assert.equal(r.done, r.items.filter((i) => i.state === 'done').length);
+  assert.deepEqual(states(r), { address: 'todo', storage: 'done', engine: 'todo', live: 'todo', assistants: 'waiting', number: 'todo', facts: 'todo', practice: 'todo', alerts: 'todo', client_messages: 'todo', backup: 'todo', gstin: 'done', contact: 'todo', declared: 'todo', sales: 'optional', first_call: 'waiting' });
   for (const i of r.items) {
     assert.deepEqual(Object.keys(i), ['key', 'title', 'state', 'detail', 'how', 'who']); assert.ok(['you', 'us'].includes(i.who)); assert.match(i.detail, /[.!]$/, i.key);
     if (i.state === 'done') assert.equal(i.how, ''); else assert.match(i.how, /\.$/, `${i.key} says what to do`);
   }
   const by = Object.fromEntries(r.items.map((i) => [i.key, i]));
-  assert.match(by.number.how, /verify your own mobile once in Bolna, and calls to it work without a number/); assert.match(by.sales.detail, /tell your telecom company beforehand that you make automated calls/);
+  assert.match(by.number.how, /verify your own mobile once in Bolna, and calls to it work without a number/); assert.match(by.declared.detail, /reminders too.*treated as spam/); assert.match(by.declared.how, /declare your automated calls/);
   assert.match(by.facts.detail, /address.*only a sample.*person can be reached|address.*only a sample/s); assert.match(by.facts.detail, /5 more of the questions/);
 });
 
@@ -417,7 +417,7 @@ test('the checklist follows the real state, entry by entry, up to all done', asy
   await withEnv({ ...LIVE, ...keys, SLACK_WEBHOOK_URL: undefined, TEAM_ALERT_URL: undefined, TEAM_ALERT_KEY: undefined, BOLNA_FROM_NUMBER: '+911414000000' }, () => withAccount({ ok: true, balanceUsd: 7.6, maxCalls: 2 }, () => outside(() => ({}), async () => {
     const look = async (now) => { const r = await setup.checklist(now ? { now } : {}); return { ...r, s: states(r), by: Object.fromEntries(r.items.map((i) => [i.key, i])) }; };
     let r = await look();
-    assert.deepEqual(r.s, { address: 'done', storage: 'done', engine: 'done', live: 'done', assistants: 'todo', number: 'done', facts: 'todo', practice: 'done', alerts: 'todo', client_messages: 'todo', backup: 'todo', gstin: 'done', contact: 'todo', sales: 'optional', first_call: 'waiting' });
+    assert.deepEqual(r.s, { address: 'done', storage: 'done', engine: 'done', live: 'done', assistants: 'todo', number: 'done', facts: 'todo', practice: 'done', alerts: 'todo', client_messages: 'todo', backup: 'todo', gstin: 'done', contact: 'todo', declared: 'todo', sales: 'optional', first_call: 'waiting' });
     assert.match(r.by.engine.detail, /Credit left: \$7\.60.*trial account/); assert.match(r.by.alerts.detail, /set up for Telegram, but nothing has been delivered yet/);
 
     await db.patch('clients', 'tcc', { profile: { ...(await db.get('clients', 'tcc')).profile, ...FACTS } }); assert.equal((await look()).s.facts, 'done');
@@ -433,8 +433,10 @@ test('the checklist follows the real state, entry by entry, up to all done', asy
     assert.equal((await look()).s.first_call, 'waiting', 'sample calls, practice calls and other clients do not count');
     await db.put('calls', 'bolna:r1', { clientId: 'tcc', callId: 'r1', direction: 'inbound', status: 'completed', at: '2026-12-02T06:00:00.000Z' });
     assert.equal((await look()).s.first_call, 'done'); await db.del('calls', 'bolna:r1'); assert.equal((await look()).s.first_call, 'done', 'once it has happened it has happened');
-    await db.patch('clients', 'tcc', { dlt: { entityId: '110100', promoHeader: '140123' } }); r = await look(); assert.equal(r.s.sales, 'todo'); assert.match(r.by.sales.detail, /go out from \+911414000000, which is not of the 140 series.*telecom company/); assert.match(r.by.sales.how, /begins with \+91140/);
-    await db.patch('clients', 'tcc', { fromNumber: '+911401234567' }); r = await look(); assert.equal(r.s.sales, 'done'); assert.match(r.by.sales.detail, /\(110100\) is saved\..*telecom company/);
+    await db.patch('clients', 'tcc', { dlt: { entityId: '110100', promoHeader: '140123' } }); r = await look(); assert.equal(r.s.sales, 'todo'); assert.match(r.by.sales.detail, /go out from \+911414000000, which is not of the 140 series/); assert.match(r.by.sales.how, /begins with \+91140/);
+    await db.patch('clients', 'tcc', { fromNumber: '+911401234567' }); r = await look(); assert.equal(r.s.sales, 'done'); assert.match(r.by.sales.detail, /\(110100\) is saved\..*reminders go out from \+911401234567 too.*for sales calls only/);
+    await db.patch('clients', 'tcc', { fromNumber: '+911414000000', salesNumber: '+911401234567' }); r = await look(); assert.equal(r.s.sales, 'done'); assert.match(r.by.sales.detail, /is saved\.$/);
+    await db.patch('clients', 'tcc', { dlt: { entityId: '110100', promoHeader: '140123', declaredOn: '2026-12-28' } }); r = await look(); assert.equal(r.s.declared, 'done'); assert.match(r.by.declared.detail, /Declared on 28 December 2026\./);
     await withEnv({ SELLER_GSTIN: '' }, async () => assert.equal((await look()).s.gstin, 'todo'));
     const all = JSON.stringify(r); for (const secret of [...Object.values(keys), TOKEN]) assert.ok(!all.includes(secret), 'no key is ever shown');
   })));

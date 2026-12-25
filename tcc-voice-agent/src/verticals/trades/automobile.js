@@ -1,0 +1,66 @@
+// Car and two-wheeler dealers, used cars, workshops, electric vehicles.
+// What each field is for stands in index.js. The example business is invented.
+export const vertical = {
+  demo: { brand: 'Demo Motors', agent: 'booking_confirm', vars: { customer_name: 'Vikas', booking: 'car service', date: '12 August', time: '11' } },
+  key: 'automobile',
+  short: 'Car dealer',
+  label: 'Car & Bike Dealers / Workshops / EV',
+  persona: 'Pawan',
+  personaHi: 'पवन',
+  voice: 'male',
+  about: 'a dealer and workshop for cars and two-wheelers (new, used, electric, service, repairs, parts)',
+  terms: { customer: 'customer', payment: 'bill', appointment: 'test drive or workshop visit' },
+  words: ['on-road price', 'ex-showroom', 'test drive', 'exchange', 'EMI', 'down payment', 'RC', 'servicing', 'insurance claim', 'cashless', 'surveyor', 'denting painting', 'wheel alignment', 'CNG', 'EV', 'mileage', 'number plate', 'breakdown'],
+  promise: 'say which warranty the business facts name and that its paper says what is covered; when they name none, that the team tells them',
+  step: 'a time for the test drive, or for bringing the vehicle to the workshop.',
+  choice: { hi: '"सुबह आना ठीक रहेगा, या दोपहर में?"', en: '"a visit in the morning, or in the afternoon?"' },
+  asks: { hi: 'कौन सी गाड़ी है?', en: 'Which vehicle is it?' },
+  free: { hi: 'test drive free है', en: 'the test drive is free', label: 'The test drive is free' },
+  needs: [
+    'A new car or bike: the on-road price first, if the facts name that model, then <<"रोज़ कितने kilometre चलना होता है?"|"How many kilometres do you drive a day?">>: that decides between petrol, CNG and electric. Then the test drive.',
+    'An old one to exchange or sell: ask which model and year it is. What it brings is said only after it has been looked at.',
+    'A loan or an EMI: ask how much they want to pay down. The bank decides.',
+    'Service or a repair: <<"अब तक कितने kilometre चली है?"|"How many kilometres has it run so far?">> Then the price and a time.',
+    '"Is my car ready?", a claim or a part: ask for the car number, for a part the model and year. You cannot see it, so never "it is ready": the team looks and calls back.',
+    'Stuck on the road: <<"आप ठीक हैं? गाड़ी side में लगी है?"|"Are you all right? Is the car off the road?">> Then where they are. Note it as urgent, and name no time for the help.',
+  ],
+  agents: ['receptionist', 'booking_confirm', 'lead_qualify', 'payment_reminder', 'feedback', 'reactivation'],
+  noFees: 'Never quote a price on the call: say the team will send the on-road price or the estimate on WhatsApp.',
+  fees: ' With a new vehicle say whether it is the on-road or the ex-showroom price.',
+  rules: [
+    'Never promise a loan, an EMI, an exchange price, a delivery date, or that an insurer pays. Of a used car never say "no accident": its check report shows that.',
+    'If somebody is hurt or the vehicle burns or smokes: tell them to get away from it and call 112 at once, and say nothing else. Brakes or steering not right: ask them not to drive it. No repair advice.',
+    'Never say that the insurance must be bought here. No new vehicle is handed over before it is registered.',
+  ],
+  sampleServices: ['New cars and two-wheelers', 'Used vehicles and exchange', 'Test drives', 'Service and repairs', 'Insurance claim repairs', 'Spare parts'],
+  sampleFaqs: [{ q: 'Can I take a test drive?', a: 'Yes. Please bring your driving licence; the team confirms the time.' }],
+};
+
+export const business = {
+  name: 'Demo Motors',
+  persona: 'Pawan',
+  city: 'Jaipur',
+  address: 'Demo House, on the bypass road, Jaipur',
+  hours: 'Monday to Saturday, 10 am to 7 pm. Closed on Sunday. Breakdown help every day, 8 am to 10 pm.',
+  services: ['New petrol, CNG and electric cars', 'Checked used cars', 'Exchange of old cars', 'Service and repair of all brands', 'Denting, painting, insurance claim repairs', 'Spare parts', 'Breakdown help and towing'],
+  prices: [
+    { item: 'Demo One, small petrol car', price: 'from 6.9 lakh rupees on-road', note: 'Ex-showroom from 5.9 lakh rupees' },
+    { item: 'Demo Seven, 7-seater, petrol or CNG', price: 'from 12.4 lakh rupees on-road' },
+    { item: 'Demo Volt, electric car', price: 'from 13.5 lakh rupees on-road', note: '250 km on one charge, 7 hours to charge at home' },
+    { item: 'Used cars', price: '2.5 to 9 lakh rupees' },
+    { item: 'Full service', price: '₹3,500 for a small car, ₹6,000 for an SUV', note: 'Oil, filters and GST included' },
+    { item: 'Wheel alignment and balancing', price: '₹1,200' },
+    { item: 'AC service with gas', price: 'from ₹1,800' },
+    { item: 'Towing within Jaipur', price: '₹1,500' },
+  ],
+  faqs: [
+    { q: 'What is in the on-road price?', a: 'Road tax, registration, number plate, and insurance, which you may buy elsewhere. No handling charge.' },
+    { q: 'What do I get for my old car?', a: 'We look at it for free. The written price holds for 7 days. Bring the RC.' },
+    { q: 'Is there a loan?', a: 'Yes, through several banks. The bank decides.' },
+    { q: 'How long does a service take?', a: 'Usually a day. Free pick-up and drop within 10 km.' },
+    { q: 'Is there a warranty?', a: 'Used cars: 6 months, engine and gearbox. Electric: 8 years, battery.' },
+    { q: 'Is an accident repaired on insurance?', a: 'Yes, cashless with most insurers. Tell the insurer first; work begins after their survey.' },
+    { q: 'What do I bring for a test drive?', a: 'Your driving licence. It is free.' },
+  ],
+};
+export const open = ['7-seater ka on-road price kya hai?', 'Car ki service karwani hai, kitna kharcha aayega?', 'Meri gaadi raaste mein band ho gayi hai'];
