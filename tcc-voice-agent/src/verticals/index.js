@@ -412,7 +412,7 @@ export function buildAgentSpec(client, key) {
     CHECK_FACTS(lang),
     sells ? askOnce(lang, offers) : serviceTrouble(lang),
     who && SECRET(lang),
-    whichLanguage(lang, sells),
+    whichLanguage(lang, sells && offers),
   ].filter(Boolean).join('\n');
 
   return {

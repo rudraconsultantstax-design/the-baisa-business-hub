@@ -42,17 +42,19 @@ export const howYouWin = (lang, { step, choice }) => { const t = tone(lang); ret
 // keeps to. As rules it was not followed: in seven test calls about a GST number the case was asked two to four times,
 // and nobody was ever asked when to ring back. `asks`: the trade's own question, which must not come twice.
 // Never "the team calls you tomorrow morning" as a last sentence: examples are copied, and the team confirms the time.
+// One language in one block: with the English words in brackets behind the Hindi ones an English caller got six Hindi
+// answers out of six. What English callers hear stands at the very end, with whichLanguage (speech.js).
 export const askOnce = (lang, { choice, asks, free, books, link }) => {
-  const en = lang === 'english', say = (hi, eng) => (en ? `"${eng}"` : `"${hi}" (in English: "${eng}")`), next = en ? choice.en : `${choice.hi} (in English: ${choice.en})`, step = link ? 'the link' : 'a time';
+  const en = lang === 'english', say = (hi, eng) => `"${en ? eng : hi}"`, next = en ? choice.en : choice.hi, step = link ? 'the link' : 'a time';
   const send = `- "Yes, send it", and you have no name yet, gets ${say('ठीक है। आपका नाम?', 'Fine. May I have your name?')}`;
   const last = books ? ['- They name a day or a time: look into the diary and offer the free times. Is the time they wanted taken? Say so first.', '- Their name: go on as APPOINTMENTS says. Once it is booked, no question any more.']
     : link ? [send, '- Their name: thank them and say what the team sends. No question after that, and never ask for the name again.']
-      : [send, `- A time: "Monday ग्यारह बजे" gets ${say('ठीक है, Monday ग्यारह बजे। आपका नाम?', 'Fine, Monday at eleven. May I have your name?')}`, `- Their name: "रवि" gets ${say('ठीक है रवि जी, लिख लिया। Team समय confirm कर देगी।', 'Thank you, Ravi, I have noted it. The team will confirm the time.')} No question after that, and never ask for the name again.`];
-  return `HOW YOUR REPLY ENDS. Look at the caller's last words:
+      : [send, `- A time: ${say('Monday ग्यारह बजे', 'Monday at eleven')} gets ${say('ठीक है, Monday ग्यारह बजे। आपका नाम?', 'Fine, Monday at eleven. May I have your name?')}`, `- Their name: ${say('रवि', 'Ravi')} gets ${say('ठीक है रवि जी, लिख लिया। Team समय confirm कर देगी।', 'Thank you, Ravi, I have noted it. The team will confirm the time.')} No question after that, and never ask for the name again.`];
+  return `HOW YOUR REPLY ENDS. Look at the caller's last words${en ? '' : ' (shown in Hindi; what somebody who speaks English hears stands under WHICH LANGUAGE)'}:
 - Their first wish: end with your question about their case. A second one only when they answered the first. A question they passed over is gone for the whole call, in other words too.
 - Any question after that (price, papers, days, somebody cheaper), or "send it": the answer, then ${step}: ${next}.${free ? ` The first time you offer it, say that it is free: ${say(free.hi, free.en)}.` : ''} RIGHT: "how much is it?" gets the price, then ${step}. WRONG: the price, then ${say(asks.hi, asks.en)} again, or the same in other words.
 - They passed over ${step} twice: only the answer, no question.
-${last.join('\n')}`.replace(en ? /"Monday ग्यारह बजे"/ : /$^/, '"Monday at eleven"').replace(en ? /"रवि"/ : /$^/, '"Ravi"');
+${last.join('\n')}`;
 };
 
 const PROMISE = 'honestly say that nobody can, then what the business facts do promise';

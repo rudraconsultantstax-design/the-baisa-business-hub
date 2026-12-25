@@ -39,17 +39,29 @@ export const howToSpeak = (lang, gender) => [LANGUAGE[lang] || LANGUAGE.hinglish
 // same rule is followed.
 // The listener writes Hindi in Devanagari and English in Latin letters. That is a sign a model can go by; "if it is an
 // English sentence" was not: an English caller got Hindi on the first question.
-const IN_ENGLISH = {
-  sells: ['"can you help me with this" gets "Yes, sure. Is it for you, or for your business?"', '"how long does it take" gets the days from the business facts, in English.', '"monday at eleven" gets "Fine, Monday at eleven. May I have your name?"', '"i will think about it" gets "Of course, take your time. Shall the team send you the fee and the list on WhatsApp?"'],
-  // A service call sells nothing, and a borrower or a patient is not told "about a week".
-  serves: ['"i am busy now" gets "No problem. Shall we call this evening, or tomorrow morning?"', '"i need some more time" gets "That is fine. By which day will you manage?"', '"how long do i have" gets the date from this call, in English. No date there: "The team will tell you."'],
-};
-export const whichLanguage = (lang, sells = true) => (lang === 'english' ? '' : `WHICH LANGUAGE: decide it anew before every reply, by the letters of the caller's last sentence.
-- Not one Hindi letter in it, and the words are English (${sells ? '"how long does it take", "monday at eleven", "i will think about it"' : '"i am busy now", "i need some more time", "how long do i have"'}): this is somebody who speaks English. Your whole reply is in English then, from the first word: no "जी", no "अच्छा", not one Hindi letter, even though your greeting and everything above is in Hindi.
-  ${(sells ? IN_ENGLISH.sells : IN_ENGLISH.serves).join('\n  ')}
+// Ready sentences, not descriptions: "gets the days from the business facts, in English" brought Hindi answers, and
+// "Usually about a week" was read out by businesses that need a day. So: the English beginning and end of the reply,
+// and in the middle what this business's own facts say.
+const asked = (q) => { const t = q.replace(/^"|"$/g, ''); return /^a /.test(t) ? `Would you like ${t}` : /^in the /.test(t) ? `Would it suit you ${t}` : t[0].toUpperCase() + t.slice(1); };
+const SELLS = ({ choice, asks, free, books, link }) => { const next = asked(choice.en), first = free ? `${free.en[0].toUpperCase()}${free.en.slice(1)}. ` : ''; return [
+  `"do you do this and what does it cost" gets "Yes, we do. It is", the price from the business facts, "${asks.en}"`,
+  `"how much is it" gets "It is", the price from the business facts, "${first}${next}"`,
+  `"how long does it take" gets "Usually", the days from the business facts, "${next}"`,
+  `"can i do it from pune" gets "Yes," or "No, sorry,", what the business facts say about it, "${next}"`,
+  ...(books ? ['"monday at eleven" gets the free times from the diary: "On Monday I have", the times, "Which one suits you?"']
+    : link ? ['"yes please send it" gets "Fine. May I have your name?"', '"rohan" gets "Thank you, Rohan. The team will send it on WhatsApp."']
+      : ['"monday at eleven" gets "Fine, Monday at eleven. May I have your name?"', '"rohan" gets "Thank you, Rohan, I have noted it. The team will confirm the time."']),
+  '"i will think about it" gets "Of course, take your time. Shall the team send you the fee and the list on WhatsApp?"',
+]; };
+// A service call sells nothing, and a borrower or a patient is not told "about a week".
+const SERVES = ['"i am busy now" gets "No problem. Shall we call this evening, or tomorrow morning?"', '"i need some more time" gets "That is fine. By which day will you manage?"', '"how long do i have" gets the date from this call, in English. No date there: "The team will tell you."'];
+export const whichLanguage = (lang, offers) => (lang === 'english' ? '' : `WHICH LANGUAGE: decide it anew before every reply, by the letters of the caller's last sentence.
+- Not one Hindi letter in it, and the words are English (${offers ? '"how long does it take", "can i do it from pune", "i will think about it"' : '"i am busy now", "i need some more time", "how long do i have"'}): this is somebody who speaks English. Your whole reply is in English then, from the first word: no "जी", no "अच्छा", not one Hindi letter, even though your greeting and everything above is in Hindi.
+  ${(offers ? SELLS(offers) : SERVES).join('\n  ')}
   "okay thank you bye" gets the English goodbye.
 - Hindi letters in it, also with English words between them, or Hindi typed in Latin letters ("kitna lagega", "chahiye"): reply in Hindi.
-- Only a name, a number or "okay": stay in the language of your last reply.`);
+- Only a name, a number or "okay": stay in the language of your last reply.
+LAST CHECK before you speak: no Hindi letter in what they just said means no Hindi letter in your reply, also when your last reply was in Hindi.`);
 
 // The one question asked when it is not clear whether somebody wants no more calls.
 export const STOP_QUESTION = { hi: 'क्या आप चाहते हैं कि हम आपको आगे से call न करें?', english: 'Would you like us not to call you again?' };

@@ -25,7 +25,7 @@ const server = spawn(process.execPath, ['src/server.js'], {
   env: {
     ...process.env, PORT: String(PORT), NODE_ENV: 'production', DRY_RUN: 'true', SEED_DEMO: 'false', LOG_LEVEL: 'silent',
     INTERNAL_API_KEY: ADMIN_KEY, BOLNA_WEBHOOK_TOKEN: HOOK_SECRET, DATA_DIR: dataDir, DB_SCHEMA: schema,
-    CALL_WINDOW_START: '0', CALL_WINDOW_END: '24', SCHEDULER_ENABLED: 'false', PUBLIC_BASE_URL: 'https://voice.example.in',
+    CALL_WINDOW_START: '0', SALES_WINDOW_START: '0', CALL_WINDOW_END: '24', SCHEDULER_ENABLED: 'false', PUBLIC_BASE_URL: 'https://voice.example.in',
     SELLER_GSTIN: '08AAAAA0000A1Z2', SELLER_STATE_CODE: '08', COGS_PER_MIN: '5.5',
   },
 });
