@@ -17,7 +17,7 @@ jobs:
       run:
         working-directory: tcc-voice-agent
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -46,7 +46,7 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://tcc:tcc@localhost:5432/tcc_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -66,7 +66,7 @@ jobs:
       run:
         working-directory: tcc-voice-agent
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build and start the stack
         run: |
           printf 'POSTGRES_PASSWORD=citest123\nINTERNAL_API_KEY=ci-admin-key-0123456789abcdef\nBOLNA_WEBHOOK_TOKEN=ci-hook-token-0123456789abcdef\nPUBLIC_BASE_URL=https://voice.example.in\nDRY_RUN=true\n' > .env
