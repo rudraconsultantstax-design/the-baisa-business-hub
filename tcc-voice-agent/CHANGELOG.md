@@ -4,6 +4,7 @@
 
 - Somebody who has already named the flat, the bill or the booking is asked at once when the team may call, not for the name again.
 - The assistant no longer says "I will find out right now", "everything is included", or "no, we have nothing there": it can know none of that.
+- After a new version is installed, the message "assistants are from an earlier version" goes to the team only if they have not been updated within half an hour.
 
 ## v3.2.1 — Better answers to complaints, haggling and "is that sure?"
 

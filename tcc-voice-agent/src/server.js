@@ -52,8 +52,12 @@ const server = app.listen(cfg.port, cfg.host, async (err) => {
   if (suppressionWarning()) console.warn(`⚠️  ${suppressionWarning()}\n`);
   if (oldModelWarning()) console.warn(`⚠️  ${oldModelWarning()}\n`);
   if (voiceWarning()) console.warn(`⚠️  ${voiceWarning()}\n`);
-  // After an update of this software: which accounts have assistants on the engine from the version before?
-  findOutdatedAssistants().then((old) => { if (old.length) console.warn(`⚠️  ${old.length} client(s) have assistants from an earlier version on the voice engine. Open each of them in the console and choose "Update assistants".\n`); }).catch(() => { /* storage trouble is reported by whatever needs it next */ });
+  // After an update of this software: which accounts have assistants on the engine from the version before? The log
+  // says it at once. The team is told only if it is still so half an hour later: whoever installs a release updates
+  // the assistants right after it, and three people got a WhatsApp message about it every time.
+  const older = (mark) => findOutdatedAssistants({ mark }).catch(() => []); // storage trouble is reported by whatever needs it next
+  older(false).then((old) => { if (old.length) console.warn(`⚠️  ${old.length} client(s) have assistants from an earlier version on the voice engine. Open each of them in the console and choose "Update assistants".\n`); });
+  setTimeout(() => older(true), 30 * 60e3).unref();
 });
 
 // Shutting down: stop taking requests, let the call being placed finish and be recorded, let the events for
