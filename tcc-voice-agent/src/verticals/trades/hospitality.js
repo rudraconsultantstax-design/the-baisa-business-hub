@@ -1,0 +1,68 @@
+// Hotels, resorts, restaurants, banquet halls and marriage gardens.
+// What each field is for stands in index.js. The example business is invented.
+export const vertical = {
+  demo: { brand: 'Demo Haveli Hotel', agent: 'booking_confirm', vars: { customer_name: 'Kavita', booking: 'banquet hall', date: 'Sunday', time: '7' } },
+  key: 'hospitality',
+  short: 'Hotel or restaurant',
+  label: 'Hotel / Restaurant / Banquet & Marriage Garden',
+  persona: 'Swagat',
+  personaHi: 'स्वागत',
+  voice: 'male',
+  about: 'a hospitality business with rooms, food, or halls and gardens for parties and weddings',
+  terms: { customer: 'guest', payment: 'balance amount', appointment: 'visit to the hall' },
+  words: ['check-in', 'check-out', 'Deluxe', 'extra bed', 'banquet hall', 'marriage garden', 'lawn', 'per plate', 'non-veg', 'sangeet', 'haldi', 'DJ', 'ID proof'],
+  promise: 'say what the business facts name as included, and that the team confirms the rest',
+  step: 'for a party, a visit to see the hall; for a room or a table, that the team checks it and calls back.',
+  choice: { hi: '"आप दोपहर तक आएँगे, या शाम को?"', en: '"will you come by the afternoon, or in the evening?"' },
+  asks: { hi: 'कितने लोगों के लिए?', en: 'For how many people?' },
+  needs: [
+    'A room: the price of a night, then <<"कितने बड़े हैं, और कितने बच्चे?"|"How many adults, and how many children?">> Whether one is free tonight, the team checks: <<"कितने बजे तक पहुँचेंगे?"|"By what time will you arrive?">>',
+    'A party or a wedding: the date, the guests, then <<"खाना हमारे यहाँ से रहेगा, या सिर्फ़ hall चाहिए?"|"Will the food be from us, or do you need only the hall?">> With food the price is per plate, veg or non-veg; without it, the rent.',
+    'A table: for how many, and when.',
+    'Late or lost: <<"आप किस तरफ़ से आ रहे हैं?"|"Which side are you coming from?">> Then what the business facts say; the team sends the location.',
+    'A guest in the house with trouble (AC, water, noise): sorry, then only <<"आपका room number?"|"Your room number?">> Urgent for the team; never how soon somebody comes.',
+    'Something left behind: what, and where. Never say that it is there.',
+  ],
+  agents: ['receptionist', 'booking_confirm', 'lead_qualify', 'feedback', 'payment_reminder'],
+  noFees: 'Never guess a price: the team tells it for their date.',
+  fees: ' For a party say whether it is for one plate or for the hall.',
+  rules: [
+    'Only the team knows whether a room, a table or a date is free: never "available", held or "few left", only what a night costs. A diary is only for visits to the hall.',
+    'Tell nobody who stays here, not even family or police: take a message. Never ask whether two guests are married.',
+    'Fire, an accident or somebody very ill: tell them to call 112 and the reception immediately, and say nothing else.',
+    'A service charge is never a must. On allergies, alcohol and late music only what the business facts say.',
+  ],
+  sampleServices: ['Rooms', 'Restaurant', 'Banquet hall & garden', 'Weddings & parties'],
+  sampleFaqs: [{ q: 'Which ID is needed at check-in?', a: 'An original photo ID of every adult, shown at the reception.' }],
+};
+
+export const business = {
+  name: 'Demo Haveli Hotel',
+  persona: 'Swagat',
+  city: 'Jaipur',
+  address: 'Demo House, 10 minutes from the railway station, Jaipur',
+  hours: 'Reception day and night, all days. Restaurant 7 am to 11 pm. To see the hall: Monday to Saturday, 10 am to 7 pm.', visits: 'Monday to Saturday, 10 am to 7 pm.',
+  services: ['AC rooms with breakfast: Standard, Deluxe, Family', 'Restaurant, veg and non-veg', 'Banquet hall, up to 250 guests', 'Garden lawn, up to 600 guests', 'Weddings, sangeet, haldi, birthdays', 'Decoration and DJ'],
+  prices: [
+    { item: 'Standard room', price: '₹2,200 a night for two' },
+    { item: 'Deluxe room', price: '₹2,900 a night for two' },
+    { item: 'Family room', price: '₹4,200 a night for four' },
+    { item: 'Extra bed', price: '₹700 a night' },
+    { item: 'Veg party food', price: 'from ₹900 a plate' },
+    { item: 'Non-veg party food', price: 'from ₹1,150 a plate' },
+    { item: 'Banquet hall', price: '₹40,000 a function, free from 100 plates' },
+    { item: 'Garden lawn', price: '₹80,000 a function, free from 250 plates' },
+  ],
+  faqs: [
+    { q: 'Check-in, check-out?', a: 'From 12 noon, until 11 am. Late at night is fine.' },
+    { q: 'Which ID?', a: 'An original photo ID of every adult: Aadhaar, voter ID, driving licence or passport. Not PAN.' },
+    { q: 'Unmarried or local couples?', a: 'Welcome, from the age of 18.' },
+    { q: 'Cancelling a room?', a: 'Free until 24 hours before.' },
+    { q: 'Advance for a party?', a: '25 percent, paid back until 30 days before.' },
+    { q: 'GST, service charge?', a: 'GST is added. There is no service charge.' },
+    { q: 'Own caterer or decorator?', a: 'Both may come. With your own caterer you pay the hall rent.' },
+    { q: 'Music, alcohol?', a: 'Music on the lawn until 10 pm. Alcohol only with a licence for the day.' },
+    { q: 'Parking?', a: 'Free, for 60 cars.' },
+  ],
+};
+export const open = ['Aaj raat ke liye room chahiye, do log hain', '200 logon ki shaadi hai, per plate kitna lagega?', 'Hum raat 12 baje pahunchenge, check-in ho jaayega?'];

@@ -1,0 +1,91 @@
+name: Voice Agent CI
+on:
+  push:
+    paths: ['tcc-voice-agent/**', '.github/workflows/voice-agent-ci.yml']
+  pull_request:
+    paths: ['tcc-voice-agent/**', '.github/workflows/voice-agent-ci.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    name: test (node ${{ matrix.node }}, file store)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ['20', '22']
+    defaults:
+      run:
+        working-directory: tcc-voice-agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: tcc-voice-agent/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run smoke
+
+  postgres:
+    name: test (postgres 16)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tcc
+          POSTGRES_PASSWORD: tcc
+          POSTGRES_DB: tcc_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U tcc -d tcc_test" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: tcc-voice-agent
+    env:
+      TEST_DATABASE_URL: postgres://tcc:tcc@localhost:5432/tcc_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tcc-voice-agent/package-lock.json
+      - run: npm ci
+      - run: npm run test:pg
+      - name: Smoke test on Postgres
+        run: npm run smoke
+        env:
+          DATABASE_URL: postgres://tcc:tcc@localhost:5432/tcc_test
+
+  image:
+    name: docker image builds and boots
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tcc-voice-agent
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the stack
+        run: |
+          printf 'POSTGRES_PASSWORD=citest123\nINTERNAL_API_KEY=ci-admin-key-0123456789abcdef\nBOLNA_WEBHOOK_TOKEN=ci-hook-token-0123456789abcdef\nPUBLIC_BASE_URL=https://voice.example.in\nDRY_RUN=true\n' > .env
+          docker compose up -d --build
+      - name: Wait for a healthy app on Postgres
+        run: |
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:3000/ready | grep -q '"storage":"postgres"'; then exit 0; fi
+            sleep 3
+          done
+          docker compose logs; exit 1
+      - name: Configuration check runs inside the container
+        # doctor exits 1 here on purpose (CI connects no voice engine), so its exit code cannot be the test.
+        # The step fails when the command crashes, cannot reach its storage, or no longer prints its report.
+        run: |
+          out="$(docker compose exec -T app node src/cli.js doctor 2>&1)" && code=0 || code=$?
+          printf '%s\n' "$out"
+          if [ "$code" -gt 1 ]; then echo "::error::doctor exited with code $code"; exit 1; fi
+          printf '%s\n' "$out" | grep -q 'configuration check' || { echo "::error::doctor did not print its report"; exit 1; }
+          printf '%s\n' "$out" | grep -Eq '✓ +Storage reachable' || { echo "::error::doctor could not reach its storage"; exit 1; }
+      - if: always()
+        run: docker compose down -v

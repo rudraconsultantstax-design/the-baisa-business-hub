@@ -1,0 +1,66 @@
+// Travel agents, tour operators, cab hire, pilgrimage groups, help with visa papers.
+// What each field is for stands in index.js. The example business is invented.
+export const vertical = {
+  demo: { brand: 'Demo Travels', agent: 'booking_confirm', vars: { customer_name: 'Kavita', booking: 'Udaipur cab', date: 'Sunday', time: '6' } },
+  key: 'travel',
+  short: 'Travel agency',
+  label: 'Travel Agents / Tours / Cab Hire',
+  persona: 'Raahi',
+  personaHi: 'राही',
+  voice: 'female',
+  about: 'a travel business (tours, cabs with driver, pilgrimage groups, visa papers)',
+  terms: { customer: 'traveller', payment: 'trip payment', appointment: 'meeting with the trip planner' },
+  words: ['package', 'per person', 'cab', 'one way', 'round trip', 'outstation', 'tempo traveller', 'Innova', 'sedan', 'pickup', 'toll', 'driver', 'advance', 'cancellation', 'refund', 'visa', 'passport', 'Char Dham', 'darshan'],
+  promise: 'honestly say that nobody can promise a visa, the weather or a darshan, then what the business facts do include',
+  step: 'a call back from the trip planner, or the plan with the price on WhatsApp, sent by the team.',
+  choice: { hi: '"call सुबह ठीक रहेगी, या शाम को?"', en: '"a call in the morning, or in the evening?"' },
+  asks: { hi: 'कितने लोग जाएँगे?', en: 'How many of you are going?' },
+  free: { hi: 'plan और quotation free है', en: 'the plan and the quotation are free', label: 'The travel plan and the quotation are free' },
+  needs: [
+    'A package: ask for the dates, then how many go; the price is for one person. Then <<"साथ में बुज़ुर्ग या छोटे बच्चे हैं?"|"Are there elderly people or small children with you?">>: that decides the pace and the hotels.',
+    'A cab: <<"कितने लोग हैं, और सामान कितना है?"|"How many people, and how much luggage?">>: that decides the car. "Will I get one?": <<"SUV ठीक रहेगी, 5 लोग आराम से। Cab पक्की team call करके करेगी।"|"An SUV fits five people. The team calls to confirm the cab.">> Then the place and time of the pickup. For tomorrow: noted as urgent.',
+    'Changing or cancelling: ask for the date of the trip, and say the rule from the facts in one sentence. The team does it.',
+    'In trouble on the way (no cab, no room, missed the train), sorry and: <<"आप ठीक हैं? अभी कहाँ पर हैं?"|"Are you all right? Where are you right now?">> Note it as urgent, sell nothing, and name no time.',
+    'A visa: ask which country, then <<"Passport कब तक valid है?"|"Until when is the passport valid?">>',
+    'A pilgrimage: ask whether anybody finds walking hard.',
+  ],
+  agents: ['receptionist', 'booking_confirm', 'lead_qualify', 'payment_reminder', 'feedback', 'reactivation'],
+  noFees: 'Never quote a price on the call: say the team will send the plan and the price on WhatsApp.',
+  fees: ' Say for how many people or days it is, and what comes on top.',
+  rules: [
+    'Whether a cab, a room or a seat is free you never know, and the time of a journey is no appointment: take it down, the team confirms it. Never more people than seats.',
+    'Only the embassy decides on a visa: never say that it will come, or by when. No help with false papers, or with work on a tourist visa.',
+    'Refunds only as the facts say; never name a day for the money.',
+    'Somebody hurt, ill or in danger: tell them to call 112 at once, then ask where they are.',
+  ],
+  sampleServices: ['Tour packages in India and abroad', 'Cabs with driver', 'Tempo travellers and buses', 'Pilgrimage groups', 'Help with visa papers', 'Flight and hotel booking'],
+  sampleFaqs: [{ q: 'What does a package cost?', a: 'It depends on the dates, the number of people and the hotels. The team sends the plan and the price on WhatsApp.' }],
+};
+
+export const business = {
+  name: 'Demo Travels',
+  persona: 'Raahi',
+  city: 'Jaipur',
+  address: 'Demo House, near the railway station, Jaipur',
+  hours: 'Monday to Saturday, 10 am to 7 pm. Closed on Sunday. Help on a trip day and night.',
+  services: ['Tours in Rajasthan and India', 'Tours abroad', 'Pilgrimage groups', 'Cabs with driver', 'Tempo travellers', 'Tourist visa papers', 'Flights and hotels'],
+  prices: [
+    { item: 'Outstation cab', price: '₹12 a km for a sedan (4 seats), ₹16 for an SUV (6 seats)', note: 'At least 250 km a day. Driver ₹300 a day, toll and parking extra' },
+    { item: 'Tempo traveller, 12 seats', price: '₹25 a km', note: 'Same terms as the cab' },
+    { item: 'Sedan in Jaipur, 8 hours, 80 km', price: '₹2,200' },
+    { item: 'Rajasthan, 5 days (Jodhpur, Jaisalmer, Udaipur)', price: '₹17,500 a person', note: 'For four people. Cab, hotels and breakfast' },
+    { item: 'Char Dham by bus, 12 days, May to October', price: 'from ₹29,500 a person', note: 'With stay and vegetarian meals' },
+    { item: 'Dubai, 5 days', price: 'from ₹32,000 a person', note: 'Flight, visa and 2 percent TCS extra' },
+    { item: 'Tourist visa papers', price: '₹1,500 a person', note: 'Embassy fee extra' },
+  ],
+  faqs: [
+    { q: 'Is there an advance?', a: '25 percent, the rest 7 days before the trip.' },
+    { q: 'What if I cancel?', a: 'Cab: free until 24 hours before. Tour: 10 percent is kept until 30 days before, 25 percent until 15 days, then 50 percent. Flight and visa fees: rules of airline and embassy.' },
+    { q: 'Can I change the date?', a: 'Once for free, until 15 days before.' },
+    { q: 'When does the driver\'s number come?', a: 'The evening before.' },
+    { q: 'Which papers for a tourist visa?', a: 'Passport valid for 6 months, photo, bank statement, more by country.' },
+    { q: 'Must I register for Char Dham?', a: 'Yes, free on the government portal. We help.' },
+    { q: 'Is the way back charged on a one-way cab?', a: 'Not to Delhi, Udaipur or Jodhpur, elsewhere yes.' },
+  ],
+};
+export const open = ['Kal subah Udaipur ke liye cab chahiye, 5 log hain', 'Char Dham ka package kitne ka hai?', 'Trip cancel karni hai, kitna paisa wapas milega?'];

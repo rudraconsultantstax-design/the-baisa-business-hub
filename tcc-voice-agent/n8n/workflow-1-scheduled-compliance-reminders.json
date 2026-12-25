@@ -1,0 +1,203 @@
+{
+  "name": "TCC — Scheduled Compliance Reminders (Outbound)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * *"
+            }
+          ]
+        }
+      },
+      "id": "c1d2e3f4-a1b2-4c01-8d01-1000000000a1",
+      "name": "Daily 10:00 Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [240, 300],
+      "notes": "Runs daily at 10:00 (cron 0 10 * * *), inside the default calling hours of the service (9 am to 9 pm India time). Set the instance/workflow timezone so 10:00 = IST. Change the cron for a different time. Outside calling hours the service answers ok:false with code OUTSIDE_WINDOW and places no call.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.TCC_DUE_LIST_URL }}",
+        "options": {}
+      },
+      "id": "c1d2e3f4-a1b2-4c01-8d01-1000000000a2",
+      "name": "Get Due Compliance List",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [460, 300],
+      "notes": "PLACEHOLDER data source: the voice service has no due-list endpoint of its own. Set env var TCC_DUE_LIST_URL to an address of yours returning a JSON array like [{ 'name': 'Acme Traders', 'phone': '+919812345678', 'return_type': 'GSTR-3B', 'due_date': '11 August' }] for clients whose compliance deadline is in the next few days. Every row needs phone, return_type and due_date; name is optional. due_date is spoken as it is written, so write it the way it should be said. Or REPLACE this node with a Zoho CRM node or a Google Sheets 'Get Rows' node. n8n emits one item per array element; if your source wraps the list (e.g. { data: [...] }) extract the array before the loop.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "c1d2e3f4-a1b2-4c01-8d01-1000000000a3",
+      "name": "Loop Over Clients",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [680, 300],
+      "notes": "Batch size 1 -> process one client at a time. Output 2 (loop) builds the payload and calls the backend, then wires back here; output 1 (done) ends at the NoOp once the list is exhausted.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "wf1-set-agent",
+              "name": "agent",
+              "value": "gst_reminder",
+              "type": "string"
+            },
+            {
+              "id": "wf1-set-to",
+              "name": "to_number",
+              "value": "={{ $json.phone }}",
+              "type": "string"
+            },
+            {
+              "id": "wf1-set-client",
+              "name": "customer_name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "wf1-set-return",
+              "name": "return_type",
+              "value": "={{ $json.return_type }}",
+              "type": "string"
+            },
+            {
+              "id": "wf1-set-due",
+              "name": "due_date",
+              "value": "={{ $json.due_date }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c1d2e3f4-a1b2-4c01-8d01-1000000000a4",
+      "name": "Build Reminder Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.3,
+      "position": [900, 400],
+      "notes": "Thin mapping only. Maps each row to the fields of the call: agent=gst_reminder, to_number=phone, and the blanks of that assistant's script: customer_name (optional), return_type and due_date (both required). Another assistant needs other blanks: payment_reminder needs customer_name, invoice_no, amount and due_date. The full list is in docs/API.md.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TCC_VOICE_URL }}/calls/outbound",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{ $env.TCC_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ client_id: $env.TCC_CLIENT_ID || undefined, agent: $json.agent, to_number: $json.to_number, variables: { customer_name: $json.customer_name, return_type: $json.return_type, due_date: $json.due_date } }) }}",
+        "options": {}
+      },
+      "id": "c1d2e3f4-a1b2-4c01-8d01-1000000000a5",
+      "name": "Call Backend - Outbound Reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1120, 400],
+      "notes": "Asks the voice service to place the call; the service applies its calling rules (hours, do-not-call list, daily limit) - n8n only triggers. Env vars: TCC_VOICE_URL (the service address), TCC_API_KEY (a client API key, or your admin key) and, with the admin key only, TCC_CLIENT_ID (the client the calls are for; empty = your own account tcc). With a client key leave TCC_CLIENT_ID empty. A call stopped by a rule is answered HTTP 200 with ok:false and a reason, so the loop carries on. A row with an empty return_type or due_date is answered HTTP 400 (MISSING_VARIABLES) and stops the run, unless you set this node to continue on error. gst_reminder must be on the client's plan (CA and tax trade).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {},
+      "id": "c1d2e3f4-a1b2-4c01-8d01-1000000000a6",
+      "name": "All Reminders Queued",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [900, 180],
+      "notes": "End of run. Every row was sent to the voice service. Rows it answered with ok:false were not called; the reason is in that row's output.",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "Daily 10:00 Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Due Compliance List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Due Compliance List": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Clients": {
+      "main": [
+        [
+          {
+            "node": "All Reminders Queued",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Reminder Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Reminder Payload": {
+      "main": [
+        [
+          {
+            "node": "Call Backend - Outbound Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Backend - Outbound Reminder": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "id": "tcc-wf1-scheduled-compliance-reminders",
+  "tags": [],
+  "pinData": {},
+  "meta": {}
+}

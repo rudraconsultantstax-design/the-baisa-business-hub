@@ -1,0 +1,80 @@
+# TCC Voice Agent — the whole product on one server: app + Postgres (+ automatic HTTPS).
+#
+#   cp .env.example .env            # fill in the five REQUIRED lines: PUBLIC_BASE_URL, SITE_HOST,
+#                                   # POSTGRES_PASSWORD, INTERNAL_API_KEY, BOLNA_WEBHOOK_TOKEN
+#   docker compose --profile https up -d --build     # a fresh server: Caddy gets the certificate
+#   docker compose up -d --build                     # a server that already has a reverse proxy
+#
+# Check it:   docker compose exec app node src/cli.js doctor
+services:
+  app:
+    build: .
+    image: tcc-voice-agent
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATA_DIR: /app/data
+      TRUST_PROXY: "1"                       # one reverse proxy in front (Caddy, or your own)
+      DATABASE_URL: postgres://voice:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/voice?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+    # On a stop or restart the app finishes the call it is placing and sends the results still waiting
+    # before it exits. It allows itself 45 seconds (SHUTDOWN_GRACE_MS); Docker must wait longer than that.
+    stop_grace_period: 60s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 200
+    volumes:
+      - appdata:/app/data
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"   # local only; the reverse proxy is the public door
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: voice
+      POSTGRES_DB: voice
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voice -d voice"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+  # Automatic HTTPS for a server with nothing else on ports 80/443. Point the DNS A record of
+  # SITE_HOST at this server first. Skip this profile when Traefik/nginx already runs here
+  # (see deploy/hostinger-traefik.yml).
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${SITE_HOST:-localhost} --to app:3000
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddydata:/data
+    depends_on: [app]
+
+volumes:
+  appdata:
+  pgdata:
+  caddydata:

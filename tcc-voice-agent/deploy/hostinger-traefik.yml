@@ -1,0 +1,207 @@
+# TCC Voice Agent on a Hostinger VPS that already runs Traefik (the "Ubuntu with Docker and Traefik"
+# template) — or any server whose Traefik has the docker provider, a `websecure` entrypoint and a
+# `letsencrypt` certificate resolver.
+#
+# Nothing is built on the server: the app container downloads one pinned release of the code and
+# starts it, so this file can be pasted into hPanel > VPS > Docker Manager > Compose as it is.
+# The first start of a release needs to reach GitHub and the npm registry; later restarts of the
+# same release do not.
+#
+# Project environment (Docker Manager "Environment" box, or a .env file beside this file).
+# These five are required; the stack does not start without them:
+#   VOICE_HOST=voice.example.in            the DNS name; its A record must point at this server
+#   VOICE_RELEASE=<git commit or tag>      which release of the code to run
+#   POSTGRES_PASSWORD=<letters and digits>
+#   INTERNAL_API_KEY=<long random>         your console sign-in key (16 characters or more)
+#   BOLNA_WEBHOOK_TOKEN=<long random>      signs every webhook link (16 characters or more)
+# Optional: any other setting from .env.example (engine keys, Razorpay, ...). Each one is
+# named under `environment:` below and reaches the app once you set it here. Left out, the app uses its
+# built-in default; DRY_RUN is the exception: left out, this file sets it to true (calls are simulated).
+# Set SELLER_GSTIN before your first month-end: no invoice is issued without a valid one.
+# Fixed by this file, so setting them here changes nothing: NODE_ENV, PORT, DATA_DIR, TRUST_PROXY,
+# DATABASE_URL (the bundled Postgres) and PUBLIC_BASE_URL (always https://<VOICE_HOST>).
+# Not handed to the app on this install: HOST, ALLOW_INSECURE_DEV and SITE_HOST.
+name: tcc-voice
+services:
+  app:
+    image: node:22-alpine
+    restart: unless-stopped
+    init: true
+    working_dir: /srv/app
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATA_DIR: /srv/data
+      TRUST_PROXY: "1"
+      VOICE_SOURCE: https://codeload.github.com/${VOICE_REPO:-rudraconsultantstax-design/the-baisa-business-hub}/tar.gz/${VOICE_RELEASE:?Set VOICE_RELEASE to a commit or tag}
+      PUBLIC_BASE_URL: https://${VOICE_HOST:?Set VOICE_HOST}
+      DATABASE_URL: postgres://voice:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/voice?sslmode=disable
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY}
+      BOLNA_WEBHOOK_TOKEN: ${BOLNA_WEBHOOK_TOKEN:?Set BOLNA_WEBHOOK_TOKEN}
+      DRY_RUN: ${DRY_RUN:-true}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      VOICE_RELEASE: ${VOICE_RELEASE}
+      # Every other setting of .env.example. A name with no value here is handed to the app only when
+      # it is set in the project environment; when it is not, the app uses its built-in default.
+      DB_SCHEMA:
+      PG_POOL_MAX:
+      PGSSLMODE:
+      PGSSLROOTCERT:
+      PGSSL:
+      SHUTDOWN_GRACE_MS:
+      WEBHOOK_SECRET:
+      RATE_LIMIT_PER_MIN:
+      INVOICE_LINK_SECRET:
+      INVOICE_LINK_DAYS:
+      DEFAULT_ENGINE:
+      BOLNA_API_KEY:
+      BOLNA_BASE_URL:
+      BOLNA_FROM_NUMBER:
+      BOLNA_TELEPHONY_PROVIDER:
+      BOLNA_LLM_PROVIDER:
+      BOLNA_LLM_MODEL:
+      BOLNA_TRANSCRIBER_MODEL:
+      BOLNA_VOICE_MODEL:
+      BOLNA_VOICE_ID:
+      ELEVENLABS_API_KEY:
+      ELEVENLABS_BASE_URL:
+      ELEVENLABS_PHONE_NUMBER_ID:
+      ELEVENLABS_TELEPHONY:
+      ELEVENLABS_WEBHOOK_SECRET:
+      ELEVENLABS_VOICE_ID:
+      ELEVENLABS_TTS_MODEL:
+      CALL_WINDOW_START:
+      CALL_WINDOW_END:
+      SALES_WINDOW_START:
+      OPTOUT_SUPPRESSION_DAYS:
+      REQUIRE_DLT_FOR_PROMO:
+      DND_SCRUB_URL:
+      DND_SCRUB_KEY:
+      RETENTION_DAYS:
+      MAX_CALLS_PER_NUMBER_PER_DAY:
+      TRIAL_MINUTES:
+      CAMPAIGN_MAX_CONTACTS:
+      CAMPAIGN_MAX_OPEN:
+      SELLER_NAME:
+      SELLER_GSTIN:
+      SELLER_STATE_CODE:
+      SELLER_STATE:
+      SELLER_ADDRESS:
+      SELLER_EMAIL:
+      SELLER_PHONE:
+      SELLER_PAN:
+      SELLER_BANK_DETAILS:
+      SELLER_UPI:
+      INVOICE_PREFIX:
+      SAC_CODE:
+      COGS_PER_MIN:
+      INVOICE_DUE_DAYS:
+      RAZORPAY_KEY_ID:
+      RAZORPAY_KEY_SECRET:
+      RAZORPAY_WEBHOOK_SECRET:
+      SLACK_WEBHOOK_URL:
+      INTERAKT_API_KEY:
+      INTERAKT_BASE_URL:
+      ESCALATION_WHATSAPP:
+      INTERAKT_TPL_TEAM_ALERT:
+      INTERAKT_TPL_WELCOME:
+      INTERAKT_TPL_PAYMENT:
+      INTERAKT_TPL_GST:
+      TEAM_ALERT_URL:
+      TEAM_ALERT_KEY:
+      TELEGRAM_BOT_TOKEN:
+      TELEGRAM_CHAT_ID:
+      CLIENT_MESSAGE_URL:
+      CLIENT_MESSAGE_KEY:
+      INTERAKT_TPL_CLIENT_REPORT:
+      INTERAKT_TPL_CLIENT_APPOINTMENT:
+      INTERAKT_TPL_CLIENT_CALL:
+      AI_KEY:
+      AI_URL:
+      AI_MODEL:
+      BACKUP_KEY:
+      ZOHO_CLIENT_ID:
+      ZOHO_CLIENT_SECRET:
+      ZOHO_REFRESH_TOKEN:
+      ZOHO_ACCOUNTS_URL:
+      ZOHO_API_DOMAIN:
+      SITE_EXAMPLE:
+      SITE_SHOW_LINE:
+      SITE_DEMO_CALLS:
+      SITE_DEMO_DAILY_CAP:
+      SITE_LEADS_DAILY_CAP:
+      SCHEDULER_ENABLED:
+      AUTO_INVOICE:
+      LOG_LEVEL:
+    # First start of a release: fetch that pinned release and install its three dependencies. Later
+    # restarts of the same release start straight away and need neither GitHub nor the npm registry.
+    # The app itself runs as the unprivileged `node` user.
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        if [ "$$(cat /srv/app/.release 2>/dev/null)" != "$$VOICE_RELEASE" ] || [ ! -d /srv/app/node_modules ]; then
+          export WORK="$$(mktemp -d)" && cd "$$WORK"
+          node -e "fetch(process.env.VOICE_SOURCE).then(r=>{if(!r.ok)throw new Error('release download failed: HTTP '+r.status);return r.arrayBuffer()}).then(b=>require('fs').writeFileSync('src.tgz',Buffer.from(b))).catch(e=>{console.error(e.message);process.exit(1)})"
+          tar xzf src.tgz
+          cd "$$WORK"/*/tcc-voice-agent
+          node -e "const fs=require('fs');fs.rmSync('/srv/app/.release',{force:true});for(const d of ['src','public']){fs.rmSync('/srv/app/'+d,{recursive:true,force:true});fs.cpSync(d,'/srv/app/'+d,{recursive:true})}for(const f of ['package.json','package-lock.json'])fs.copyFileSync(f,'/srv/app/'+f)"
+          cd /srv/app && node -e "require('fs').rmSync(process.env.WORK,{recursive:true,force:true})"
+          npm ci --omit=dev --no-audit --no-fund
+          echo "$$VOICE_RELEASE" > /srv/app/.release
+        fi
+        cd /srv/app
+        mkdir -p /srv/data && chown -R node:node /srv/data
+        exec su node -s /bin/sh -c "exec node src/server.js"
+    depends_on:
+      db:
+        condition: service_healthy
+    # On a stop or redeploy the app finishes the call it is placing and lets the results it is sending arrive
+    # before it exits; what did not arrive is tried again after the start. It allows itself 45 seconds (SHUTDOWN_GRACE_MS); Docker must wait longer than that.
+    stop_grace_period: 60s
+    volumes:
+      - appcode:/srv/app
+      - appdata:/srv/data
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 6s
+      start_period: 90s
+      retries: 3
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.tccvoice.rule: "Host(`${VOICE_HOST}`)"
+      traefik.http.routers.tccvoice.entrypoints: "websecure"
+      traefik.http.routers.tccvoice.tls.certresolver: "letsencrypt"
+      traefik.http.services.tccvoice.loadbalancer.server.port: "3000"
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: voice
+      POSTGRES_DB: voice
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voice -d voice"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+volumes:
+  appcode:
+  appdata:
+  pgdata:
