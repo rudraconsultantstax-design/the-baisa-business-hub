@@ -171,7 +171,8 @@ export function analyzeCall({ transcript = '', extracted = null, summary = null,
   else if (seconds > 0 && seconds < 6) outcome = 'no_response';
   // A caller who says "theek hai" to the receptionist has confirmed nothing: there it matters whether they wanted something.
   else if (!asksForYes(agentKey)) outcome = callbackTime || wantsSomething(u, f) ? 'enquiry' : 'completed';
-  else if (RE.yes.test(u)) outcome = 'confirmed';
+  // "Haan ji, main thodi der mein call karta hoon": a yes to the call, not to "are the documents ready?".
+  else if (RE.yes.test(u)) outcome = agentKey === 'gst_reminder' && callbackTime && !truthy(f.documents_ready) ? 'callback' : 'confirmed';
   else outcome = 'completed';
   // On a call to somebody who is a customer already, a yes or a promise to pay is what the call was for. That is not
   // somebody about to buy, however keen they sounded, and nobody has to ring them.

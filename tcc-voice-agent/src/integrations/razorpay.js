@@ -22,7 +22,8 @@ export async function findPaymentLink(referenceId) {
 }
 
 // `again: true` on every attempt after the first, so an earlier link is reused instead of doubled.
-export async function createPaymentLink({ amountRupees, referenceId, description, customer, again = false }) {
+// `tell: false`: Razorpay writes to nobody; whoever asked for the link sends it.
+export async function createPaymentLink({ amountRupees, referenceId, description, customer, again = false, tell = true }) {
   if (isDry()) return { id: `dry-plink-${referenceId}`, shortUrl: null, dryRun: true };
   if (again) { const found = await findPaymentLink(referenceId); if (found) return found; }
   // Never repeated inside one attempt (retries: 0): creating a link also messages the client. A failed
@@ -33,7 +34,7 @@ export async function createPaymentLink({ amountRupees, referenceId, description
       amount: Math.round(amountRupees * 100), currency: 'INR', accept_partial: false,
       reference_id: String(referenceId).slice(0, 40), description: String(description).slice(0, 2048),
       customer: { name: customer?.name, contact: customer?.phone, email: customer?.email },
-      notify: { sms: !!customer?.phone, email: !!customer?.email }, reminder_enable: true,
+      notify: { sms: tell && !!customer?.phone, email: tell && !!customer?.email }, reminder_enable: tell,
     },
   });
   return shape(r);

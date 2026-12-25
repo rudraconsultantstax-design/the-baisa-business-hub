@@ -328,7 +328,7 @@ Set the client's `webhookUrl` (a public https address). The service then sends a
 
 | `type` | When | What `data` holds |
 |---|---|---|
-| `call.completed` | After every call that connected and ended, also one on which the person asked not to be called (`optOut` is then `true`) | `callId`, `agent`, `agentLabel`, `direction`, `number`, `name`, `seconds`, `outcome`, `score`, `temperature`, `sentiment`, `needsHuman`, `followUp` (`{kind, reason}`, or `null` when nobody has to do anything), `isLead`, `rating`, `summary`, `extracted`, `recordingUrl`, `optOut`, `attempt`, `campaignId`. `transcript` only when the reseller has switched it on for this client (`webhookTranscript`) |
+| `call.completed` | After every call that connected and ended, also one on which the person asked not to be called (`optOut` is then `true`) | `callId`, `agent`, `agentLabel`, `direction`, `number`, `name`, `seconds`, `outcome`, `score`, `temperature`, `sentiment`, `needsHuman`, `followUp` (`{kind, reason}`, or `null` when nobody has to do anything), `isLead`, `rating`, `summary`, `extracted`, `recordingUrl`, `optOut`, `attempt`, `campaignId`, `given` (what the assistant was told for an outgoing call: the columns of the list, for example `invoice_no`, `amount`, `due_date`, `email`; `null` on an incoming call), `paymentLink` (after a payment reminder of the reseller's own account, when Razorpay is connected and nothing was in dispute; otherwise `null`). `transcript` only when the reseller has switched it on for this client (`webhookTranscript`) |
 | `call.failed` | A call did not connect | `callId`, `agent`, `agentLabel`, `direction`, `number`, `reason` (for example `no-answer`), `attempt`, `campaignId`. In rare cases the same call is later reported as connected; `call.completed` then follows, and that one counts |
 | `lead.updated` | A call added a lead or changed one. Wrong numbers and calls on which nobody spoke do neither | `number`, `name`, `source`, `score`, `temperature`, `outcome`, `summary`, `lastCallId`, `calls`, `createdAt`, `at` |
 | `call.opt_out` | A person clearly asked not to be called again. Sent in addition to `call.completed` | `callId` and `number` |
@@ -346,7 +346,7 @@ Set the client's `webhookUrl` (a public https address). The service then sends a
     "callId": "…", "agent": "appointment", "agentLabel": "Appointment confirmation / reschedule", "direction": "outbound",
     "number": "+919829012345", "name": "Meena", "seconds": 48, "outcome": "confirmed", "score": 60, "temperature": "warm",
     "sentiment": "positive", "needsHuman": false, "followUp": null, "isLead": false, "rating": null, "summary": "…",
-    "extracted": { "confirmed": true }, "recordingUrl": "https://voice.yourfirm.in/api/v1/calls/bolna/…/recording", "optOut": false, "attempt": 1, "campaignId": null,
+    "extracted": { "confirmed": true }, "recordingUrl": "https://voice.yourfirm.in/api/v1/calls/bolna/…/recording", "optOut": false, "attempt": 1, "campaignId": null, "given": { "customer_name": "Meena", "date": "14 July", "time": "4:30" }, "paymentLink": null,
     "consoleUrl": "https://voice.yourfirm.in/admin"
   }
 }

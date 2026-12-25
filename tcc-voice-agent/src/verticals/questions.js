@@ -25,7 +25,7 @@ export const QUESTIONS = {
   objection: text('What holds the person back from going ahead: the price, another provider, the time, somebody else who decides? In a few words.'),
   callback_time: text('When did the person ask to be called back? If somebody else picked up: when can the one who was meant be reached?'),
   // The assistant cannot send anything itself. What it promised, somebody of the team has to send, so they are told.
-  to_send: { kind: 'text', ask: 'What was the person promised on this call that somebody of the team now has to send, on WhatsApp or otherwise? In a few words, for example: list of papers for GST registration, or: write to them on WhatsApp, they send a photo of the notice. Leave it empty if nothing was promised.' },
+  to_send: { kind: 'text', ask: 'What was the person promised on this call that somebody of the team now has to send, on WhatsApp or otherwise? In a few words, with the matter named the way it was named on this call (which list of papers, which link, or that the team writes to them on WhatsApp first). Leave it empty if nothing was promised.' },
   lead_temperature: { kind: 'choice', ask: 'How ready is this person to buy or book?', options: [{ value: 'hot', when: 'Wants to go ahead now, or has a deadline' }, { value: 'warm', when: 'Interested, but not decided' }, { value: 'cold', when: 'Not interested, or only looking around' }] },
   interest_confirmed: yesNo('Did the person confirm that they are interested?', 'They said they are interested or want to go ahead'),
   still_interested: yesNo('Is the person still interested?', 'They said they still need help or want to go ahead'),
