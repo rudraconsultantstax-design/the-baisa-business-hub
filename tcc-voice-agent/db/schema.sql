@@ -16,7 +16,9 @@ create schema if not exists voice;
 --   clients, client_secrets, agents, calls, usage, leads, suppression, consent,
 --   campaigns, campaign_contacts, invoices, invoice_claims, site_leads, alerts, jobs,
 --   audit, settings, dial_slots, demo_slots, minute_holds, dial_claims, followup_marks
--- The last three are short-lived markers that let two requests at the same moment agree:
+--   bookings      one appointment in a client's diary (a cancelled one is kept, under an id of its own)
+--   diary_blocks  one closed time in a client's diary, such as a holiday or a day off
+-- Three of these are short-lived markers that let two requests at the same moment agree:
 -- minute_holds (the minutes a call may use, set aside before it is dialled), dial_claims
 -- (one dial per campaign contact and attempt) and followup_marks (a follow-up is marked once).
 -- A new kind of record needs no change to this table: it is one more value of "coll"

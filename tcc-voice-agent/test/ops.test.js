@@ -114,16 +114,17 @@ for (const kind of KINDS) {
     for (const [n, id] of [[A, 'a'], [B, 'b']]) {
       await db.put('calls', `bolna:${id}`, { clientId: 'shop', callId: id, customer: n, transcript: `user: words of ${id}`, at: '2026-12-02T00:00:00.000Z' }); await db.put('leads', `shop:${n}`, { clientId: 'shop', number: n });
       await db.put('campaign_contacts', `k:${id}`, { clientId: 'shop', to: n }); await db.put('outbox', `e:${id}`, { clientId: 'shop', number: n, body: '{}', state: 'waiting' }); await db.put('site_leads', `s:${id}`, { phone: n });
-      await db.put('consent', `c:${id}`, { clientId: 'shop', number: n, purpose: 'marketing' });
+      await db.put('consent', `c:${id}`, { clientId: 'shop', number: n, purpose: 'marketing' }); await db.put('bookings', `shop:d:${id}`, { clientId: 'shop', number: n, reason: `words of ${id}` });
     }
+    await db.patch('clients', 'shop', { diary: { on: true, kind: 'own', feedNo: 1, slotMinutes: 20 } });
     await backup.saveBackup(file, new Date(Date.now() - 60000));
     await eraseSubject('shop', A); await eraseSubject('own', B); // B is erased for another client only: the shop keeps it
-    await db.patch('clients', 'shop', { apiKeyHash: 'new-key', apiKeyHint: 'bbbb', eventSecret: 'new-secret' });
+    await db.patch('clients', 'shop', { apiKeyHash: 'new-key', apiKeyHint: 'bbbb', eventSecret: 'new-secret', diary: { on: true, kind: 'own', feedNo: 3, slotMinutes: 45 } });
     await db.put('dial_slots', `shop:${B}:1`, { clientId: 'shop', to: B });
     const done = await backup.restoreBackup(file, { force: true }), all = await everything(), text = JSON.stringify({ ...all, 'site_leads/s:a': null });
-    assert.ok(!text.includes(A) && !text.includes('words of a'), 'the erased person is nowhere'); assert.ok(all['calls/bolna:b'] && all[`leads/shop:${B}`] && all['outbox/e:b']);
+    assert.ok(!text.includes(A) && !text.includes('words of a'), 'the erased person is nowhere'); assert.ok(all['calls/bolna:b'] && all[`leads/shop:${B}`] && all['outbox/e:b'] && all['bookings/shop:d:b']);
     assert.equal(all['site_leads/s:b'], undefined, 'the website enquiry belongs to the own account, where B was erased'); assert.ok(all['site_leads/s:a']);
-    const c = await db.get('clients', 'shop'); assert.deepEqual([c.apiKeyHash, c.apiKeyHint, c.eventSecret], ['new-key', 'bbbb', 'new-secret'], 'a key that had leaked does not work again');
+    const c = await db.get('clients', 'shop'); assert.deepEqual([c.apiKeyHash, c.apiKeyHint, c.eventSecret], ['new-key', 'bbbb', 'new-secret'], 'a key that had leaked does not work again'); assert.deepEqual([c.diary.feedNo, c.diary.slotMinutes], [3, 20], 'nor does a calendar address, and the settings are the backup\'s');
     assert.deepEqual([done.erased, done.keys, done.compared], [2, ['Shop'], true]); assert.ok(all[`dial_slots/shop:${B}:1`], 'and the calls of today still count');
     assert.equal((await db.list('audit', { where: { action: 'privacy.erase' } })).length, 2, 'the next restore knows it too');
     assert.ok(!JSON.stringify(await db.list('audit')).includes(A.slice(7)), 'the log names nobody');

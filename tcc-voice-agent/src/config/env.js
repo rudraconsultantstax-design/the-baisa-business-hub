@@ -103,6 +103,9 @@ export const cfg = {
   // Alerts can also go to any web address of yours (an n8n or Make webhook, a chat bot): see integrations/notify.js.
   get alertUrl() { return str(process.env.TEAM_ALERT_URL).trim(); },
   get alertKey() { return str(process.env.TEAM_ALERT_KEY).trim(); },
+  // WhatsApp messages to the clients themselves (monthly report, new appointment): integrations/client-message.js.
+  get clientMessageUrl() { return str(process.env.CLIENT_MESSAGE_URL).trim(); },
+  get clientMessageKey() { return str(process.env.CLIENT_MESSAGE_KEY).trim(); },
   get telegramToken() { return str(process.env.TELEGRAM_BOT_TOKEN).trim(); },
   get telegramChat() { return str(process.env.TELEGRAM_CHAT_ID).trim(); },
 

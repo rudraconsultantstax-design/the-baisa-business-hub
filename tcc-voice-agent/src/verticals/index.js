@@ -12,6 +12,7 @@ import { questionsFor } from './questions.js';
 import { opening, howToSpeak, whichLanguage, STOP_QUESTION } from './speech.js';
 import { businessFacts, leftOutNote, pricesOf, clean } from './facts.js';
 import { voiceFor } from '../engines/voices.js';
+import { booksFor } from '../services/diary-settings.js';
 
 export const LANGUAGES = ['hinglish', 'english', 'hindi'];
 export const TIER_AGENT_LIMIT = { reception: 3, growth: 7, scale: 99 };
@@ -114,7 +115,8 @@ export const ARCHETYPES = {
     category: 'inbound', label: 'Inbound receptionist', createsLead: true, template: 'welcome', terminate: 300, vars: [],
     ask: { hi: 'बताइए, मैं आपकी क्या मदद कर [सकता|सकती] हूँ?', roman: 'Bataiye, main aapki kya madad kar [sakta|sakti] hoon?', english: 'How can I help you today?' },
     role: (c) => `You answer inbound calls for ${c.brand} 24x7.`,
-    // It has no diary to look into. Without this it offered to "confirm" a time that nobody had checked.
+    // Without a diary to look into (DIARY below) it has to be told so. Without this it offered to "confirm" a time that nobody had checked.
+    noDiary: true, // the note is only for a business that has none
     note: 'You cannot see the diary. Never say that an appointment, a visit or a call back is booked or confirmed, and never offer to confirm one: note the day and time the caller would like, and say that the team will confirm it.',
     goal: ['understand the need', 'capture name, need and preferred callback time', 'answer simple questions ONLY from the business facts', 'promise a WhatsApp message and a callback from the team'],
     capture: ['name', 'intent', 'callback_time', 'lead_temperature (hot/warm/cold)', 'needs_human (true/false)'],
@@ -235,7 +237,15 @@ const COMMON_RULES = [
 ];
 
 // Bolna adds the date and the time to the script by itself, and ElevenLabs is asked to (engines/).
-const clockRule = (hours) => `TIME: today's date and the time now, India time, are given with these instructions. Use them to tell whether the office is open now and which day "tomorrow" is (कल can mean yesterday or tomorrow, so name the day). ${hours ? 'Never promise a call back, a visit or an appointment outside the hours in the business facts: say when the office opens next.' : 'No opening hours are given, so do not say whether the office is open.'} If you see no date or time, do not guess.`;
+// With the diary switched on, the assistants that make appointments look into it and book in it (services/diary.js).
+// The names of the tools are the ones engines/bolna.js gives them.
+const DIARY = ({ appt, inbound }) => `APPOINTMENTS: you can look into the diary and book an ${appt} during this call, with two tools.
+  (1) Ask which day suits the person, and whether morning or evening, then use find_free_times. Never name a free time that this tool did not give you on this call, and never say that a day is free or full without having looked.
+  (2) Offer at most three of the times it gives back, said the way people say them (सुबह 11 बजे, शाम साढ़े पाँच बजे, half past five; never "am" or "pm"), and let the person choose. If none suits them, look at another day.
+  (3) Ask for the name of the person who will come${inbound ? '' : ', if you do not have it yet'}, and in a few words what it is about. Then repeat the day, the date, the time and the name once and ask whether you should book it.
+  (4) Only after a clear yes to that question, use book_appointment, with their answer in "agreed". It is booked only when the answer says "booked": true: then say so, with the day and the time. If it says false, say in one sentence that this did not work and offer the times it gives you. Once it is booked nothing more is needed: promise no message and no call back for it.
+  If a tool gives no answer, note the day and time they would like and say that the team will confirm it. Never say "booked" or "confirmed" about anything that was not booked with the tool on this call. You cannot see, change or cancel appointments that were made earlier: for a new time book the new one and say that the team takes out the old one; for a cancellation take the message, and set needs_human = true for both.`;
+const clockRule = (hours, books) => `TIME: today's date and the time now, India time, are given with these instructions. Use them to tell whether the office is open now and which day "tomorrow" is (कल can mean yesterday or tomorrow, so name the day). ${hours ? `Never promise a call back, a visit or an appointment outside the hours in the business facts: say when the office opens next.${books ? ' A time that find_free_times gave you is always allowed.' : ''}` : 'No opening hours are given, so do not say whether the office is open.'} If you see no date or time, do not guess.`;
 const FEES = 'FEES AND PRICES: quote only the prices in the business facts, only when asked, always with their note, and say that the final fee is confirmed in writing. For anything not listed there, say the team will send the fee on WhatsApp.';
 // Handing the call over needs the engine's transfer tool, which only the Bolna assistants are given.
 const TRANSFER = (when) => `A PERSON ON THE LINE: you can connect the caller to a person with the tool transfer_call_support. Use it only when the caller asks to speak to a person or there is an emergency, and only during these hours: ${when}. First say in one short sentence that you are connecting them. At any other time, or when nobody can be reached, take their number and the best time for a call back, as for every other caller.`;
@@ -266,6 +276,11 @@ export function factsLeftOut(client) {
   return leftOut.length ? { count: leftOut.length, items: leftOut, note: leftOutNote(leftOut) } : null;
 }
 
+// The longest a call may last, in seconds. Finding a time together takes longer than a yes or no, and a line that is cut
+// before the person hears "it is booked" leaves both sides guessing.
+export const longest = (client, key) => Math.max(ARCHETYPES[key]?.terminate || 120, booksFor(client, key) ? 240 : 0);
+const unhurried = (note) => note.replace(/ (?:Keep u|U)nder \d+ (?:seconds|minutes)\./, '').replace(/, under \d+ seconds/, '');
+
 export function buildAgentSpec(client, key) {
   const a = ARCHETYPES[key];
   if (!a) throw new Error(`unknown agent archetype "${key}"`);
@@ -284,34 +299,37 @@ export function buildAgentSpec(client, key) {
 
   const { lines: facts, leftOut } = businessFacts(p);
   const transfer = bolna && p.transferPhone ? { phone: clean(p.transferPhone, 20), hours: clean(p.transferHours || p.hours, 160) || 'any time' } : null;
-  const priced = pricesOf(p).length > 0;
+  const priced = pricesOf(p).length > 0, books = booksFor(client, key);
+  // Whoever books may also hear "I would rather talk to somebody", which on a sales call nobody asks about otherwise.
+  const capture = books && !a.capture.some((c) => c.startsWith('needs_human')) ? [...a.capture, 'needs_human (true/false)'] : a.capture;
 
   const prompt = [
     `You are ${persona}${personaHi ? ` (in Hindi: ${personaHi})` : ''}, the AI voice assistant of ${brand}, ${v.about}.`,
     ...howToSpeak(lang, voice.gender),
     `ROLE: ${a.role(ctx)}`,
-    `GOAL: ${a.goal(ctx).map((g, i) => `(${i + 1}) ${g}`).join(' ')}`,
-    a.note && `NOTE: ${a.note}`,
-    `CAPTURE (report these after the call): ${a.capture.join(', ')}.`,
+    `GOAL: ${a.goal(ctx).map((g, i) => `(${i + 1}) ${books && /^promise /.test(g) ? `if nothing was booked, ${g}` : g}`).join(' ')}`,
+    a.note && !(books && a.noDiary) && `NOTE: ${books ? unhurried(a.note) : a.note}`,
+    books && DIARY({ appt: v.terms.appointment, inbound: a.category === 'inbound' }),
+    `CAPTURE (report these after the call): ${capture.join(', ')}.`,
     facts.length ? `BUSINESS FACTS (the ONLY source of truth):\n- ${facts.join('\n- ')}` : '',
     `INDUSTRY RULES:\n- ${[...v.rules, priced ? FEES : v.noFees].filter(Boolean).join('\n- ')}`,
-    `ALWAYS:\n- ${[...COMMON_RULES, clockRule(p.hours), transfer && TRANSFER(transfer.hours)].filter(Boolean).join('\n- ')}`,
+    `ALWAYS:\n- ${[...COMMON_RULES, clockRule(p.hours, books), transfer && TRANSFER(transfer.hours)].filter(Boolean).join('\n- ')}`,
     whichLanguage(lang),
   ].filter(Boolean).join('\n');
 
   return {
     key, vertical: v.key, label: a.label, name: `${brand} — ${a.label}`.slice(0, 100),
-    category: a.category, createsLead: a.createsLead, template: a.template, terminate: a.terminate,
+    category: a.category, createsLead: a.createsLead, template: a.template, terminate: longest(client, key),
     vars: a.vars, required: a.required, language: lang, systemPrompt: prompt,
     welcome: lang === 'english' ? first.english : first.hi, // what the engine says
     welcomeRoman: lang === 'english' ? first.english : first.roman, // the same line for people who read Hindi in Latin letters
-    voice, transfer, telephony: client.phoneLine?.provider || null, // the phone company of the client's own number, when it has one
+    voice, transfer, diary: books, telephony: client.phoneLine?.provider || null, // the phone company of the client's own number, when it has one
     // For the part of the engine that listens: what this call is about, and the words to expect.
     context: `A phone call between ${brand}, ${v.about}${p.city ? ` in ${clean(p.city, 80)}` : ''}, and a ${v.terms.customer}. They speak Hindi, English, or both mixed.`,
     keywords: [brand, persona, ...v.words, p.city && clean(p.city, 80)].filter(Boolean),
     leftOut, // facts that did not fit (facts.js); the screens say so
-    extract: a.capture.map((c) => c.split(' ')[0]),
-    questions: questionsFor(a.capture.map((c) => c.split(' ')[0])), // what the engine's own AI is asked after the call
+    extract: capture.map((c) => c.split(' ')[0]),
+    questions: questionsFor(capture.map((c) => c.split(' ')[0])), // what the engine's own AI is asked after the call
   };
 }
 

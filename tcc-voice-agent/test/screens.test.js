@@ -13,7 +13,9 @@ import * as compliance from '../src/services/compliance.js';
 import { csvCell, toCsv, csvDate, csvPhone } from '../public/assets/csv.js';
 import { telHref, waHref, callCols } from '../public/assets/people.js';
 import { versus } from '../public/assets/figures.js';
-import { wantsRingBack } from '../public/assets/ui.js';
+import { atTime, bookedLine, clockTime, named, wantsRingBack } from '../public/assets/ui.js';
+import { addDays, closedOn, closedTime, endOf, mondayOf, openTimes, timesProblem, weekName } from '../public/assets/diary.js';
+import { beside, headline, lastSent, monthsBack } from '../public/assets/report.js';
 
 const phoneOf = (i) => `+9198${String(10000000 + i)}`;
 const hour = 3600000;
@@ -270,6 +272,58 @@ test('tap to call: only a real number becomes a link', () => {
   assert.equal(inFile(waiting), 'Ring back'); assert.equal(inFile({ ...waiting, doNotCall: true }), 'Do not ring back'); assert.equal(inFile({}), '');
 });
 
+// ---------------------------------------------------------------- the diary and the report
+test('diary: days, weeks and times are written the way people say them', () => {
+  assert.equal(atTime({ day: '2026-12-26', time: '11:00' }), 'Saturday 26 December, 11:00 am');
+  assert.deepEqual(['00:00', '00:30', '12:00', '12:05', '21:30', '24:00'].map(clockTime), ['12:00 am', '12:30 am', '12:00 pm', '12:05 pm', '9:30 pm', '12 midnight']);
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01'); assert.equal(addDays('2028-03-01', -1), '2028-02-29');
+  assert.deepEqual(['2026-12-21', '2026-12-25', '2026-12-27', '2026-12-28'].map(mondayOf), ['2026-12-21', '2026-12-21', '2026-12-21', '2026-12-28'], 'Sunday is the last day of its week');
+  assert.equal(weekName('2026-12-21'), '21 to 27 December 2026'); assert.equal(weekName('2026-11-30'), '30 November to 6 December 2026');
+  assert.equal(weekName('2026-12-28'), '28 December 2026 to 3 January 2027');
+  assert.equal(openTimes([['10:00', '14:00'], ['17:00', '24:00']]), '10:00 am to 2:00 pm and 5:00 pm to 12 midnight'); assert.equal(openTimes([['00:00', '24:00']]), 'all day');
+  assert.equal(named('booked'), 'Booked'); assert.ok(![bookedLine({}), bookedLine({ bookings: [] })].flat().some(Boolean), 'a call without an appointment has no such line');
+});
+
+test('diary: a closed time is named in India time, for one day of it and as a whole', () => {
+  const at = (day, time) => new Date(`${day}T${time}:00+05:30`).toISOString();
+  const lunch = { start: at('2026-12-26', '12:00'), end: at('2026-12-26', '14:00') }, whole = { start: at('2026-12-31', '00:00'), end: at('2027-01-02', '00:00') }, trip = { start: at('2026-12-28', '15:00'), end: at('2026-12-30', '11:00') };
+  assert.equal(closedOn(lunch, '2026-12-26'), 'Closed 12:00 pm to 2:00 pm'); assert.equal(closedTime(lunch), 'Saturday 26 December, 12:00 pm to 2:00 pm');
+  assert.equal(closedOn(whole, '2027-01-01'), 'Closed all day'); assert.equal(closedTime(whole), 'Thursday 31 December to Friday 1 January', 'the midnight it ends at is not one more day');
+  assert.equal(closedTime({ ...whole, end: at('2027-01-01', '00:00') }), 'Thursday 31 December, all day');
+  assert.deepEqual(['2026-12-28', '2026-12-29', '2026-12-30'].map((d) => closedOn(trip, d)), ['Closed 3:00 pm to 12 midnight', 'Closed all day', 'Closed 12:00 am to 11:00 am']);
+  assert.equal(closedTime(trip), 'Monday 28 December, 3:00 pm, to Wednesday 30 December, 11:00 am');
+});
+
+test('diary: opening times that cannot be meant are named, at the box where they are', () => {
+  const where = (times) => timesProblem(times)?.slice(0, 2) ?? null;
+  assert.equal(where([]), null); assert.equal(where([['10:00', '14:00'], ['17:00', '21:00']]), null); assert.equal(where([['10:00', '14:00'], ['14:00', '18:00']]), null, 'one may follow the other');
+  assert.deepEqual(where([['10:00', '']]), [0, 'to']); assert.deepEqual(where([['10:00', '14:00'], ['', '18:00']]), [1, 'from']);
+  assert.deepEqual(where([['21:00', '02:00']]), [0, 'to']); assert.deepEqual(where([['10:00', '10:00']]), [0, 'to']);
+  assert.deepEqual(where([['17:00', '21:00'], ['10:00', '18:00']]), [0, 'from'], 'in whatever order they were entered');
+  assert.equal(where([['18:00', '00:00']]), null, 'midnight is the end of the day'); assert.equal(endOf('00:00'), '24:00'); assert.equal(endOf('18:00'), '18:00');
+});
+
+test('report: what is not known is said in words, never as a 0, and only like is compared with like', () => {
+  const months = monthsBack('2026-12'); assert.deepEqual([months.length, months[0], months[1], months[12]], [13, '2026-12', '2026-11', '2025-12']); assert.equal(monthsBack('2027-01')[1], '2026-12');
+  const r = { month: '2026-12', running: true, calls: 53, answered: 43, whileClosed: null, booked: null, messages: 4, waiting: 1, hotLeads: 0, reached: 0, minutes: 129.4, plan: { includedMinutes: 1500, trial: false }, before: { month: '2026-11', days: 25, calls: 48, booked: null, minutes: 121 } };
+  const of = (x) => Object.fromEntries(headline(x).map((k) => [k.label, k])), k = of(r);
+  assert.equal(k['Calls in all'].note, '5 more than by 25 November (48)');
+  assert.deepEqual([k['Came in while closed'].value, k['Appointments booked'].value], ['Not known', 'Diary is off']);
+  assert.equal(k['Messages taken'].note, '1 still waits for an answer'); assert.equal(k['Messages taken'].alert, true);
+  assert.equal(k['Minutes used'].value, '129'); assert.match(k['Minutes used'].note, /^of 1,500 in the plan, 8 more than/);
+  const on = of({ ...r, whileClosed: 0, booked: 0, waiting: 0 }); assert.deepEqual([on['Came in while closed'].value, on['Appointments booked'].value, on['Messages taken'].note], ['0', '0', 'all dealt with'], 'a 0 that is known is shown');
+  assert.equal(beside({ ...r, booked: 6 }, 'booked'), '', 'the diary was off the month before'); assert.equal(beside({ ...r, before: null }, 'calls'), '');
+  assert.equal(beside({ ...r, before: { ...r.before, days: null } }, 'calls'), '5 more than in November (48)');
+});
+
+test('report: each way the sending can have ended has its own words', () => {
+  const at = '2026-12-01T05:00:00.000Z', say = (state, detail) => lastSent({ state, at, detail });
+  assert.equal(lastSent(null), 'It has not been sent yet.'); assert.match(say('sent'), /^Sent on 1 Dec/); assert.match(lastSent({ state: 'sent', at, to: '+91982****345' }), /^Sent to \+91982\*\*\*\*345 on/);
+  assert.match(say('dry'), /Nothing was sent/); assert.match(say('failed', 'The number has no WhatsApp.'), /could not be sent on 1 Dec.*The number has no WhatsApp\.$/); assert.match(say('nothing'), /no calls in that month/);
+  assert.equal(say('skipped', 'There is no number.'), 'Not sent. There is no number.', 'nothing had begun, so nothing sounds as if it had'); assert.match(say('sending'), /began on 1 Dec.*never heard/);
+  assert.equal(new Set(['sent', 'dry', 'failed', 'skipped', 'nothing', 'sending'].map((s) => say(s, 'x'))).size, 6);
+});
+
 test('screens: the pages load their parts from this server only, and every import exists', async () => {
   const env = await boot({ seedData: false });
   try {
@@ -285,7 +339,16 @@ test('screens: the pages load their parts from this server only, and every impor
         assert.doesNotMatch(js.text, /\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML|document\.write|\beval\(/, `${f} puts text on the page as text only`);
         for (const [, path] of js.text.matchAll(/from '([^']+)'/g)) { const u = new URL(path, env.base + f); assert.equal(u.origin, env.base); todo.push(u.pathname); }
       }
-      assert.ok(seen.has('/assets/people.js') && seen.has('/assets/lists.js'));
+      for (const f of ['people', 'lists', 'diary', 'report']) assert.ok(seen.has(`/assets/${f}.js`), `${page} has ${f}`);
     }
+    // Clients read these two screens as well, so nothing on them is named the way programmers name it.
+    for (const f of ['diary', 'report']) {
+      const said = (await env.get(`/assets/${f}.js`)).text.replace(/^\s*\/\/.*$/gm, '');
+      assert.doesNotMatch(said, /\bAPI\b|\bJSON\b|webhook|\btokens?\b/, f); assert.doesNotMatch(said, /\bdry run\b/i, f);
+    }
+    // #diary and #report are places of their own in the portal; the console opens both for the client that was chosen.
+    const [portal, admin] = await Promise.all(['portal', 'admin'].map(async (f) => (await env.get(`/assets/${f}.js`)).text));
+    for (const id of ['diary', 'report']) for (const js of [portal, admin]) assert.match(js, new RegExp(`['"]${id}['"]`));
+    for (const js of [portal, admin]) assert.match(js, /bookedLine\(call\)/, 'a call says which appointment was booked on it');
   } finally { await env.close(); }
 });

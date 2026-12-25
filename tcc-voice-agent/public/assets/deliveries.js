@@ -3,7 +3,8 @@
 // portal shows the form at the end.
 import { h, table, tag, field, select, input, dialog, confirmDo, toast, fail, copy, num, when, words } from '/assets/ui.js';
 
-const KIND = { 'call.completed': 'A finished call', 'call.failed': 'A call that did not connect', 'call.opt_out': 'Somebody asked not to be called', 'lead.updated': 'A new or changed lead', 'enquiry.created': 'A website enquiry', 'daily.summary': 'The evening summary' };
+const KIND = { 'call.completed': 'A finished call', 'call.failed': 'A call that did not connect', 'call.opt_out': 'Somebody asked not to be called', 'lead.updated': 'A new or changed lead', 'enquiry.created': 'A website enquiry', 'daily.summary': 'The evening summary',
+  'booking.created': 'A new appointment', 'booking.moved': 'A moved appointment', 'booking.cancelled': 'A cancelled appointment' };
 export const eventName = (type) => KIND[type] || words(String(type || '').replace(/\./g, ' '));
 const STATE = { delivered: () => tag('done', 'Arrived'), waiting: (d) => (d.result ? tag('warn', 'Will be tried again') : tag('info', 'Waiting to be sent')), given_up: () => tag('failed', 'Given up') };
 const button = (text, onclick, quiet = true) => h('button', { class: `btn small${quiet ? ' quiet' : ''}`, type: 'button', text, onclick });

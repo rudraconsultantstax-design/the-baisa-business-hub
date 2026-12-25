@@ -57,7 +57,9 @@ Until an assistant is live, a call with it is refused ("This assistant has not b
 
 Creating or updating an assistant also sets up, at Bolna, the questions its AI answers after every call: did the person ask not to be called again, do they need a person, did they confirm, when will they pay, and so on. You see them in Bolna's dashboard under the assistant's **Extractions**, in the category "Call result". Leave that category as it is; an update puts it right again. Questions of your own go in another category and are not touched. Do not give "Call result" a minimum call length: a call that ends with "stop calling me" is a short one. Bolna may charge for this extra reading of each call; its price list says how much. If the questions could not be set up, the assistant itself still works, the answer of `provision` says "error" with the reason, and the account is marked **Assistants need updating**: run the command again.
 
-Each assistant's webhook link is set for you when it is created. `node src/cli.js webhooks <clientId>` prints the links if you ever need to paste one by hand. If you later change `BOLNA_WEBHOOK_TOKEN` or `PUBLIC_BASE_URL`, run `node src/cli.js provision all` again so the engine gets the new links.
+Each assistant's webhook link is set for you when it is created. `node src/cli.js webhooks <clientId>` prints the links if you ever need to paste one by hand. If you later change `BOLNA_WEBHOOK_TOKEN` or `PUBLIC_BASE_URL`, run `node src/cli.js provision all` again so the engine gets the new links. The private addresses of the clients' diaries for calendar apps change too: give them the new ones, which stand under **Diary** > **See it in your calendar app**.
+
+**The diary.** An assistant on Bolna can look into the client's diary during a call and book appointments. It is off until it is switched on for a client ([CLIENT-ONBOARDING.md](CLIENT-ONBOARDING.md), step 3), and it needs no setting on the server. Switching it on tells the assistants by itself. Press **Update assistants** only if the note after saving says that they could not be told, or that the service is in test mode. During the call Bolna asks this service for free times, so the server has to be reachable at `PUBLIC_BASE_URL`. When it is not, the assistant notes the wished time instead.
 
 ### ElevenLabs Agents
 
@@ -67,7 +69,7 @@ Each assistant's webhook link is set for you when it is created. `node src/cli.j
 4. Choose a voice that speaks Hindi and set `ELEVENLABS_VOICE_ID`. It is used for every ElevenLabs assistant on this installation. On each such client's page, set **Edit details** > **Voice** to a man's or a woman's voice to match: here it decides only how the assistant speaks of itself ("raha hoon" or "rahi hoon").
 5. Set `DRY_RUN=false` and restart. Then, in the console, open the client's page > **Edit details**, choose "Elevenlabs" under **Voice engine**, press **Save changes**, and then press **Set up assistants**.
 
-Numbers for ElevenLabs are connected in ElevenLabs, not in this console, and handing a call over to a person works only with Bolna. Check ElevenLabs' current plans for the call volume you expect.
+Numbers for ElevenLabs are connected in ElevenLabs, not in this console. Handing a call over to a person and booking in the diary work only with Bolna. Check ElevenLabs' current plans for the call volume you expect.
 
 ## 3. Rules for sales calls (before any sales campaign)
 
@@ -140,6 +142,20 @@ All other alerts are sent only when `DRY_RUN=false`. Without a way to send them,
 
 **A client's own software.** Results go to the address under **Edit details** > **Send call results to**. **Send a test event** on the client's page shows whether it arrives. What is not taken is tried again after about 1 minute, 5 minutes, 30 minutes, 2 hours and 12 hours; then your team is told, and **Send again** beside the event sends it once more.
 
+**Messages to your clients.** Two WhatsApp messages can go to the business itself: the monthly report, and one for each appointment the assistant booked on a call. They come from your WhatsApp number and go to the client's number for them, or to its contact number.
+
+- [ ] One of these two ways is set up. Without it nothing is sent; the report can still be read in the portal.
+
+| Way | Settings | How |
+|---|---|---|
+| A web address of yours, for example n8n or Make, which sends the message on WhatsApp | `CLIENT_MESSAGE_URL`, and `CLIENT_MESSAGE_KEY` so that it can check who sent it | It has to answer `{"ok": true}` once the message is on its way ([DEPLOY.md](DEPLOY.md#messages-to-your-clients-through-n8n)) |
+| Interakt | `INTERAKT_API_KEY`, `INTERAKT_TPL_CLIENT_REPORT`, `INTERAKT_TPL_CLIENT_APPOINTMENT` | The names of two approved templates, with 8 and 5 blanks |
+
+- [ ] Both templates are approved by Meta. `.env.example` has a ready text for each and says what goes into which blank. Approval is up to Meta and can take time, so hand them in well before the 1st.
+- [ ] You sent one report by hand to your own mobile and it arrived ([FIRST-TEST.md](FIRST-TEST.md), stage 3).
+
+The reports go out from the 1st of each month between 10 am and 8 pm, once for each client, and until the 5th if the server was down. **Every client with a number gets one, unless it is switched off for that client** (**Report** on the client's page or in its portal, under **On the 1st by WhatsApp**). A month without calls sends nothing. Afterwards your team gets one message that says who got a report and who did not. Your own account's report goes to your team. In a dry run nothing is sent.
+
 ## 6. Practice, then the first real call
 
 **Practice calls in the browser** need no phone number, no voice engine and no credit, and work while calls are simulated. Set `AI_KEY` to a free key from Google (aistudio.google.com/apikey) or Groq (console.groq.com) and restart. Then choose **Practice call** in the console's menu, or on a client's page, and talk to an assistant. Clients have the same page in their portal, with 80 answers a day each. The script, the business facts and the way the result is worked out are the real ones; the voice and the AI model are not. Nothing is stored, counted or billed. Microsoft Edge has the best free Hindi voices. Use made-up details: what is said goes to the browser's maker and to the AI service.
@@ -167,6 +183,7 @@ These need your identity, your money, your signature or your advocate, so no sof
 | A free AI key for practice calls | aistudio.google.com or console.groq.com |
 | A copy of `BACKUP_KEY`, kept away from the server | Your password store |
 | DLT registration of each client that makes sales calls | The client's telecom operator's DLT portal |
+| WhatsApp templates for messages to your clients, approved by Meta | Interakt, or whatever sends your WhatsApp messages |
 | ElevenLabs plan and phone number, if used | elevenlabs.io |
 | Razorpay live keys | Razorpay dashboard |
 | GSTIN, bank details, SAC confirmation | Your CA |

@@ -38,14 +38,46 @@ function hearing(spec) {
 // Handing the call to a person. The name is the one Bolna's own description of the request uses, and `param` is
 // text, not an object, for the same reason. %(call_sid)s is filled in by Bolna during the call.
 export const TRANSFER_TOOL = 'transfer_call_support';
-const transferTool = ({ phone, hours }) => ({
+const transferTool = ({ phone, hours }, english) => ({
   tools: [{
     key: 'transfer_call', name: TRANSFER_TOOL,
     description: `Connects the caller to a person of the team. Use it only when the caller asks to speak to a person or there is an emergency, and only during these hours, India time: ${hours}.`,
+    pre_call_message: english ? 'One moment, please stay on the line.' : 'जी, एक moment, line पर बने रहिए।', // left out, Bolna says an English sentence of its own
     parameters: { type: 'object', properties: { call_sid: { type: 'string', description: 'unique call id' } }, required: ['call_sid'] },
   }],
   tools_params: { [TRANSFER_TOOL]: { method: 'POST', url: null, api_token: null, param: JSON.stringify({ call_transfer_number: phone, call_sid: '%(call_sid)s' }) } },
 });
+
+// Looking into the diary and booking in it, during the call (routes/tools.js). What the caller's phone and the call are
+// called is filled in by Bolna; the rest the AI fills in from what was said. "One moment" is said by Bolna itself while
+// it waits, so the line is not silent.
+export const FREE_TOOL = 'find_free_times', BOOK_TOOL = 'book_appointment';
+export const toolToken = (clientId, agentKey) => (cfg.webhookSecret ? hmac(cfg.webhookSecret, `tools:${clientId}:${agentKey}`).slice(0, 40) : '');
+const text = (description) => ({ type: 'string', description });
+const WAIT_A_MOMENT = { hi: 'जी, एक moment, मैं देख कर बताती हूँ।', he: 'जी, एक moment, मैं देख कर बताता हूँ।', en: 'One moment, let me check.' };
+const BOOKING = { hi: 'जी, एक moment।', en: 'One moment please.' };
+function diaryTools({ clientId, agentKey, english, male }) {
+  const SYSTEM = { call_sid: text('unique call id'), from_number: text('phone number that started the call'), to_number: text('phone number that received the call') };
+  const defs = {
+    [FREE_TOOL]: { path: 'free-times', say: english ? WAIT_A_MOMENT.en : male ? WAIT_A_MOMENT.he : WAIT_A_MOMENT.hi,
+      description: 'Looks into the diary and gives back free times for an appointment. Use it as soon as the person has said which day suits them, before any time is named. Use it again for another day.',
+      ask: { date: text('The day, as YYYY-MM-DD. Work it out from today\'s date. Leave it empty when any day suits.'), time_of_day: text('morning, afternoon or evening, or a time as HH:MM in 24-hour time, when the person named one. Otherwise empty.') } },
+    [BOOK_TOOL]: { path: 'book', say: english ? BOOKING.en : BOOKING.hi,
+      description: 'Books the appointment. Use it only after the person has agreed to the day, the time and the name you repeated to them. Only when the answer says "booked": true is it booked.',
+      ask: { date: text('The day, as YYYY-MM-DD.'), time: text('The start, as HH:MM in 24-hour time, one of the free times.'), name: text('The name of the person who will come, in English letters.'), reason: text('What it is about, in a few words of English. Empty when the person did not say.'), agreed: text('What the person answered when you repeated the day, the time and the name and asked whether to book it. Empty when you have not asked yet.') }, system: SYSTEM },
+  };
+  const token = `Bearer ${toolToken(clientId, agentKey)}`, tools = [], tools_params = {};
+  for (const [name, d] of Object.entries(defs)) {
+    const properties = { ...d.ask, ...d.system }, required = Object.keys(properties); // all of them: a blank in `param` that the AI left out would break the request
+    tools.push({ key: 'custom_task', name, description: d.description, pre_call_message: d.say, parameters: { type: 'object', properties, required } });
+    tools_params[name] = { method: 'POST', url: `${cfg.publicBaseUrl}/tools/${encodeURIComponent(clientId)}/${encodeURIComponent(agentKey)}/${d.path}`, api_token: token, headers: { 'Content-Type': 'application/json' }, param: JSON.stringify(Object.fromEntries(required.map((k) => [k, `%(${k})s`]))) };
+  }
+  return { tools, tools_params };
+}
+function apiTools(spec, clientId) {
+  const sets = [spec.transfer && transferTool(spec.transfer, spec.language === 'english'), spec.diary && toolToken(clientId, spec.key) && diaryTools({ clientId, agentKey: spec.key, english: spec.language === 'english', male: spec.voice.gender === 'male' })].filter(Boolean);
+  return sets.length ? { api_tools: { tools: sets.flatMap((s) => s.tools), tools_params: Object.assign({}, ...sets.map((s) => s.tools_params)) } } : {};
+}
 
 // The phone companies an assistant can be put on. A client's own number decides, because the assistant and the number
 // have to be with the same one; without one it is BOLNA_TELEPHONY_PROVIDER.
@@ -87,7 +119,7 @@ export function buildBody(spec, { clientId }) {
           transcriber: { provider: 'sarvam', model: cfg.bolnaTranscriber, language: lang, stream: true, endpointing: 500, ...hearing(spec) },
           input: line,
           output: line,
-          ...(spec.transfer ? { api_tools: transferTool(spec.transfer) } : {}),
+          ...apiTools(spec, clientId),
         },
         task_config: {
           call_terminate: spec.terminate || 120,
@@ -247,6 +279,7 @@ export function parseWebhook({ body, query }) {
   return {
     engine: 'bolna', kind, status, clientId, agentKey,
     callId: String(b.id || b.execution_id || ''),
+    callSid: td.provider_call_id ? String(td.provider_call_id) : null, // the phone company's own id: what the assistant had during the call (routes/tools.js)
     engineAgentId: b.agent_id || null,
     direction: inbound ? 'inbound' : (td.call_type ? 'outbound' : null),
     seconds: Number(b.conversation_duration || td.duration || 0) || 0,

@@ -54,7 +54,7 @@ export async function page(coll, { where, q, limit, offset }) {
 // A list that is saved to a file leaves the app, and it is a list of people. The activity log keeps who took which
 // list and how many rows it had - never whose.
 export const DOWNLOAD_MAX = 5000;
-const DOWNLOADS = ['calls', 'leads', 'followups'];
+const DOWNLOADS = ['calls', 'leads', 'followups', 'bookings'];
 export function downloadOf({ what, rows } = {}) {
   if (!DOWNLOADS.includes(what)) throw new ValidationError(`Say which list was downloaded (what): ${DOWNLOADS.join(', ')}.`);
   if (!Number.isInteger(rows) || rows < 0 || rows > DOWNLOAD_MAX) throw new ValidationError(`Say how many rows the file has (rows): a whole number up to ${DOWNLOAD_MAX}.`);

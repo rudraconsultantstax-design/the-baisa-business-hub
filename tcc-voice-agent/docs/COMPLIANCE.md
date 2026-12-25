@@ -20,6 +20,7 @@ Where the software has a rule built in (calling hours, DLT, Do Not Disturb, cons
 | Repeated calls | At most three calls to one number in a day, for one client, across all its campaigns (`MAX_CALLS_PER_NUMBER_PER_DAY`). Campaign retries are spaced out and capped. | Whether a lower limit applies to you. |
 | Keeping personal data only as long as needed | After 90 days (`RETENTION_DAYS`) the words of a call are erased. See "What is erased, and what is kept". | How long each kind of record may or must be kept. |
 | A person's request to see or erase their data | `POST /api/v1/privacy/export` and `/privacy/erase`, by phone number; in the portal under **Do not call**. A person does this, on request. When someone asks on a call what is held about them, or asks for their data to be deleted, the call is put on the list of calls to follow up as **Data request** and your team gets one alert. Nothing is sent or erased automatically. | How quickly you must respond, and who answers the person. |
+| Appointments in the diary | Name, number, day, time and reason are kept. `RETENTION_DAYS` after the day of the appointment, the name and the reason are removed. See "Appointments in the diary". | Whether the reason is health data for a clinic, what notice and agreement that needs, and how long the client's own rules say it must be kept. |
 | Practice calls in the browser | What is said goes to an AI service and to the maker of the browser. Nothing of it is stored here. The page asks for made-up details. | Whether your staff may ever practise with a real customer's details. |
 | A record of who did what | An activity log. See "The activity log" for what it covers. | Whether you need more than this. |
 
@@ -93,13 +94,22 @@ After `RETENTION_DAYS` (90 by default) the built-in scheduler erases, once an ho
 - from call records: the transcript, the link to the recording, captured details, the name given, the summary and the callback note;
 - from leads: the name and the summary;
 - from campaign rows that are finished: the values that were spoken (name, amounts, dates);
+- from appointments: the name and the reason. The days are counted from the day the appointment was for, not from the day it was booked;
 - events about a call that the client's own system never took. (What is in an event is deleted anyway as soon as it has arrived.)
 
-It keeps: phone numbers, call results and lengths, consent records, the do-not-call list, website enquiries, usage totals, invoices and the activity log. If any of these must go sooner, erase by number (below) or ask your advocate what to keep.
+It keeps: phone numbers, call results and lengths, the number, day and time of appointments, consent records, the do-not-call list, website enquiries, usage totals, invoices and the activity log. If any of these must go sooner, erase by number (below) or ask your advocate what to keep.
 
-Erasing one person's data on request (`/privacy/erase`, or portal > **Do not call** > **Erase their data**) deletes that number's call records, lead, consent records, campaign rows and events still waiting to be sent, for that client. It keeps the do-not-call entry, so the person is not called again, and a note that they withdrew consent. Usage totals and invoices stay; they hold call lengths and amounts, not the number.
+Erasing one person's data on request (`/privacy/erase`, or portal > **Do not call** > **Erase their data**) deletes that number's call records, lead, consent records, campaign rows, appointments and events still waiting to be sent, for that client. An appointment that is still to come is deleted too, and its time is free again. It keeps the do-not-call entry, so the person is not called again, and a note that they withdrew consent. Usage totals and invoices stay; they hold call lengths and amounts, not the number.
 
-What has already left the service is not called back: alerts to your team, events a client's system has taken, lists somebody saved to a file, and backups.
+What has already left the service is not called back: alerts to your team, messages to the client on WhatsApp, events a client's system has taken, appointments in Cal.com or in a calendar app, lists somebody saved to a file, and backups.
+
+### Appointments in the diary
+
+- **Ask only for what is needed.** The assistant asks for a name and, in a few words, what the appointment is about. For a clinic that reason can be health data ("root canal", "test results"). It goes to more places than the diary: the alert to your team, the WhatsApp message to the client, the client's own software and calendar apps. Agree with the client which of these it wants. What people enter by hand is up to them: a first name and "check-up" are often enough. Do not write findings or diagnoses into the reason, or into the note of a closed time.
+- **A request to see or erase data** covers appointments too, cancelled ones included. They are found by phone number. An appointment that was entered by hand without a number is not found: look for the name in the diary. Its name and reason go when the retention period is over. The notes on closed times are not looked through and are not removed by themselves, so write no names there.
+- **The private calendar address.** The diary can be shown in a calendar app through a secret address. Nothing else protects it: whoever has the address can read the names, numbers and reasons of the last 30 days and of everything to come. Give it only to people who may see the diary, and make a new address when somebody leaves (**Diary** > **Make a new address**). The old one stops at once. Switching the diary off does not stop it; then the button is **End the address**. The calendar app keeps a copy of its own, often at Google, Apple or Microsoft.
+- **Cal.com.** When the client keeps its diary there, name, number, the client's own e-mail address and the reason go to Cal.com. The software does not remove anything there: not after the retention period, and not after an erasure. The answer to an erasure says how many appointments of that person are in Cal.com. Delete them there.
+- **Who is told.** The customer gets no message from this service about a booking, a change or a cancellation, and no reminder.
 
 **Recordings.** The audio stays with the voice engine. The software stores only a link. When somebody presses **Listen to the recording**, the service fetches the audio with your key and passes it on without storing it, and the activity log notes who listened. After the retention period, or an erasure, the link is gone and nobody can listen here any more. The software does not delete audio at the engine and does not control how long the engine keeps it. Set the retention period in the engine's own dashboard.
 
@@ -117,7 +127,7 @@ A backup is one encrypted file with everything in storage, transcripts and phone
 
 A practice call in the browser is a conversation with the real script, without a phone. What leaves the service:
 
-- **To the AI service** (`AI_KEY`: Google, Groq, OpenAI or another one you chose): the assistant's script with the business facts, the values you fill in, and the conversation; at the end the whole conversation once more, to be judged. On Google's free plan, what is sent may be used to improve its products and may be read by people.
+- **To the AI service** (`AI_KEY`: Google, Groq, OpenAI or another one you chose): the assistant's script with the business facts, the values you fill in, and the conversation; at the end the whole conversation once more, to be judged. With the diary switched on, also the free times the assistant looks up, but not who has the other ones. On Google's free plan, what is sent may be used to improve its products and may be read by people.
 - **To the maker of the browser** (Google, Microsoft or Apple): what you say, when you use the microphone. Typing instead avoids that.
 - **To your team and the client's own system**: the result, only if you choose to send it as a test, and marked as practice.
 
@@ -134,6 +144,8 @@ Console > **Activity log** (`GET /api/admin/audit`) records, with the time:
 - numbers added to the do-not-call list, by hand or because of what was said on a call, and numbers taken off it, with the reason that was given;
 - consent recorded through the API, and website enquiries;
 - follow-ups marked as handled;
+- appointments booked by the assistant, and entered, moved or cancelled by hand; times closed and opened again; a new calendar address. Day and time are noted, not the person;
+- monthly reports sent by hand;
 - recordings listened to, and lists of calls, leads or follow-ups saved to a file: who, which list and how many rows, not whose;
 - backups fetched, saved and put back, test alerts, and events sent again by hand;
 - data exports and erasures.
@@ -151,7 +163,7 @@ In the usual arrangement your client decides why its customers are called, and y
 - If you learn of a breach, the activity log and the call log give you facts to report. Deciding whom to tell, and when, is yours.
 - Ask your advocate which obligations are in force on the date you sign.
 
-Sub-processors you rely on, to list in your agreement: the voice engine (Bolna or ElevenLabs), the telephony provider, the speech and language-model providers they use, your hosting provider, and, if you turn them on, WhatsApp, CRM and payment providers, the services your team alerts go through (Slack, Telegram, n8n or another: an alert holds the caller's number, often the name and a summary), the place your backups are kept, and the AI service for practice calls if anybody uses real details there.
+Sub-processors you rely on, to list in your agreement: the voice engine (Bolna or ElevenLabs), the telephony provider, the speech and language-model providers they use, your hosting provider, and, if you turn them on, WhatsApp, CRM and payment providers, Cal.com for a client that keeps its diary there, whatever sends the messages to your clients (`CLIENT_MESSAGE_URL`: a message about a new appointment holds the customer's name, number and reason), the services your team alerts go through (Slack, Telegram, n8n or another: an alert holds the caller's number, often the name and a summary), the place your backups are kept, and the AI service for practice calls if anybody uses real details there.
 
 Two settings let more out, so agree them with the client. **Include what was said (the transcript) in the events**, on the client's page, sends every transcript to the client's own system; it is off until you switch it on. **Connect the caller to a person on this number**, in the client's details, hands a running call over to that phone.
 
@@ -164,6 +176,7 @@ Two settings let more out, so agree them with the client. **Include what was sai
 - It does not add a number the person offers instead ("call my other number") to anything.
 - It does not keep a limit a person sets on hours, days or whom to call. Such a call is listed for a person to check; nothing else changes.
 - It does not stop incoming calls. A paused or closed account, or a trial that has used its minutes, places no outgoing calls, but the voice engine still answers that client's number until you disconnect it: on the client's page under **Phone number**, or in the engine's own dashboard if the number was connected there. Those calls are logged and counted, and your team is reminded at most once a day per client. The software does not disconnect the number by itself.
-- It does not delete recordings held by the voice engine.
+- It does not delete recordings held by the voice engine, or appointments held by Cal.com or a calendar app.
+- It does not remind anybody of an appointment by itself, and tells nobody when one is moved or cancelled in the diary.
 - It does not guarantee what the assistant says. Every script forbids legal, tax, medical and financial advice and hands those questions to a person, but that is an instruction to an automated voice.
 - It does not decide whether a campaign is a good idea. Refusing a call is the software's job; choosing whom to call is yours and your client's.

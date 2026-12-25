@@ -122,7 +122,7 @@ ul.log span{overflow-wrap:anywhere}
 .inline > .btn{margin-top:29px;min-height:44px}
 ul.plain{margin:0;padding-left:1.2em;display:grid;gap:6px}
 label.check{display:grid;grid-template-columns:22px 1fr;gap:var(--s3);align-items:start;font-weight:600}
-label.check input{width:20px;height:20px;margin-top:2px}
+label.check input{width:20px;height:20px;min-height:0;padding:0;margin-top:2px}
 .kv{display:grid;grid-template-columns:170px 1fr;gap:6px var(--s4);margin:0}
 .kv dt{color:var(--ink-2)}.kv dd{margin:0;font-weight:500;overflow-wrap:anywhere}
 pre.code,.secret{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13.5px;background:var(--glaze);border:1px solid var(--line);border-radius:4px;padding:var(--s3);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
@@ -210,6 +210,46 @@ ol.plain{margin:var(--s3) 0 0;padding-left:1.4em;display:grid;gap:6px}
 .noted dt{font-size:14px;color:var(--ink-2)}.noted dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .noted .off dd{font-weight:400;color:var(--ink-2)}
 label.check small{display:block;font-weight:400;font-size:14px;color:var(--ink-2);margin-top:2px}
+.would{align-self:flex-start;border-left:3px solid var(--turq);background:var(--turq-t);padding:var(--s2) var(--s3);font-weight:600;overflow-wrap:anywhere}
+
+/* the diary (diary.js): a list for each day, so that a phone shows the same as a wide screen */
+.diary,.report{max-width:1080px}
+.diary .gap,.report .gap{margin-top:var(--s3)}
+.weekbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--s3);margin-bottom:var(--s3)}
+.weekbar h2.sub{margin:0}
+.diary [aria-busy=true],.report [aria-busy=true]{opacity:.55}
+.days{display:grid;gap:var(--s3)}
+.steps-done.earlier{margin:0 0 var(--s3)}
+.day{background:var(--paper);border:1.5px solid var(--line);border-radius:6px;padding:var(--s4) var(--s5);display:grid;grid-template-columns:230px minmax(0,1fr);gap:var(--s3) var(--s5)}
+.day.today{border-color:var(--cobalt)}
+.day h3{font-size:17px;line-height:1.35}
+.day .shut{font-weight:600;color:var(--ink-2)}
+.day .what{display:grid;gap:var(--s3);align-content:start}
+.block{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--s2) var(--s3);background:var(--glaze);border-left:3px solid var(--ink-2);padding:var(--s2) var(--s3);overflow-wrap:anywhere}
+.appts{list-style:none;margin:0;padding:0;display:grid}
+.appts li{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:var(--s2) var(--s4);align-items:start;padding:var(--s3) 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.appts li:first-child{border-top:0;padding-top:0}.appts li:last-child{padding-bottom:0}
+.appts .at{display:grid;font-variant-numeric:tabular-nums}.appts .at .muted{font-size:14px}
+.appts .whom{display:grid;gap:4px;justify-items:start}
+.appts .gone{color:var(--ink-2)}
+.appts .gone .at b,.appts .gone .whom b,.appts .gone .no,.appts .gone .about{text-decoration:line-through;font-weight:400}
+.notice .appts{margin:var(--s3) 0}.notice .appts li{grid-template-columns:190px minmax(0,1fr) auto;border-color:#EFD592}
+.notice .who-line{margin-top:var(--s2)}
+.feed{margin-top:var(--s5);display:grid;gap:var(--s3)}.feed h2.sub{margin-bottom:0}
+/* the opening times of a week */
+.week{display:grid}
+.weekday{grid-template-columns:110px minmax(0,1fr);gap:var(--s2) var(--s4);padding:var(--s3) 0;border-top:1px solid var(--line)}
+.weekday:first-child{border-top:0;padding-top:0}
+.weekday .lab,.weekday .times > .muted{padding-top:3px}
+.weekday .problem{grid-column:2}
+.weekday .times,.ranges{display:grid;gap:var(--s2)}
+.ranges:empty{display:none}
+.range{display:grid;grid-template-columns:minmax(0,140px) auto minmax(0,140px) auto;gap:var(--s2);align-items:center;justify-content:start}
+
+/* the report (report.js) */
+.report .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.report .kpi{border-bottom:1px solid var(--line)}.report .kpi:nth-child(4n){border-right:0}.report .kpi:nth-last-child(-n+4){border-bottom:0}
+.report .panel + .noprint,.report .noprint > .panel{margin-top:var(--s4)}
 
 @media (max-width:860px){
   .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
@@ -224,7 +264,7 @@ label.check small{display:block;font-weight:400;font-size:14px;color:var(--ink-2
   .side nav button[aria-current=page]{border-bottom-color:var(--cobalt)}
   .side .out{margin:0 0 0 auto;padding:0}
   .main{padding:var(--s5) var(--s4) var(--s7)}
-  .cols,.form .two,.form .three{grid-template-columns:1fr}
+  .cols,.form .two:not(.pair),.form .three{grid-template-columns:1fr}
   .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
   .kpi{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:var(--s3) var(--s4)}
   .kpi:nth-child(3n){border-right:0}
@@ -272,4 +312,32 @@ label.check small{display:block;font-weight:400;font-size:14px;color:var(--ink-2
   .listbar .btn{margin-left:0;flex:1 1 130px}
   ul.log li{grid-template-columns:1fr;gap:2px}
   dialog header,dialog .body,dialog footer{padding-left:var(--s4);padding-right:var(--s4)}
+}
+@media (max-width:760px){
+  .day{grid-template-columns:minmax(0,1fr);padding:var(--s4)}
+  .appts li,.notice .appts li{grid-template-columns:minmax(0,1fr)}
+  .appts .at{display:flex;flex-wrap:wrap;gap:0 var(--s2);align-items:baseline}
+  .diary .form.panel,.feed.panel{padding:var(--s4)}
+  .weekday{grid-template-columns:minmax(0,1fr)}.weekday .problem{grid-column:1}
+  .range{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;justify-content:stretch}
+  /* tapping the box opens the picker; its little clock would push the time out of the box */
+  .range input::-webkit-calendar-picker-indicator{display:none}
+  .weekday .btn{height:auto;padding-top:6px;padding-bottom:6px;line-height:1.3}
+  .weekbar .row-actions{flex:1 1 100%}.weekbar .btn{flex:1 1 auto;padding:0 var(--s2)}
+  .diary .inline > .btn{margin-top:0}
+  .report .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .report .kpi:nth-child(n){border-right:1px solid var(--line);border-bottom:1px solid var(--line)}.report .kpi:nth-child(2n){border-right:0}.report .kpi:nth-last-child(-n+2){border-bottom:0}
+}
+/* A page that is printed, or saved as a PDF: the page itself without the menu and the buttons, on white. Browsers leave
+   out background colours unless they are told that a colour carries the figure, as it does in a chart. */
+@media print{
+  @page{margin:14mm}
+  body.app{background:#fff}
+  .side,.head .tools,.noprint,.toast{display:none!important}
+  .shell{display:block;min-height:0}.main{padding:0;outline:0}
+  .panel,.kpis,.notice{break-inside:avoid}
+  .report .cols{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cols-chart i,.trk i,.notice,.tag,.kpi.alert{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .report .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .report .kpi:nth-child(n){padding:var(--s3);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}.report .kpi:nth-child(4n){border-right:0}.report .kpi:nth-last-child(-n+4){border-bottom:0}
 }

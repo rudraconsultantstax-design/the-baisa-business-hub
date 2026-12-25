@@ -10,6 +10,8 @@ import { purgeExpired } from './privacy.js';
 import * as billing from './billing.js';
 import { sendDueEvents } from './outbox.js';
 import { dailySummaries } from './digest.js';
+import { announceForgotten } from './booking-news.js';
+import { monthlyReports } from './report.js';
 import { prevMonth, inr } from '../util/money.js';
 import { notifyTeam } from '../integrations/notify.js';
 import { dailyWarnings } from './setup.js';
@@ -68,8 +70,9 @@ async function monthEnd(now, out) {
 }
 
 async function pass(now, dial) {
-  // Events that did not arrive are tried again, and the evening summary goes out. Neither can stop the dialer.
-  for (const fn of [sendDueEvents, dailySummaries]) await fn(now).catch((e) => log.error('scheduler', `${fn.name} failed`, { error: e.message }));
+  // Events that did not arrive are tried again, the evening summary goes out, and appointments nobody was told of are
+  // told. None of it can stop the dialer.
+  for (const fn of [sendDueEvents, dailySummaries, announceForgotten]) await fn(now).catch((e) => log.error('scheduler', `${fn.name} failed`, { error: e.message }));
   const out = { campaigns: await campaigns.tick({ placeCall: dial, now, tickSeconds: TICK_SECONDS, shouldStop: () => stopping }) };
   if (!stopping && now.getTime() - lastHourly > 3600000) {
     lastHourly = now.getTime();
@@ -79,6 +82,8 @@ async function pass(now, dial) {
     if (cfg.autoInvoice) await job('invoicing', () => monthEnd(now, out));
     // Invoices whose payment link could not be made when they were issued get another try, once an hour.
     await job('payment links', async () => { out.paymentLinks = await billing.retryPaymentLinks(now); });
+    // On the 1st every business gets its report for the month before.
+    await job('monthly reports', async () => { const sent = await monthlyReports(now, { shouldStop: () => stopping }); if (sent !== null) out.reports = sent; });
     // Credit running out at the voice engine, or a backup that nobody has fetched for two days: said once a day.
     await job('daily warnings', async () => { const told = await dailyWarnings(now); if (told.length) out.warned = told; });
   }

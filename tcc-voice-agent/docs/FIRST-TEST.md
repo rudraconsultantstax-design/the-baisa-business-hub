@@ -24,11 +24,13 @@ The Bolna prices are the ones on its website in December 2026. Look there before
 | A practice call | No |
 | **Send a test alert** on the Setup page | Yes, at once, to every alert way that is set up |
 | **Send the test** after a practice call | Yes, if that conversation leads to a message. It begins with "Practice call:". The result also goes to your own software, if its address is set |
+| Sending the monthly report by hand | Not while calls are simulated. From stage 2 on, yes: the report of your own account goes to your team |
 | **Send a test event** | Not to the phone. It goes to your own software, for example n8n. If that passes everything on to WhatsApp, you will see it there |
-| Calls from stage 2 on (`DRY_RUN=false`) | Yes: every alert is real. So is the summary at 7 pm, on a day with calls or with somebody still waiting |
+| Calls from stage 2 on (`DRY_RUN=false`) | Yes: every alert is real, also the one for a new appointment. So is the summary at 7 pm, on a day with calls or with somebody still waiting |
+| The 1st of a month, from 10 am | Yes, from stage 2 on, if your own account had calls in the month before: its report |
 | Credit under 2 dollars (under 6 once a phone number is connected), or no backup for two days | Yes, once a day, from stage 2 on |
 
-The first four work while calls are still simulated. Nothing in stage 1 rings a phone or writes to a customer.
+**Send a test alert**, **Send the test** and **Send a test event** work while calls are still simulated. Nothing in stage 1 rings a phone or writes to a customer.
 
 ## Stage 1: in the browser
 
@@ -124,9 +126,28 @@ node src/cli.js backup:check voice.tccbackup
 
 It must say "This backup is complete and can be opened with the BACKUP_KEY that is set now." Then have the download run every night. Details: [DEPLOY.md](DEPLOY.md).
 
+### 7. The diary (only if the assistant should book appointments)
+
+Do the ten conversations first. While the diary is off, the assistant only notes a wished time.
+
+Open **Clients** > your own account > **Diary** > **Set up the diary**. Set the opening times, **Length of an appointment** and **How many at the same time**, and press **Save and switch on**. Then use **Close days or hours** to close tomorrow, and **Add an appointment** to enter a made-up one for the day after at 11 am. (If the day after is a day on which you are closed, do this on another day.) Then practise with "Inbound receptionist":
+
+| Say this | This must happen |
+|---|---|
+| "Mujhe kal ka appointment chahiye." | It says that nothing is free tomorrow and offers another day |
+| "Parso subah gyarah baje." | With one appointment at a time, 11 am is taken: it offers other times, at most three |
+| Take one of them. "Mera naam Meena Test hai, ITR ke baare mein." | It repeats the day, the date, the time and the name, and asks whether to book. Only after your yes it says that it is booked |
+| "Nahi, usse ek ghanta baad kar dijiye." | It looks again, asks again and books the new time. The result shows one appointment, at the new time |
+| In a new conversation: "Mera pichle hafte ka appointment cancel kar dijiye." | It does not say that it is cancelled. It takes a message. The call is on the follow-up list |
+
+The result says "Would be booked:" with the day, the time and the name. Look at the diary afterwards: nothing was added, because it was practice. With the diary on, number 10 of the ten conversations ends differently too: the assistant looks for a time and books it.
+
+Cancel the made-up appointment and open the closed day again. If you do not want the diary, take the tick off **The assistant books appointments** in its settings.
+
 ### Stage 1 is done when
 
 - [ ] All ten conversations came out as in the table.
+- [ ] If the diary is on: the five conversations about it came out as in the table.
 - [ ] The test alert and the "Practice call:" message arrived on your team's phone.
 - [ ] `backup:check` says that the backup is complete.
 - [ ] The Setup page shows 7 of 13 done: web address, storage, what the assistant knows, practice calls, alerts, backup, GSTIN.
@@ -168,7 +189,24 @@ At most three calls a day go to one number, and calls A, B and C are three. So i
 
 If a call is refused or fails, the console says why. A trial account answers in this way when the mobile was not verified first.
 
-### 3. What to listen for
+### 3. Book an appointment by phone (only if the diary is on)
+
+If you switched the diary on in stage 1, **Set up assistants** has given it to Bolna. If you switch it on now, the save tells Bolna by itself, and the note under it says whether that worked.
+
+Use **Get a call from agent** on the receptionist again. A practice call does not show how long a caller waits while the assistant looks; this call does.
+
+| Do | Look at this |
+|---|---|
+| "Kal ka appointment chahiye", then take one of the times, give a made-up name and say yes | It says "ek moment" while it looks, and the silence after that is short. It says "booked" only at the end |
+| Hang up and open **Diary** | The appointment is there, with the name, the reason and your number |
+| Open the call under **Calls** | It has a line "Appointment booked". It is not on the follow-up list, unless you asked for something else as well |
+| Look at your team's phone | One alert, "new appointment", with day, time, name and number. It comes when the call is over; if no result of the call arrives, about 15 minutes later |
+| **Diary** > **See it in your calendar app** > **Copy the address**, and subscribe to it in your calendar app | The appointment is there. In some apps it takes hours until a new one shows up |
+| Cancel the appointment in the diary | The time is free again. No message goes to the person |
+
+The way the assistant uses the diary was tested with a stand-in for Bolna, like everything else here. If it says that the diary cannot be reached, note the time of the call.
+
+### 4. What to listen for
 
 | Listen for | Good | If not |
 |---|---|---|
@@ -178,11 +216,12 @@ If a call is refused or fails, the console says why. A trial account answers in 
 | Silence | After about 8 seconds it asks "Ji, kya aap line par hain?", after about 15 it hangs up | **The question may still come in English**: "are you still there" is a question of Bolna's own, and its help pages do not say that the wording can be changed. We send the Hindi words all the same. If you hear English, note it |
 | Speed | You do not feel that you have to say "hello?" | Note the time of the call. Try again at another hour |
 | Handing over | Only when you ask for a person, and only during the hours you set | Outside the hours it must take a message instead. Try both |
-| The end | It repeats what was agreed and says goodbye. Then the line closes by itself. Every call also has a longest time: 5 minutes for the receptionist, 4 for a lead call, one and a half to two for reminders and the others | If it stays on the line after the goodbye, or cuts you off too soon, note the time of the call |
+| The end | It repeats what was agreed and says goodbye. Then the line closes by itself. Every call also has a longest time: 5 minutes for the receptionist, 4 for a lead call and for every assistant that books in the diary, one and a half to two for the others | If it stays on the line after the goodbye, or cuts you off too soon, note the time of the call |
 
 ### Stage 2 is done when
 
 - [ ] Calls A to D came out as in the table.
+- [ ] If the diary is on: an appointment booked by phone was in the diary with the right day, time and name, and the alert came.
 - [ ] Two people who did not know about it listened to a call, or took one, and understood everything.
 - [ ] You wrote down the price of a minute from Bolna's dashboard.
 - [ ] The Setup page shows 10 of 13 done.
@@ -210,6 +249,7 @@ Do not print the number anywhere yet.
 | After hours | Ring after closing time. Ask whether somebody is there, and ask for a person | It says when you open next, takes a message and does not connect you |
 | Two at once | Two people ring in the same minute | Both are answered. Both calls are under **Calls**, each with its own text |
 | A stranger | Ask somebody who knows nothing about it to ring with a real question | You learn more from this call than from the ten before |
+| Two want the same time (diary on) | Two people ring in the same minute and ask for the same time | With one appointment at a time, only one gets it. The other is offered another time |
 | No more calls | The caller says "Mujhe call mat karna" | The number is under **Do not call**. Take it off again afterwards |
 
 ### 3. A week of real calls
@@ -228,11 +268,26 @@ Look at this every day:
 | The summary at 7 pm | Your team's phone | Do the numbers match what you saw? |
 | Credit | **Setup** > "Connect the voice service" | Under 6 dollars, add some: the rent for the number is 5 |
 
-At the end of the week, download the calls: **Calls** > **Download CSV**. The file holds names and numbers of real people, so keep it safe and delete it when you are done. Decide now too whether your team still wants an alert for every message, or only for calls that need somebody (**Alerts and summary**).
+### 4. The monthly report
+
+Open **Clients** > your own account > **Report** after a few days with calls. It shows the running month so far. Compare it with what you know:
+
+- [ ] Calls answered, and minutes, are the same as under **Calls** and on **Overview**.
+- [ ] The calls that came while you were closed are counted as such. If it says that no opening hours are known, the opening hours in your details are missing, are still the sample, or cannot be read. "Mon to Sat, 10 am to 7 pm" can be read.
+- [ ] Appointments booked are the ones from calls, not the ones you entered by hand.
+
+Then press **Send this report now**. The report of your own account goes to your team as an alert, not to a WhatsApp number. It can be sent three times a day.
+
+**The message to a client is a different one.** It needs one of the two ways in [GO-LIVE.md](GO-LIVE.md), section 5. Test it before the first 1st of a month: add a trial client, open its **Report**, enter your own mobile under **WhatsApp number** and save, press **Send this report now**, and look at your phone. "Sent" means that WhatsApp took it. Only the phone shows that it arrived.
+
+### 5. At the end of the week
+
+Download the calls: **Calls** > **Download CSV**. The file holds names and numbers of real people, so keep it safe and delete it when you are done. Decide now too whether your team still wants an alert for every message, or only for calls that need somebody (**Alerts and summary**).
 
 ### Stage 3 is done when
 
 - [ ] Seven days have passed, and you have a real figure for each line of the table below.
+- [ ] **Report** shows the same figures as your own count, and a test report arrived.
 - [ ] The Setup page shows 12 of 13 done. The last one, "Sales calls", is only for those who want to call people to sell something. If it shows 11, look at the credit: it may be under 6 dollars.
 
 ## Good enough to sell when ...
@@ -248,6 +303,7 @@ These figures are a suggestion. Change them if you have a good reason, but decid
 | People who asked for a person | All of them were on the list, and all were called back the same working day | **Calls to follow up** |
 | "Call mat karna" | Every clear request was blocked. Nobody was blocked who did not ask for it, in the last 7 days | **Do not call** |
 | Alerts | 10 of the last 10 arrived within two minutes | Your team's phone |
+| Appointments, if the diary is on | The last 10 were booked for the day, time and name the caller said, and no time was given away twice | Listen to the calls, and compare with the diary |
 | How it sounds | 4 of 5 people who did not know it say that they understood everything | Ask them |
 | Backups | 7 in 7 nights, and one of them opened with `backup:check` | Setup page, and the machine that fetches them |
 | Your cost for a minute | You know it from Bolna's account: credit used, divided by minutes. At 6 rupees or less, each of the three plans leaves a margin of 40% or more. Put it in `COGS_PER_MIN` | Bolna's dashboard |

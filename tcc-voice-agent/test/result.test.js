@@ -494,7 +494,7 @@ test('export and erase reach every place a number is kept; the do-not-call entri
   assert.deepEqual([other.calls.length, other.siteLeads.length, other.campaignContacts.length], [0, 0, 0], 'another client sees none of it');
 
   const gone = (await env.post('/api/v1/privacy/erase', { number: n }, asTcc)).json;
-  assert.deepEqual(gone.erased, { calls: 3, leads: 1, consent: 1, campaignContacts: 1, dialSlots: 0, undeliveredEvents: 0, siteLeads: 1, alerts: 1 }); assert.ok(gone.suppressionKept); assert.ok(gone.withdrawalKept);
+  assert.deepEqual(gone.erased, { calls: 3, leads: 1, consent: 1, campaignContacts: 1, dialSlots: 0, bookings: 0, undeliveredEvents: 0, siteLeads: 1, alerts: 1 }); assert.ok(gone.suppressionKept); assert.ok(gone.withdrawalKept);
   assert.equal(alerts.some((x) => x.message.includes(n)), false, 'the alert that named the number is gone from the console');
   const after = await exportSubject('tcc', n);
   assert.deepEqual([after.calls.length, after.leads.length, after.consent.length, after.campaignContacts.length, after.siteLeads.length], [0, 0, 0, 0, 0]);

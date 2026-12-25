@@ -159,3 +159,17 @@ export function pickName(extracted, fallback = '') {
   const n = f.name || f.customer_name || f.caller_name;
   return typeof n === 'string' && n.trim() ? n.trim().slice(0, 80) : fallback;
 }
+
+// The assistant booked an appointment on this call (services/diary.js). What the words alone would have led to, a ring
+// back to agree on a time or to a hot lead, is done with that. Somebody who asked for a person all the same, was
+// unhappy, or may want no more calls is still waiting for one.
+export function afterBooking(a) {
+  if (a.optOut) return a;
+  // On a call about an appointment the person has already, a new time leaves the old one standing: it was made elsewhere,
+  // the assistant cannot take it out, and has just said that the team does.
+  const why = a.callbackReason || '', moved = /^Asked for a new time/.test(why);
+  const stays = moved ? 'Moved to a new time: take out the old appointment' : /^(?:Asked for a person|Low rating)/.test(why) ? why : null;
+  const reasons = [...String(a.escalateReason || '').split('; ').filter((r) => r && r !== a.callbackReason), stays].filter(Boolean);
+  return { ...a, outcome: 'booked', needsHuman: moved || !!(stays && /person/.test(stays)) || !!a.optOutUnsure || !!a.dataRequest, callbackReason: stays, escalate: reasons.length > 0, escalateReason: reasons.join('; ') || null,
+    followUpKind: !reasons.length ? null : stays ? 'callback' : a.optOutUnsure ? 'check' : 'data_request' };
+}

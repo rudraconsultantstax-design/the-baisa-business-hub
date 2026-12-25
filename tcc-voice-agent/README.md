@@ -1,6 +1,6 @@
 # TCC Voice Agent
 
-An AI phone assistant you can run for your own firm and resell to other businesses. It answers calls in Hinglish, Hindi or English, takes a message, places reminder and follow-up calls, and prepares a GST invoice for each client at the end of the month.
+An AI phone assistant you can run for your own firm and resell to other businesses. It answers calls in Hinglish, Hindi or English, takes a message or books an appointment, places reminder and follow-up calls, and prepares a report and a GST invoice for each client at the end of the month.
 
 One small Node service. No build step. Three runtime dependencies.
 
@@ -8,7 +8,7 @@ One small Node service. No build step. Three runtime dependencies.
 |---|---|
 | **Website** `/` | The page you send to prospects: what it does, trades served, prices, an enquiry form |
 | **Reseller console** `/admin` | Your side: the setup steps, clients, practice calls, calls, leads, campaigns, invoices, margin |
-| **Client portal** `/portal` | Your client's side: their calls, calls to follow up, leads, campaigns, what the assistant knows, practice calls, do-not-call list, invoices |
+| **Client portal** `/portal` | Your client's side: their calls, calls to follow up, the diary, the monthly report, leads, campaigns, what the assistant knows, practice calls, do-not-call list, invoices |
 | **API** `/api/v1` | What the portal does, for the client's own software |
 
 ## Try it in two minutes
@@ -63,6 +63,10 @@ Every assistant says it is an AI and that the call may be recorded, in its openi
 
 **Handing over to a person.** With a number set for it, the assistant can connect a caller who asks for a person, during the hours you set (Bolna only, Indian numbers). Without one, or outside those hours, it takes a message.
 
+**Appointments.** With the diary switched on for a client, the assistant looks for a free time while the caller is on the line and books it, after the caller has said yes (Bolna only). The client sets the opening times, the length of an appointment, how many can run at the same time, the shortest notice and how far ahead, marks holidays, and enters, moves and cancels appointments by hand. The diary is kept here, or in the client's own Cal.com. A calendar app can show it through a private address. Your team gets an alert for each appointment booked on a call; the client can get a WhatsApp message, and its software an event. With the diary off, the assistant notes the wished time and says that the team confirms it.
+
+**A report every month.** The portal shows for each month what the assistant did: calls answered, how many of them while the business was closed, appointments booked, messages taken, minutes used, beside the month before. From the 1st a short version goes to the client on WhatsApp, once you have set up a way to send it (`CLIENT_MESSAGE_URL`, or two templates at Interakt). It can be switched off for each client.
+
 A client edits its own business facts (hours, services, prices, answers to common questions) in the portal. A saved change is sent to the voice engine straight away, and the portal says whether the assistants were updated. The same happens when you save a client's details in the console: the save itself sends them, and the console says what happened ("Saved. The assistants have been updated: calls from now on use the new details."). If the update fails, your team is alerted and the client's page in the console shows **Assistants need updating** until **Update assistants** has worked. While dry run is on, nothing is sent to an assistant that exists on the voice engine: the save says so, the account is marked in the same way (without an alert), and the change goes out with the next save once dry run is off. A client you rename is introduced by its new name on calls, unless its assistants were given a name of their own (**Business name** in its details); then the save says which name they still use.
 
 A campaign's contact list can be pasted straight from Excel or Google Sheets, or uploaded as a file separated by commas, semicolons or tabs. The first row is the column names; the phone and name columns may have Hindi headings (मोबाइल, फोन, नंबर, नाम). The first row and the row under it decide how the list is read: by tabs when both hold the same number of them; otherwise by semicolons when the first row has more of them than commas; otherwise by commas. So a comma inside a pasted heading or value ("Date, Day"), or a tab or a few semicolons that strayed into a comma file, does not change how it is read. A list in which no row has what the assistant speaks is refused, and the refusal ends with the columns that were found ("Columns found in the file: phone, naam.").
@@ -114,7 +118,7 @@ What each rule does, and what stays with you and your advocate: [docs/COMPLIANCE
 | **Bolna** (default) | Indian +91 numbers, Sarvam voices | Bolna API key, a number rented in Bolna and connected in the console |
 | **ElevenLabs Agents** | ElevenLabs voices | ElevenLabs API key, a phone number in ElevenLabs, the post-call webhook secret |
 
-The engine is set per client. On Bolna the voice is too: a man's, a woman's or one by name, and the assistant speaks of itself to match. `BOLNA_VOICE_ID` sets one voice for every client instead. On ElevenLabs there is one voice for the installation (`ELEVENLABS_VOICE_ID`). Both engines sit behind one adapter (`src/engines/`), so the rules, call log and billing are the same code for both.
+The engine is set per client. On Bolna the voice is too: a man's, a woman's or one by name, and the assistant speaks of itself to match. `BOLNA_VOICE_ID` sets one voice for every client instead. On ElevenLabs there is one voice for the installation (`ELEVENLABS_VOICE_ID`). Booking in the diary and handing a call over to a person work on Bolna only. Both engines sit behind one adapter (`src/engines/`), so the rules, call log and billing are the same code for both.
 
 ## Commands
 
@@ -161,6 +165,11 @@ What the software does not do today. Read this before you promise a client somet
 - **A trial that began before this version is dated from what the record says.** An account that is on trial today and had been active under an earlier version carried no note of when that trial began. The first time such a record is read, the date is taken from the activity log (the change of status to trial) or, failing that, from the last change of the record, and written down; the activity log says which. The last change can be later than the day the trial really began: check the months before you issue an old month by hand. A record that says neither is read as before: every month is a trial month (also after it is made active again), and every minute it ever used counts against the trial's minutes. If such a client has no minutes left, give it a minute limit of its own, higher than what it has used so far (**Edit details** > **Minute limit**), or make it active.
 - **A single call whose dial was not confirmed can appear twice.** When the engine's report of such a call arrives later, a campaign's call is matched to it and the "not confirmed" entry becomes the real call. For a call placed by hand or through the API, outside a campaign, the two entries stay side by side in the call list; nobody is rung twice.
 - **A flood of wrong keys can make a brand-new key wait a few seconds.** When one address has sent so many wrong keys that it has used up its look-ups, a key from that same address is checked against a list of all client keys that is read at most once every five seconds. A valid key gets in, however rarely it is used; one created or replaced within those few seconds can be answered `429` once, and works on the next try.
+- **The assistant books new appointments and nothing else.** It can change the time of one it has just booked on the same call. It cannot see, move or cancel earlier ones: it takes a message, and a person does it in the diary. There is one diary for each client, with one length of appointment; it does not know which doctor or room an appointment is for.
+- **Nobody reminds or informs the customer.** The diary makes no reminder calls and sends the customer nothing, also not when an appointment is moved or cancelled.
+- **No other calendar is read.** Google Calendar and others can show the diary, but a time blocked there is still free here. Appointments that stand only on paper or in another calendar lead to double bookings.
+- **Cal.com is new.** The connection was built from Cal.com's documentation and tested against a stand-in, not yet against a live account. The client's e-mail address on record is used for each booking, because callers give none. What is changed in Cal.com itself is not shown here.
+- **The monthly report counts, it does not judge.** "While closed" is not known when the opening hours are missing or cannot be read. "Sent" means that the message was taken, not that it was read.
 - **What the assistant promises to send, a person has to send.** A price, a list of documents or a booking link does not go out by itself. With Interakt set up, one approved WhatsApp message goes out after some kinds of call (the receptionist, lead follow-up, win-back, cart recovery, and payment, EMI and GST reminders). It carries nothing of the call but the person's name.
 - **A backup does not hold the server settings.** On a new, empty server a restore also brings back people whose records were erased after the backup was made, and API keys that were replaced since: erase those people again and make new keys. Where the earlier storage is still there, they stay erased and the keys in use stay.
 - **The activity log names the key, not the person.** Everyone who signs in with the reseller key appears as `admin`.
@@ -175,10 +184,10 @@ src/
   config/                  settings (env.js) and plans (tiers.js)
   verticals/               the six trades and thirteen assistants, as data
   engines/                 Bolna and ElevenLabs adapters
-  services/                calls, rules, call analysis, practice calls, billing, campaigns, privacy, backup, scheduler
-  routes/                  public, webhooks, admin, client API
+  services/                calls, rules, call analysis, practice calls, diary, monthly report, billing, campaigns, privacy, backup, scheduler
+  routes/                  public, webhooks, admin, client API, diary, report, what an assistant can do during a call (tools)
   db/                      storage: files or Postgres, same interface
-  integrations/            Razorpay, Interakt (WhatsApp), Zoho CRM, team alerts (Telegram, any web address, Slack, WhatsApp), DND scrub
+  integrations/            Razorpay, Interakt (WhatsApp), Zoho CRM, team alerts (Telegram, any web address, Slack, WhatsApp), messages to clients, Cal.com, DND scrub
 public/                    website, console, portal (plain HTML, CSS and JS modules)
 test/                      tests and the smoke test
 deploy/, docker-compose.yml, Dockerfile

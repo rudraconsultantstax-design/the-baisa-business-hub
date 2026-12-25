@@ -404,3 +404,31 @@ test('practice screen: Hindi in English letters is recognised and handed to a Hi
   assert.equal(screen.isHindi('जी'), true); assert.equal(screen.isHindi('The main office is open until 7.'), false);
   assert.equal(screen.forHindiVoice('Namaste! Main Priya, aapki kya madad kar sakti hoon?'), 'नमस्ते! मैं Priya, आपकी क्या मदद कर सकती हूँ?');
 });
+
+// ---- the diary on a practice call (services/diary.js) ----
+test('practice: the assistant looks into the real diary, and what it books is only shown', async () => {
+  const { client: c, apiKey: k } = await createClient({ name: 'Diary Dental', vertical: 'clinic', tier: 'growth' }), key = { 'x-api-key': k };
+  await updateClient(c.id, { diary: { on: true, week: Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, [['00:00', '24:00']]])), slotMinutes: 60 } });
+  const day = new Date(Date.now() + 5.5 * 3600000 + 2 * 86400000).toISOString().slice(0, 10), script = [`[find_free_times | ${day} | 11:00]`, 'Gyarah baje khaali hai. Aapka naam?'];
+  answer = () => ({ text: script.shift() });
+  const history = talk('Namaste', 'Parso 11 baje appointment chahiye'), first = await env.post('/api/v1/practice/reply', { agent: 'receptionist', history }, key);
+  assert.equal(first.status, 200); assert.equal(first.json.text, 'Gyarah baje khaali hai. Aapka naam?'); assert.equal(first.json.booked, undefined);
+  const given = asked[1].body.messages.at(-1).content; assert.match(given, /ANSWER OF THE TOOL/); assert.match(given, /"asked_time_is_free":true/); assert.match(asked[0].body.messages[0].content, /HOW TO USE THE TOOLS/);
+  history.push({ who: 'assistant', text: first.json.text }, { who: 'user', text: 'Meena. Haan, book kar dijiye' }); script.push(`[book_appointment | ${day} | 11:00 | Meena | check-up | haan, book kar dijiye]`, 'Book ho gaya. Dhanyavaad! [END]');
+  const second = await env.post('/api/v1/practice/reply', { agent: 'receptionist', history }, key); assert.deepEqual(second.json.booked, { day, time: '11:00', name: 'Meena', reason: 'check-up' }); assert.equal(second.json.end, true); assert.doesNotMatch(second.json.text, /book_appointment/);
+  assert.equal(await db.count('bookings', { clientId: c.id }), 0, 'nothing is stored');
+  history.push({ who: 'assistant', text: second.json.text, booked: second.json.booked }); answer = () => ({ text: '{"name": "Meena", "callback_time": "Saturday 11", "lead_temperature": "hot"}' });
+  const end = (await env.post('/api/v1/practice/finish', { agent: 'receptionist', history, seconds: 60 }, key)).json; assert.equal(end.outcome, 'booked'); assert.equal(end.booked[0].name, 'Meena'); assert.ok(end.effects.some((e) => e.what === 'Diary' && /would be booked/.test(e.detail))); assert.ok(end.effects.some((e) => /new appointment/.test(e.detail))); assert.ok(!end.effects.some((e) => e.what === 'Follow-up list'));
+  // A model that never stops asking gets no endless answers, and a made-up booking from the browser is no booking.
+  answer = () => ({ text: `[find_free_times | ${day}]` }); asked.length = 0; const loop = await env.post('/api/v1/practice/reply', { agent: 'receptionist', history: talk('Namaste', 'hello') }, key); assert.ok(asked.length <= 4); assert.ok([200, 503].includes(loop.status));
+  answer = () => ({ text: '{}' }); const odd = (await env.post('/api/v1/practice/finish', { agent: 'receptionist', history: [{ who: 'assistant', text: 'x', booked: { day: 'soon', name: {} } }, { who: 'user', text: 'hello' }], seconds: 5 }, key)).json; assert.notEqual(odd.outcome, 'booked');
+});
+test('practice: two people booked in one answer are told one after the other, and an unreachable Cal.com does not end the call', async () => {
+  const { client: c, apiKey: k } = await createClient({ name: 'Pair Dental', vertical: 'clinic', tier: 'growth', email: 'desk@clinic.example' }), key = { 'x-api-key': k }, everyDay = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, [['00:00', '24:00']]]));
+  await updateClient(c.id, { diary: { on: true, week: everyDay, slotMinutes: 60 } }); const day = new Date(Date.now() + 5.5 * 3600000 + 2 * 86400000).toISOString().slice(0, 10);
+  const script = [`[book_appointment | ${day} | 10:00 | Meena | check-up | haan]`, `[book_appointment | ${day} | 11:00 | Ravi | check-up | haan]`, 'Meena ka book ho gaya. Ravi ka bhi kar doon?']; answer = () => ({ text: script.shift() }); asked.length = 0;
+  const r = await env.post('/api/v1/practice/reply', { agent: 'receptionist', history: talk('Namaste', 'haan, dono book kar do') }, key); assert.equal(r.json.booked.name, 'Meena'); assert.match(asked.at(-1).body.messages.at(-1).content, /Ravi is not booked yet/);
+  answer = () => ({ text: '{"name": "Ravi Kumar"}' }); const at = (time, name) => ({ day, time, name, reason: '' }), full = (await env.post('/api/v1/practice/finish', { agent: 'receptionist', seconds: 40, history: [{ who: 'assistant', text: 'Namaste' }, { who: 'user', text: '10 baje, Ravi' }, { who: 'assistant', text: 'Book ho gaya', booked: at('10:00', 'Ravi') }, { who: 'user', text: 'nahi 11, Ravi Kumar' }, { who: 'assistant', text: 'Book ho gaya', booked: at('11:00', 'Ravi Kumar') }] }, key)).json; assert.deepEqual(full.booked.map((b) => b.time), ['11:00'], 'one person, one appointment');
+  await db.put('client_secrets', c.id, { calcomKey: 'cal_test_1234567890' }); await updateClient(c.id, { diary: { kind: 'calcom', calcomEventTypeId: 5 } }); const real = globalThis.fetch; globalThis.fetch = async (u, o) => { if (String(u).includes('api.cal.com')) throw new Error('down'); return real(u, o); };
+  try { const lines = [`[find_free_times | ${day}]`, 'Main note kar leti hoon, team confirm karegi.']; answer = () => ({ text: lines.shift() }); asked.length = 0; const down = await env.post('/api/v1/practice/reply', { agent: 'receptionist', history: talk('Namaste', 'kal aana hai') }, key); assert.equal(down.status, 200); assert.match(down.json.text, /note/); assert.match(asked.at(-1).body.messages.at(-1).content, /cannot be reached just now/); } finally { globalThis.fetch = real; }
+});

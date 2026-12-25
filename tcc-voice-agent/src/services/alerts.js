@@ -1,5 +1,7 @@
 // What the team is told after a call, in one place: the real call (services/events.js) and the practice call
 // (services/practice.js) use the same sentences, so a practice call shows exactly what a real one would send.
+import { sayDay, sayTime, fromHhmm } from '../util/clock.js';
+
 export const WHO_CALLED = 'a caller';
 
 export const dataRequestAlert = ({ client, customer, agentKey, kind }) =>
@@ -31,14 +33,22 @@ export function followUpAlert({ client, customer, agentKey, a, name, message }) 
   return a.callbackReason ? callbackAlert({ client, customer, agentKey, reason: a.callbackReason }) + maybeConnected(client, a) : null;
 }
 
+// An appointment the assistant has booked. `others` are the ones this person had already: only a person can tell
+// whether the new one was meant to take their place.
+export const appointmentLine = ({ day, time, name, reason }) => `${name || 'no name given'}, ${sayDay(day)}, ${sayTime(fromHhmm(time))}${reason ? ` (${oneLine(reason, 160)})` : ''}`;
+const spokenTimes = (list) => list.slice(0, 3).map((b) => `${sayDay(b.day)}, ${sayTime(fromHhmm(b.time))}`).join(' and ');
+export const bookingAlert = ({ client, customer, agentKey, bookings, others = [], left = [] }) =>
+  `${client.name}: new appointment${bookings.length > 1 ? 's' : ''}. ${bookings.map(appointmentLine).join('; ')}. Phone: ${customer || 'not known'}.${left.length ? ` The earlier time, ${spokenTimes(left)}, was given up during the call but could not be taken out: please cancel it in the diary.` : ''}${others.length ? ` This number also has an appointment on ${spokenTimes(others)}: check whether that one still stands.` : ''} [${agentKey || 'assistant'}]`;
+
 // Every alert one call leads to, in the order they are sent. `a` is what analyzeCall() found. Without a direction the
 // kind of assistant decides, as it does for a call the engine says nothing about: the receptionist answers calls.
-export function alertsFor({ client, customer, agentKey, a, inCampaign = false, name = '', direction = agentKey === 'receptionist' ? 'inbound' : 'outbound' }) {
+export function alertsFor({ client, customer, agentKey, a, inCampaign = false, name = '', bookings = [], direction = agentKey === 'receptionist' ? 'inbound' : 'outbound' }) {
   const out = [];
+  if (bookings.length) out.push(bookingAlert({ client, customer, agentKey, bookings }));
   if (a.dataRequest) out.push(dataRequestAlert({ client, customer, agentKey, kind: a.dataRequest }));
   if (a.optOut) out.push(optOutAlert({ client, customer }));
   else {
-    const ring = followUpAlert({ client, customer, agentKey, a, name, message: isMessage(direction, a.outcome) });
+    const ring = followUpAlert({ client, customer, agentKey, a, name, message: isMessage(direction, a.outcome) && !bookings.length });
     if (ring) out.push(ring);
     if (a.optOutUnsure) out.push(checkAlert({ client, customer, agentKey, kind: a.optOutUnsure, inCampaign }));
   }
@@ -46,7 +56,7 @@ export function alertsFor({ client, customer, agentKey, a, inCampaign = false, n
 }
 
 // A client's own system does not take the events sent to it. Only the host is named: the rest of the address can be a secret.
-const EVENT = { 'enquiry.created': 'a website enquiry', 'lead.updated': 'a new or changed lead', 'daily.summary': 'the evening summary' };
+const EVENT = { 'enquiry.created': 'a website enquiry', 'lead.updated': 'a new or changed lead', 'daily.summary': 'the evening summary', 'booking.created': 'a new appointment', 'booking.moved': 'a moved appointment', 'booking.cancelled': 'a cancelled appointment' };
 export const undeliveredAlert = ({ client, host, type, why, tries }) =>
   `${client.name}: its own system at ${host} did not take ${EVENT[type] || 'an event about a call'} (${why}). It was tried ${tries === 1 ? 'once' : `${tries} times`} and is not sent again by itself. Check that system, send a test event from the client's page, then choose "Send again" next to the events listed there. (Said at most once a day for each client.)`;
 

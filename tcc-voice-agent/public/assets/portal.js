@@ -1,9 +1,11 @@
 // Client portal: what a business sees about its own assistant. Tenant-scoped by its API key.
 import { h, client, gate, shell, head, kpis, table, tag, callTag, meter, columns, ranked, dialog, confirmDo, toast, fail, flag, field, input, select, transcript, inr, num, dur, when, day, words, monthName, hour,
   placeCallDialog, signedOut, KEY_GONE, phone, PHONE_HELP, webLink, listen, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
-  copy, followTag, followNotice, wantsRingBack, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
+  copy, followTag, followNotice, wantsRingBack, blockedWhy, LIST_HELP, LIST_FILES, atTime, bookedLine } from '/assets/ui.js';
 import { moreFacts, leftOutNotice, sampleNotice } from '/assets/facts.js';
 import { practiceScreen } from '/assets/practice.js';
+import { diaryScreen } from '/assets/diary.js';
+import { reportScreen } from '/assets/report.js';
 import { noticeForm, eventName } from '/assets/deliveries.js';
 import { longList } from '/assets/lists.js';
 import { whoCell, numberLine, markHandled, followedUp, followLine, callFilter, callCols, leadsPage } from '/assets/people.js';
@@ -74,7 +76,7 @@ async function openCall(c, after) {
       followNotice(call, call.followUpKind === 'data_request' ? 'To see or erase what is held about this number, open "Do not call" and use "A customer\'s data request".' : ''), followedUp(call, SIDES),
       call.status === 'unknown' ? h('div', { class: 'notice' }, h('strong', { text: 'Not confirmed. ' }), UNCONFIRMED) : null,
       h('dl', { class: 'kv' }, h('dt', { text: 'Number' }), h('dd', {}, numberLine(call)), h('dt', { text: 'Name given' }), h('dd', { text: call.name || 'none' }),
-        h('dt', { text: 'Result' }), h('dd', {}, callTag(call)), h('dt', { text: 'Length' }), h('dd', { text: dur(call.seconds) }), h('dt', { text: 'Summary' }), h('dd', { text: call.summary || 'none' })),
+        h('dt', { text: 'Result' }), h('dd', {}, callTag(call)), bookedLine(call), h('dt', { text: 'Length' }), h('dd', { text: dur(call.seconds) }), h('dt', { text: 'Summary' }), h('dd', { text: call.summary || 'none' })),
       rec ? h('p', {}, rec) : null,
       h('h2', { class: 'sub', style: 'margin:0', text: 'Transcript' }), transcript(call.transcript),
     ], [phone(number) && !call.doNotCall ? h('button', { class: 'btn small danger', type: 'button', text: 'Never call this number again', onclick: () => block(number, () => { d.close(); after?.(); }) }) : null, call.followUp === 'open' ? called : null].filter(Boolean));
@@ -258,6 +260,9 @@ function heldDialog(number, x) {
   const parts = [
     ['calls', part('Calls', list('calls'), call)],
     ['a lead record', part('Lead record', list('leads'), (l) => sheet(l, number, [['Name', l.name, ['name']], ['Interest', words(l.temperature), ['temperature']], ['Calls counted', l.calls, ['calls']], ['Last call', stamp(l.at), ['at']], ['What they wanted', l.summary, ['summary']]]))],
+    ['appointments', part('Appointments', list('bookings'), (b) => sheet(b, number, [['For', atTime(b), ['time', 'start', 'end', 'at']], ['Length in minutes', b.minutes, ['minutes']], ['Status', b.status === 'cancelled' ? 'Cancelled' : 'Booked', ['status']], ['Name', b.name, ['name']], ['What it is about', b.reason, ['reason']],
+      ['How it was made', b.source === 'call' ? `By the assistant on a call (${aLabel(b.agentKey)})` : 'Entered by hand', ['source', 'agentKey', 'by']], ['Made on', stamp(b.createdAt), ['createdAt', 'bookedIn']], ['Cancelled on', stamp(b.cancelledAt), ['cancelledAt']],
+      ['Also kept in', b.calUid ? 'Your Cal.com' : '', ['calUid']], ['Erased after the retention period', b.purged ? `The name and the reason were erased${b.purgedAt ? ` on ${stamp(b.purgedAt)}` : ''}.` : '', ['purgedAt']], ['', '', ['ref', 'callSid']]]))],
     ['consent', part('Consent on record', list('consent'), (c) => sheet(c, number, [['Agreed to', PURPOSE[c.purpose] || words(c.purpose), ['purpose']], ['Recorded on', stamp(c.at), ['at']], ['How it was given', HOW_GIVEN[c.source] || words(c.source), ['source']],
       ['Your reference', c.ref, ['ref']], ['Words they agreed to', c.text, ['text']], ['Withdrawn on', stamp(c.revokedAt), ['revokedAt']], ['Why it was withdrawn', c.revokedReason ? blockedWhy({ reason: c.revokedReason }) : '', ['revokedReason']]]))],
     ['a do-not-call entry', part('Do-not-call list', list('suppression'), (s) => sheet({ ...s, clientId: undefined }, number, [['Blocked on', stamp(s.at), ['at']], ['Why', blockedWhy(s), ['reason']], ['Until', s.until ? stamp(s.until) : 'No end date', ['until', 'expiresAt']],
@@ -273,7 +278,7 @@ function heldDialog(number, x) {
   const shown = parts.filter(([, node]) => node), none = parts.filter(([, node]) => !node).map(([name]) => name);
   const body = h('div', { class: 'held-all' },
     h('p', { class: 'muted', text: `What your account holds about ${number}, as it stood on ${stamp(x.exportedAt) || 'the day it was asked for'}. All dates and times are India time.` }),
-    shown.length ? shown.map(([, node]) => node) : h('div', { class: 'notice ok', style: 'margin:0', text: 'Nothing is held about this number: no calls, no lead record, no consent and no do-not-call entry.' }),
+    shown.length ? shown.map(([, node]) => node) : h('div', { class: 'notice ok', style: 'margin:0', text: 'Nothing is held about this number: no calls, no lead record, no appointment, no consent and no do-not-call entry.' }),
     shown.length && none.length ? h('p', { class: 'muted', text: `Not held for this number: ${none.join(', ')}.` }) : null);
   dialog(`Everything held about ${number}`, body, [h('button', { class: 'btn small quiet', type: 'button', text: 'Copy as text', onclick: () => copy(body.innerText, body) })]);
 }
@@ -298,11 +303,12 @@ async function doNotCall() {
       try { const x = await api('POST', '/api/v1/privacy/export', { number }); if (!x?.data || typeof x.data !== 'object') throw new Error('The data could not be read. Try again.'); heldDialog(number, x.data); } catch (ex) { fail(ex); }
       return;
     }
-    confirmDo(`Erase everything about ${number}?`, 'Call records, transcripts, lead details and consent records for this number are deleted for good. If the number is on the do-not-call list it stays there, so it is never called again.', 'Erase data', async () => {
+    confirmDo(`Erase everything about ${number}?`, 'Call records, transcripts, lead details, appointments and consent records for this number are deleted for good. If the number is on the do-not-call list it stays there, so it is never called again.', 'Erase data', async () => {
       const x = await api('POST', '/api/v1/privacy/erase', { number });
       if (!x?.erased) throw new Error('The service did not confirm the erasure, so treat it as not done. Check the number and try again.');
       // The mark that this person took consent back outlives the erasure, like the do-not-call entry: say so when there is one.
-      return `Erased ${num(x.erased.calls)} calls and ${num(x.erased.leads)} lead records for ${number}.${x.withdrawalKept ? ' The note that this person withdrew consent is kept, so sales calls to them still need fresh consent.' : ''}`;
+      // An appointment the assistant also put into the business's own Cal.com cannot be deleted from here (x.note).
+      return `Erased ${num(x.erased.calls)} calls, ${num(x.erased.leads)} lead records and ${num(x.erased.bookings)} appointments for ${number}.${x.note ? ` ${x.note}` : ''}${x.withdrawalKept ? ' The note that this person withdrew consent is kept, so sales calls to them still need fresh consent.' : ''}`;
     }, true);
   };
   return [
@@ -337,7 +343,8 @@ async function connect() {
 function start(data) {
   me = data; signedIn = true;
   app = shell({ name: me.client.name, note: 'AI voice assistant', storage: STORE, nav: [
-    { id: 'overview', label: 'Overview', view: overview }, { id: 'calls', label: 'Calls', view: calls }, { id: 'leads', label: 'Leads', view: leads }, { id: 'campaigns', label: 'Campaigns', view: campaigns },
+    { id: 'overview', label: 'Overview', view: overview }, { id: 'calls', label: 'Calls', view: calls },
+    { id: 'diary', label: 'Diary', view: () => diaryScreen({ call: api }) }, { id: 'report', label: 'Report', view: () => reportScreen({ call: api, open: { diary: () => app.go('diary'), hours: () => app.go('facts') } }) }, { id: 'leads', label: 'Leads', view: leads }, { id: 'campaigns', label: 'Campaigns', view: campaigns },
     { id: 'facts', label: 'What it knows', view: facts }, { id: 'practice', label: 'Practice call', view: () => practiceScreen({ call: api }) }, { id: 'dnc', label: 'Do not call', view: doNotCall }, { id: 'invoices', label: 'Invoices', view: invoices }, { id: 'connect', label: 'Connect your software', view: connect },
   ] });
 }

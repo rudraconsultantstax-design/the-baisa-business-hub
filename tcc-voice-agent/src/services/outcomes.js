@@ -1,5 +1,5 @@
 // How a call ended, in one list, and what a plain "yes" means on it.
-export const OUTCOMES = ['confirmed', 'enquiry', 'callback', 'hot_lead', 'needs_human', 'not_interested', 'already_paid', 'wrong_number', 'opt_out', 'no_response']; // "completed" is whatever is left
+export const OUTCOMES = ['confirmed', 'enquiry', 'callback', 'hot_lead', 'needs_human', 'not_interested', 'already_paid', 'wrong_number', 'opt_out', 'no_response', 'booked']; // "completed" is whatever is left; "booked" is never guessed from words, see afterBooking() in analysis.js
 
 // These assistants never ask for a yes: they answer, find out what somebody needs or ask for a rating. "Theek hai" is
 // good manners there, not an appointment, an order or a payment that somebody has confirmed.

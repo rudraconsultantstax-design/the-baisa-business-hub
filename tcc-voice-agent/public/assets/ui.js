@@ -27,6 +27,13 @@ export const words = (s) => String(s || '').replace(/_/g, ' ').replace(/^./, (c)
 export const monthName = (m) => { const [y, mo] = String(m).split('-').map(Number); return new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }); };
 // 0 and 24 are both midnight: a calling window can end at 24.
 export const hour = (n) => (n === 0 || n === 24 ? '12 midnight' : n === 12 ? '12 noon' : n < 12 ? `${n} am` : `${n - 12} pm`);
+// An appointment is kept as a day ('2026-12-26') and a time of day ('16:30'), both India time. On the screen it reads
+// the way the assistant says it: "Saturday 26 December, 4:30 pm". A day can end at 24:00.
+export const longDay = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', '');
+export const clockTime = (t) => { const [hh, mm] = String(t).split(':').map(Number); return hh === 24 ? '12 midnight' : `${(hh + 11) % 12 + 1}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'am' : 'pm'}`; };
+export const atTime = (b) => `${longDay(b.day)}, ${clockTime(b.time)}`;
+// What was booked on a call, as a line of the call's own window.
+export const bookedLine = (call) => (call.bookings?.length ? [h('dt', { text: call.bookings.length === 1 ? 'Appointment booked' : 'Appointments booked' }), h('dd', {}, call.bookings.map((b) => h('div', { text: atTime(b) })))] : null);
 
 // ---- time: the server's clock, in India time ----
 // Month ends and "today" are judged on the server's clock (read from the Date header of every answer),
@@ -185,7 +192,7 @@ export async function copy(text, from) {
 // ---- building blocks ----
 const TAG = { active: 'good', paid: 'good', completed: 'good', confirmed: 'good', enquiry: 'info', done: 'good', live: 'good', running: 'good', positive: 'good', hot: 'bad', hot_lead: 'warn',
   trial: 'info', issued: 'warn', draft: '', queued: 'info', calling: 'info', callback: 'info', warm: 'warn', retry: 'warn', paused: 'warn', 'dry-run': 'warn',
-  needs_human: 'warn', message: 'info', open: 'warn', simulated: 'warn', already_paid: 'good', wrong_number: '',
+  needs_human: 'warn', message: 'info', open: 'warn', simulated: 'warn', already_paid: 'good', booked: 'good', wrong_number: '',
   failed: 'bad', churned: 'bad', opt_out: 'bad', blocked: 'bad', cancelled: 'bad', negative: 'bad', not_interested: '', no_response: '', cold: '',
   unknown: 'warn', warn: 'warn', info: 'info' }; // 'warn' and 'info' are used by pages that write their own label
 // Values whose own name would not say enough. 'unknown' is a call the voice service never confirmed that it dialled.
@@ -239,8 +246,24 @@ export function meter({ value, limit, unit = 'minutes', mini = false, trial = fa
     mini ? null : h('p', { class: 'note', text: note }));
 }
 
-// Column chart for one series over the days of one month (India time). Every bar is focusable and announces
-// its own value. The chart draws the month the figures belong to: the whole month once it is over, and up to
+// A column chart for one series. Every bar is focusable and announces its own value. `pts` are { v, label }, `what` names
+// the whole chart, and `axis` holds the words under it.
+function chart(pts, { unit, what, axis }) {
+  const max = Math.max(...pts.map((p) => p.v)), one = unit.replace(/s$/, '');
+  const say = (v) => `${num(v)} ${v === 1 ? one : unit}`;
+  const wrap = h('div', { class: 'chart' });
+  const tip = h('div', { class: 'tip', hidden: true });
+  const show = (p, node) => { tip.replaceChildren(h('b', { text: num(p.v) }), ` ${p.v === 1 ? one : unit}, ${p.label}`); tip.hidden = false; tip.style.left = `${node.offsetLeft + node.offsetWidth / 2}px`; tip.style.top = `${node.offsetTop + node.offsetHeight * (1 - p.v / max) - 6}px`; };
+  const bars = h('div', { class: 'cols-chart', role: 'group', 'aria-label': what }, pts.map((p) => {
+    const b = h('button', { class: 'c', type: 'button', 'aria-label': `${p.label}: ${say(p.v)}` }, h('i', { style: `height:${(p.v / max) * 100}%` }));
+    b.addEventListener('pointerenter', () => show(p, b)); b.addEventListener('focus', () => show(p, b));
+    b.addEventListener('pointerleave', () => { tip.hidden = true; }); b.addEventListener('blur', () => { tip.hidden = true; });
+    return b;
+  }));
+  wrap.append(bars, tip, h('div', { class: 'axis' }, axis(say(max)).map((t) => h('span', { text: t }))));
+  return wrap;
+}
+// The days of one month (India time). The chart draws the month the figures belong to: the whole month once it is over, and up to
 // today while it is running. It never guesses the period from this computer's clock.
 export function columns(byDay, { month = istMonth(), unit = 'calls' } = {}) {
   const [y, mo] = String(month).split('-').map(Number);
@@ -251,19 +274,13 @@ export function columns(byDay, { month = istMonth(), unit = 'calls' } = {}) {
   const max = Math.max(0, ...pts.map((p) => p.v));
   const span = running ? `${monthName(month)} so far` : monthName(month);
   if (!max) return h('p', { class: 'muted', text: `No ${unit} in ${span}.` });
-  const one = unit.replace(/s$/, '');
-  const say = (v) => `${num(v)} ${v === 1 ? one : unit}`;
-  const wrap = h('div', { class: 'chart' });
-  const tip = h('div', { class: 'tip', hidden: true });
-  const show = (p, node) => { tip.replaceChildren(h('b', { text: num(p.v) }), ` ${p.v === 1 ? one : unit}, ${p.label}`); tip.hidden = false; tip.style.left = `${node.offsetLeft + node.offsetWidth / 2}px`; tip.style.top = `${node.offsetTop + node.offsetHeight * (1 - p.v / max) - 6}px`; };
-  const bars = h('div', { class: 'cols-chart', role: 'group', 'aria-label': `${words(unit)} per day, ${span}` }, pts.map((p) => {
-    const b = h('button', { class: 'c', type: 'button', 'aria-label': `${p.label}: ${say(p.v)}` }, h('i', { style: `height:${(p.v / max) * 100}%` }));
-    b.addEventListener('pointerenter', () => show(p, b)); b.addEventListener('focus', () => show(p, b));
-    b.addEventListener('pointerleave', () => { tip.hidden = true; }); b.addEventListener('blur', () => { tip.hidden = true; });
-    return b;
-  }));
-  wrap.append(bars, tip, h('div', { class: 'axis' }, h('span', { text: pts[0].label }), h('span', { text: `Busiest day: ${say(max)}` }), h('span', { text: pts[pts.length - 1].label })));
-  return wrap;
+  return chart(pts, { unit, what: `${words(unit)} per day, ${span}`, axis: (most) => [pts[0].label, `Busiest day: ${most}`, pts[pts.length - 1].label] });
+}
+// The 24 hours of the day, added up over a whole month.
+export function hourly(byHour, { unit = 'calls', span = '' } = {}) {
+  const pts = Array.from({ length: 24 }, (_, i) => ({ v: byHour?.[i] || 0, label: `${hour(i)} to ${hour(i + 1)}` }));
+  if (!pts.some((p) => p.v)) return h('p', { class: 'muted', text: `No ${unit}${span ? ` in ${span}` : ''}.` });
+  return chart(pts, { unit, what: `${words(unit)} by the hour${span ? `, ${span}` : ''}`, axis: () => ['12 midnight', '6 am', '12 noon', '6 pm', '12 midnight'] });
 }
 
 // Ranked bars: one hue, largest first, the value written beside every bar.

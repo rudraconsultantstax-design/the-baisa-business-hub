@@ -9,7 +9,7 @@
 services:
   app:
     build: .
-    image: tcc-voice-agent:2.1.0
+    image: tcc-voice-agent:2.2.0
     restart: unless-stopped
     init: true
     env_file: .env

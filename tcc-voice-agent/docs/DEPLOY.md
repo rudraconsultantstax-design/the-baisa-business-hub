@@ -224,9 +224,26 @@ git pull && docker compose up -d --build
 
 Make a backup first. Nothing to migrate by hand: the service adds what it needs at start-up. Issued invoices are never rewritten.
 
-Then update the assistants once: in the console open each client and choose **Update assistants**, or run `node src/cli.js provision all` (with file storage only while the service is stopped). The assistants at the voice engine still hold the scripts and questions of the version before until you do; nothing there is changed behind your back. If you forget, the service says so by itself: at start-up it compares them, marks the accounts that are behind (**Assistants need updating**), and tells your team once, and `doctor` has a line "Assistants on the engine are up to date". Do the same after a change of `BOLNA_WEBHOOK_TOKEN` or `PUBLIC_BASE_URL`.
+Then update the assistants once: in the console open each client and choose **Update assistants**, or run `node src/cli.js provision all` (with file storage only while the service is stopped). The assistants at the voice engine still hold the scripts and questions of the version before until you do; nothing there is changed behind your back. If you forget, the service says so by itself: at start-up it compares them, marks the accounts that are behind (**Assistants need updating**), and tells your team once, and `doctor` has a line "Assistants on the engine are up to date". Do the same after a change of `BOLNA_WEBHOOK_TOKEN` or `PUBLIC_BASE_URL`; the private addresses of the diaries for calendar apps change then as well.
 
 After updating an installation that has been running for a while, run `doctor` once and read four lines: "The AI model goes on working" (it fails if your `.env` still sets `gpt-4.1-mini`), "Seller GSTIN set and valid" (nothing is invoiced without it), "Do-not-call requests are kept for good" (it fails if your `.env` still sets `OPTOUT_SUPPRESSION_DAYS`) and "Invoice numbers can be given out". Then open the console's **Overview**: a client whose saved GSTIN fails its check now carries the tag **GSTIN needs correcting**, and gets no invoice until it is corrected or cleared. An update does not start issuing invoices for months that were over before it: only a month the month-end run itself left unfinished is tried again.
+
+### From 2.1 to 2.2
+
+Nothing changes for an account until its diary is switched on, and the assistants need no update for this version. (Coming from 2.1.1 or earlier, update them once, as above.)
+
+1. Back up, and update as above.
+2. **Look at who gets a monthly report.** From the next 1st, every client that has a contact number gets one on WhatsApp, as soon as one of the two ways below is set up. Switch it off for a client that does not want it, or enter another number for it: **Report** on the client's page, under **On the 1st by WhatsApp**. The message about a new appointment goes to the same number and is switched off in the same place.
+3. For these messages, set `CLIENT_MESSAGE_URL` and `CLIENT_MESSAGE_KEY`, or the names of two approved templates at Interakt. [GO-LIVE.md](GO-LIVE.md), section 5, says how. On the Hostinger path, take the new `deploy/hostinger-traefik.yml` as well: the older file does not hand the new settings to the app.
+4. Switch the diary on for the clients that want it ([CLIENT-ONBOARDING.md](CLIENT-ONBOARDING.md), step 3). "Update assistants" is needed only if the note after saving says that the assistants could not be told, or that the service is in test mode.
+5. Software that receives events gets three new kinds, `booking.created`, `booking.moved` and `booking.cancelled`, and a new outcome, `booked`.
+
+New settings, all optional:
+
+| Setting | What it is for |
+|---|---|
+| `CLIENT_MESSAGE_URL`, `CLIENT_MESSAGE_KEY` | Monthly reports and new appointments to your clients, through a web address of yours that sends them on WhatsApp |
+| `INTERAKT_TPL_CLIENT_REPORT`, `INTERAKT_TPL_CLIENT_APPOINTMENT` | The same through Interakt: the names of the two templates |
 
 ### From 2.0.0 to 2.1.0
 
@@ -255,7 +272,7 @@ After changing `.env`, run `docker compose up -d`; a plain restart does not read
 
 ## Running more than one copy
 
-Use Postgres, and set `SCHEDULER_ENABLED=false` on every copy but one. The scheduler runs campaigns, retries, data erasure, month-end invoicing and payment-link retries. It also tries events again that a client's system did not take, and sends the evening summaries and the daily warnings to your team. Two of them would dial a campaign twice as fast as you set. If two passes do run at the same moment, each contact is still rung once, and calls placed at the same moment cannot pass a minute limit together. Rate limits and the daily allowance for practice calls are counted by each copy on its own.
+Use Postgres, and set `SCHEDULER_ENABLED=false` on every copy but one. The scheduler runs campaigns, retries, data erasure, month-end invoicing and payment-link retries. It also tries events again that a client's system did not take, and sends the evening summaries, the daily warnings to your team and the monthly reports to your clients. It also announces an appointment whose call was never reported. Two of them would dial a campaign twice as fast as you set. If two passes do run at the same moment, each contact is still rung once, and calls placed at the same moment cannot pass a minute limit together. Rate limits and the daily allowance for practice calls are counted by each copy on its own.
 
 ## Connecting n8n
 
@@ -288,10 +305,20 @@ After each call the service can send the result to a workflow of yours: a new ro
 3. In the console, open the client, choose **Edit details** and enter the address under **Send call results to**. It must be a public https address.
 4. Under **Events to its own system** press **Send a test event**. The answer is shown there. "404" means the workflow is not switched on, or the address is the test one.
 
-In the workflow, look at `body.type` first. `call.completed`, `call.failed`, `lead.updated`, `call.opt_out`, `enquiry.created`, `daily.summary` and `test` are described in [API.md](API.md#events-sent-to-the-client). Use one of `call.completed` and `lead.updated` to add a lead, not both. Leave out events with `body.data.practice`: they come from practice calls. The same `body.id` can arrive twice.
+In the workflow, look at `body.type` first. `call.completed`, `call.failed`, `lead.updated`, `call.opt_out`, `booking.created`, `booking.moved`, `booking.cancelled`, `enquiry.created`, `daily.summary` and `test` are described in [API.md](API.md#events-sent-to-the-client). Use one of `call.completed` and `lead.updated` to add a lead, not both. Leave out events with `body.data.practice`: they come from practice calls. The same `body.id` can arrive twice.
 
 Anyone who knows the address can post to it, so treat it like a password. To be sure that a message is from this service, check its signature as API.md shows, against the raw body.
 
 ### Team alerts through n8n
 
 Set `TEAM_ALERT_URL` to the production address of another **Webhook** node, and `TEAM_ALERT_KEY` to a long random text. In that node choose **Header Auth** with the name `Authorization` and the value `Bearer <the same text>`. Each alert is one message with `text`, `clientId`, `callId`, `name`, `summary`, `practice` and `at`; `text` is ready to be passed on, for example to WhatsApp. An alert is tried twice. Send a test from the console's **Setup** page. **WhatsApp: "accepted" is not "delivered".** To somebody who has not written to your number for 24 hours, only a template gets through, and Meta holds many templates of the category Marketing back without saying so in its answer (error 131049 comes later, as a status). Use a template of the category Utility, or let the workflow answer with an error when the message may not have arrived, so that the Setup page does not show a tick that is not true. In a dry run only that test, and the results of practice calls you choose to send, go out.
+
+### Messages to your clients through n8n
+
+This is for the monthly report and the message about a new appointment, which go to the business that rents the assistant. Set `CLIENT_MESSAGE_URL` to the production address of a **Webhook** node of its own, and `CLIENT_MESSAGE_KEY` to a long random text, checked with **Header Auth** as above.
+
+1. The body has `kind` (`monthly_report` or `new_appointment`), `to`, `clientId`, `client`, `values` and `text`. `.env.example` lists the values in order, with a ready text for each template.
+2. Send the WhatsApp template for that `kind` to `to`, with `values` as its blanks in the same order.
+3. **Answer after the sending, not before it.** In the Webhook node, set the answer to come from a **Respond to Webhook** node at the end: `{"ok": true}` when WhatsApp took the message, `{"ok": false, "error": "why"}` when it did not. Any other answer counts as not sent, also the one that n8n gives when a node responds immediately. The service waits 45 seconds.
+
+A message is sent once. When the address does not answer in time, it is not tried again by itself, because the message may have gone out; your team is told, and you can send the report by hand. A report is tried again, up to three times in all, only when it certainly did not go out: the address could not be reached, refused the message (a 4xx status) or was not up (503). In a dry run nothing is sent.

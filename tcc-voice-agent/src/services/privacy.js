@@ -26,6 +26,7 @@ async function held(clientId, n) {
     // The note that this person took consent back, for this client and for every client. Like the do-not-call entry it outlives an erasure.
     withdrawals: [...consent.filter(isWithdrawal), ...(await db.list('consent', { where: { clientId: '*', number: n } })).filter(isWithdrawal)],
     campaignContacts: await db.list('campaign_contacts', { where: { clientId, to: n } }),
+    bookings: (await db.list('bookings', { where: { clientId, number: n } })).map(({ pending, ...b }) => b), // appointments, cancelled ones included
     // Today's and yesterday's count of calls to this number (the daily limit); cleared by itself after two days.
     dialSlots: await db.list('dial_slots', { where: { clientId, to: n } }),
     // Events about this person that the client's own system has not taken yet. One that has arrived names nobody any more.
@@ -75,6 +76,8 @@ function forgetAlerts(clientId, n, internal) {
 export async function eraseSubject(clientId, number, actor = 'admin') {
   const n = subjectOf(clientId, number);
   const client = await getClient(clientId);
+  // What the assistant booked in the business's own Cal.com is out of reach here: the answer says so.
+  const inCalcom = (await db.list('bookings', { where: { clientId, number: n } })).filter((b) => b.calUid).length;
   // A call that was followed up has a small note of who marked it and when (followup_marks, under the call's id).
   // It says nothing about the person, but it is about their call, so it goes with it.
   const callIds = new Set();
@@ -85,13 +88,14 @@ export async function eraseSubject(clientId, number, actor = 'admin') {
     consent: await eraseConsent(clientId, n),
     campaignContacts: await db.delWhere('campaign_contacts', { clientId, to: n }),
     dialSlots: await db.delWhere('dial_slots', { clientId, to: n }),
+    bookings: await db.delWhere('bookings', { clientId, number: n }),
     undeliveredEvents: (await db.delWhere('outbox', { clientId, number: n })) + await forgetSummaries(clientId, n), // and with that they are not sent any more
     siteLeads: client?.internal ? await db.delWhere('site_leads', { phone: n }) : 0,
     alerts: forgetAlerts(clientId, n, !!client?.internal),
   };
   for (const id of callIds) await db.del('followup_marks', id);
   await audit(actor, 'privacy.erase', `${clientId}:${n.slice(0, 6)}****`, { ...counts, mark: eraseMark(clientId, n) });
-  return { clientId, erased: counts, suppressionKept: true, withdrawalKept: (await db.list('consent', { where: { clientId, number: n } })).some(isWithdrawal) };
+  return { clientId, erased: counts, ...(inCalcom ? { inCalcom, note: `${inCalcom} ${inCalcom === 1 ? 'appointment of this person is' : 'appointments of this person are'} also in your Cal.com. Delete ${inCalcom === 1 ? 'it' : 'them'} there.` } : {}), suppressionKept: true, withdrawalKept: (await db.list('consent', { where: { clientId, number: n } })).some(isWithdrawal) };
 }
 async function forgetSummaries(clientId, n) { let gone = 0; for (const e of await summariesNaming(clientId, n)) if (await db.del('outbox', e.id)) gone++; return gone; }
 // The consent records themselves (reference, wording, address they came from) go; the withdrawal mark stays.
@@ -137,7 +141,7 @@ const FINISHED = ['done', 'failed', 'blocked', 'cancelled'];
 
 // Storage limitation: after RETENTION_DAYS strip what was said and who said it — transcripts, recordings, captured
 // details, names, summaries and notes — from call logs, leads and finished campaign rows. Phone numbers, outcomes,
-// durations, the do-not-call list, usage totals and invoices stay.
+// durations, the do-not-call list, usage totals and invoices stay. An appointment counts from the day it was for.
 export async function purgeExpired(now = new Date(), { batch = 1000, maxBatches = 20 } = {}) {
   const cutoff = new Date(now.getTime() - cfg.retentionDays * 86400000).toISOString();
   const opts = { batch, maxBatches };
@@ -146,10 +150,11 @@ export async function purgeExpired(now = new Date(), { batch = 1000, maxBatches 
   const leads = await sweep('leads', cutoff, now, { ...opts, blank: () => ({ name: '', summary: null }) });
   await markOlderRows('campaign_contacts', batch);
   const campaignContacts = await sweep('campaign_contacts', cutoff, now, { ...opts, ready: (c) => FINISHED.includes(c.status), blank: () => ({ vars: {} }) });
+  const bookings = await sweep('bookings', cutoff, now, { ...opts, blank: () => ({ name: '', reason: '' }) });
   // Events sent to the clients' own systems: one that never arrived still holds what was said, and one that did is only a
   // line in a list. Both go.
   const events = await dropOlder('outbox', cutoff, opts) + await dropOlder('outbox_tries', cutoff, opts);
-  return { purged, leads, campaignContacts, events, cutoff };
+  return { purged, leads, campaignContacts, bookings, events, cutoff };
 }
 async function dropOlder(coll, cutoff, { batch, maxBatches }) {
   let gone = 0;

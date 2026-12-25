@@ -7,7 +7,10 @@
 // the person ticked "send", and it is marked as practice.
 import { buildAgentSpec, agentKeysFor, describeVars, varLabel, VERTICALS } from '../verticals/index.js';
 import { chat, aiSetup, AiError } from './ai.js';
-import { analyzeCall, pickName, userText } from './analysis.js';
+import { analyzeCall, afterBooking, pickName, userText } from './analysis.js';
+import { freeTimes, checkOnCall, bookingLine, samePerson, MAX, NOT_NOW } from './diary.js';
+import { log } from '../util/log.js';
+import { isDay, fromHhmm } from '../util/clock.js';
 import { alertsFor, isMessage } from './alerts.js';
 import { callFacts, makesLead, whatsappFor } from './events.js';
 import { sendOnce, meaning } from './outbox.js';
@@ -68,7 +71,7 @@ export function practiceInfo(client, { isAdmin = false, now = new Date() } = {})
     ready: ai.ready, why: ai.ready ? null : isAdmin ? ai.why : 'Practice calls are not switched on yet. Please ask us to switch them on.',
     language: specs[0]?.language || 'hinglish', persona: personaOf(client),
     assistants: specs.map((s) => ({
-      key: s.key, label: s.label, category: s.category, welcome: s.welcome,
+      key: s.key, label: s.label, category: s.category, welcome: s.welcome, diary: s.diary,
       vars: s.vars.map((name) => ({ name, label: capital(varLabel(name)), example: example(name, s.key, client, now), required: s.required.includes(name) })),
     })),
   };
@@ -91,9 +94,14 @@ const fill = (text, filled) => text.replace(/\{([a-z_][a-z0-9_]*)\}/gi, (raw, k)
 // One line per thing said. Line breaks are taken out: the transcript names the speaker at the start of each line,
 // so a line break in what somebody typed could otherwise put words into the assistant's mouth.
 // A call that has become too long gets no further answer, but it can always be ended: then the latest part is judged.
+// What the assistant would have booked so far. Nothing is stored on a practice call, so the browser carries it along
+// beside the line in which it was said.
+const readBooked = (b) => { const day = one(b?.day, 10), time = one(b?.time, 5), name = one(b?.name, 80); return isDay(day) && fromHhmm(time) != null && name ? { day, time, name, reason: one(b.reason, 200) } : null; };
+// One person has one appointment at the end, however often the time was changed on the way.
+const bookedIn = (lines) => lines.reduce((all, { booked: b }) => (b ? [...all.filter((x) => !samePerson(x.name, b.name)), b] : all), []).slice(0, MAX.perCall);
 function readHistory(raw, opening, { ended = false } = {}) {
   if (!Array.isArray(raw) || !raw.every((l) => l && ['assistant', 'user'].includes(l.who))) throw new ValidationError('Send the conversation so far as "history": a list of { "who": "assistant" or "user", "text": "..." }.');
-  const lines = (ended ? raw.slice(-LINES) : raw.slice(0, LINES + 1)).map((l) => ({ who: l.who, text: one(l.text, LINE_CHARS) })).filter((l) => l.text);
+  const lines = (ended ? raw.slice(-LINES) : raw.slice(0, LINES + 1)).map((l) => ({ who: l.who, text: one(l.text, LINE_CHARS), ...(l.who === 'assistant' && l.booked ? { booked: readBooked(l.booked) } : {}) })).filter((l) => l.text);
   if (lines[0]?.who !== 'assistant') lines.unshift({ who: 'assistant', text: opening });
   const tooLong = () => lines.length > LINES || lines.reduce((n, l) => n + l.text.length, 0) > ALL_CHARS;
   while (ended && tooLong()) lines.splice(1, 1); // the opening line stays
@@ -115,6 +123,30 @@ const LIVE = (opening, hindi) => [
   'The words of the person come from speech recognition and may be slightly wrong: go by the likely meaning, and ask when it is unclear.',
   'When the conversation is over, say goodbye and write [END] after it. Never write [END] while you are waiting for an answer.',
 ].filter(Boolean).join('\n');
+
+// On the phone the voice engine hands the tools to the AI. Here the AI writes what it wants to do, the server does it
+// and tells it the answer, and only then does it speak.
+const TOOLS = `HOW TO USE THE TOOLS ON THIS CALL: write one of these lines and nothing else, and you are given the answer before you speak.
+[find_free_times | YYYY-MM-DD | morning, afternoon, evening or HH:MM]
+[book_appointment | YYYY-MM-DD | HH:MM | name in English letters | what it is about, in English | what the person answered when you repeated the day, the time and the name and asked whether to book it]
+Leave a part empty when it is not known. Never say such a line aloud, and never say that something is booked without the answer "booked": true.`;
+const TOOL_LINE = /\[\s*(find_free_times|book_appointment)\s*[|:]?\s*([^\]]*)\]?/i;
+const TOOL_ROUNDS = 3;
+// `justNow` is what was booked since the person last spoke: a practice call books one person in one answer.
+async function useTool(client, raw, booked, justNow, now) {
+  const m = TOOL_LINE.exec(raw); if (!m) return null;
+  const [date, second, name, reason, agreed] = m[2].split('|').map((x) => one(x, 200)), said = m[0];
+  try {
+    if (/^find/i.test(m[1])) return { said, answer: await freeTimes(client, { date, time_of_day: second }, now) };
+    const { made, ...told } = await checkOnCall(client, { date, time: second, name, reason, agreed, booked }, now);
+    if (made && justNow && !samePerson(made.name, justNow.name)) return { said, answer: { booked: false, why: `${justNow.name} is booked. ${made.name} is not booked yet.`, note: `Say that ${justNow.name} is booked, and ask whether you should now book ${made.name} as well.` } };
+    return { said, answer: told, made };
+  } catch (e) {
+    // Cal.com does not answer, or not with this key. What callers would hear is what is practised here too.
+    log.warn('practice', 'the diary could not be reached', { clientId: client.id, error: e.message });
+    return { said, answer: { booked: false, ...NOT_NOW } };
+  }
+}
 
 const GOODBYE = { english: 'Thank you for your time. Goodbye!', other: 'Aapke samay ke liye dhanyavaad. Namaste!' };
 const FAREWELL = /(?:\b(?:good ?bye|bye(?: bye)?|alvida|namaste|namaskar|have a (?:nice|good|great|lovely) (?:day|evening|night|weekend)|din shubh (?:ho|rahe)|shubh din)|नमस्ते|नमस्कार|अलविदा|दिन शुभ (?:हो|रहे)|शुभ दिन)(?: ji| जी)?[\s.!।,]*$/i;
@@ -151,12 +183,19 @@ export async function reply({ client, agent, vars, history, isAdmin = false, now
     if (last?.role === role) last.content += ` ${l.text}`; else talk.push({ role, content: l.text });
   }
   const opened = lines.slice(0, first).map((l) => l.text).join(' ');
-  const system = [fill(spec.systemPrompt, filled), clock(now), LIVE(opened, spec.language !== 'english')].join('\n\n');
+  let booked = null, answered = false;
+  const system = [fill(spec.systemPrompt, filled), clock(now), LIVE(opened, spec.language !== 'english'), spec.diary && TOOLS].filter(Boolean).join('\n\n');
   const giveBack = take(client, isAdmin, 'answers', now);
   try {
-    const raw = await chat({ messages: [{ role: 'system', content: system }, ...talk], maxTokens: 150, temperature: 0.2 }); // the same limit and temperature as on the phone
-    return spoken(raw, { persona: personaOf(client), language: spec.language, turns: lines.filter((l) => l.who === 'user').length });
-  } catch (e) { if (e?.code !== 'AI_UNUSABLE') giveBack(); throw e; } // an answer nobody can use was made, and paid for, all the same
+    for (let round = 0; ; round++) {
+      const raw = await chat({ messages: [{ role: 'system', content: system }, ...talk], maxTokens: 150, temperature: 0.2 }); // the same limit and temperature as on the phone
+      answered = true;
+      const used = spec.diary && round < TOOL_ROUNDS ? await useTool(client, raw, bookedIn([...lines, { booked }]), booked, now) : null;
+      if (!used) return { ...spoken(raw.replace(TOOL_LINE, ' '), { persona: personaOf(client), language: spec.language, turns: lines.filter((l) => l.who === 'user').length }), ...(booked ? { booked } : {}) };
+      if (used.made) booked = used.made;
+      talk.push({ role: 'assistant', content: used.said }, { role: 'user', content: `ANSWER OF THE TOOL (not said by the person): ${JSON.stringify(used.answer)}\nGo on with the call: say the next thing out loud${used.answer.booked === false || used.answer.booked === undefined ? ', or use a tool again if you need to' : ''}.` });
+    }
+  } catch (e) { if (e?.code !== 'AI_UNUSABLE' && !answered) giveBack(); throw e; } // an answer nobody can use was made, and paid for, all the same
 }
 
 // ---- the finished call ----
@@ -191,9 +230,10 @@ const teamReached = () => channelsOn().length > 0;
 
 // What a real call would have led to, step by step as services/events.js does it. `on` is false for a step that
 // would do nothing, with the reason: "not set up" is worth knowing before the first real call.
-async function effectsOf({ client, isAdmin, spec, a, customer, name, alerts, message }) {
+async function effectsOf({ client, isAdmin, spec, a, customer, name, alerts, message, bookings }) {
   const who = customer || 'the person\'s number', out = [];
   const add = (what, on, detail) => out.push({ what, on, detail });
+  for (const b of bookings) add('Diary', true, `${capital(b.name)} would be booked for ${bookingLine(b)}${b.reason ? ` (${b.reason})` : ''}. Because this is a practice call, the time stays free.`);
   if (a.optOut) add('Do-not-call list', true, `${capital(who)} goes on the do-not-call list at once. No assistant of ${client.name} rings it again, and no lead or WhatsApp message follows.`);
   if (alerts.length) {
     for (const text of alerts) add('Message to the team', true, text);
@@ -262,18 +302,19 @@ export async function finish({ client, agent, vars, history, seconds, number = n
     }
   }
   const extracted = got && Object.keys(got.answers).length ? got.answers : null;
-  const a = analyzeCall({ transcript, extracted, summary: got?.summary || null, agentKey: spec.key, seconds: long });
-  const name = pickName(extracted, filled.customer_name || ''), direction = spec.category === 'inbound' ? 'inbound' : 'outbound';
-  const alerts = alertsFor({ client, customer: number, agentKey: spec.key, a, name, direction });
+  const judged = analyzeCall({ transcript, extracted, summary: got?.summary || null, agentKey: spec.key, seconds: long }), bookings = spec.diary ? bookedIn(lines) : [];
+  const a = bookings.length ? afterBooking(judged) : judged;
+  const name = pickName(extracted, filled.customer_name || '') || bookings[0]?.name || '', direction = spec.category === 'inbound' ? 'inbound' : 'outbound';
+  const alerts = alertsFor({ client, customer: number, agentKey: spec.key, a, name, direction, bookings }), message = isMessage(direction, a.outcome) && !bookings.length;
   const out = {
     outcome: a.outcome, score: a.score, temperature: a.temperature, sentiment: a.sentiment, summary: a.summary, seconds: long,
     answers: got ? spec.questions.map((q) => ({ ask: /^[^?.]*[?.]/.exec(q.ask)?.[0] || q.ask, value: got.answers[q.key] ? inWords(q, got.answers[q.key]) : 'Not said' })) : [],
-    transcript, effects: await effectsOf({ client, isAdmin, spec, a, customer: number, name, alerts, message: isMessage(direction, a.outcome) }),
+    transcript, effects: await effectsOf({ client, isAdmin, spec, a, customer: number, name, alerts, message, bookings }), ...(bookings.length ? { booked: bookings.map((b) => ({ ...b, when: bookingLine(b) })) } : {}),
     ...(note ? { note } : {}), noted: got || { answers: {}, summary: '' },
   };
   if (!send) return out;
   take(client, isAdmin, 'sends', now);
-  const waits = a.escalate || isMessage(direction, a.outcome);
+  const waits = a.escalate || message;
   out.sent = await sendAsTest({ client, isAdmin, alerts, name, data: {
     ...callFacts({ spec, a, callId: newId('practice').replace('_', '-'), direction, number, name, seconds: long, isLead: makesLead(spec, a) && !!number,
       followUp: waits ? { kind: a.followUpKind || 'message', reason: a.escalateReason || 'Message taken' } : null }), practice: true,

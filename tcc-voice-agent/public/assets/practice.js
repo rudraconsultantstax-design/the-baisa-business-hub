@@ -1,7 +1,7 @@
 // The practice call: talk to an assistant in the browser, without a phone. One screen, used by the client portal
 // and by the reseller's console. The words come from the server (the assistant's real script and an AI model); the
 // listening and the speaking are the browser's own free functions, so no sound passes through this server.
-import { h, head, tag, field, input, select, toast, flag, transcript, dur, words, phone, PHONE_HELP } from '/assets/ui.js';
+import { h, head, tag, field, input, select, toast, flag, transcript, dur, words, phone, PHONE_HELP, atTime } from '/assets/ui.js';
 
 // ---------------------------------------------------------------- the voice
 // Hindi words as the scripts write them in English letters. A Hindi voice reads "main hoon" like English, so for
@@ -117,6 +117,8 @@ function listener({ lang, onInterim, onSaid, onDeaf }) {
 
 // ---------------------------------------------------------------- the screen
 const button = (text, onclick, cls = 'btn') => h('button', { class: cls, type: 'button', text, onclick });
+// An appointment the assistant would have booked. Nothing is stored, so the page says "would be".
+const wouldBook = (b) => `Would be booked: ${b.when || atTime(b)}, ${b.name}`;
 const fillIn = (text, v) => text.replace(/\{([a-z_][a-z0-9_]*)\}/gi, (raw, k) => (k in v ? v[k] : raw));
 const KEY_STEPS = ['Open aistudio.google.com/apikey and sign in with a Google account. No card is needed.', 'Press "Create API key" and copy the key.',
   'Put it in AI_KEY in the settings of this server, where the other keys are, and restart the service. Then open this page again.'];
@@ -192,7 +194,11 @@ export async function practiceScreen({ call, reseller = false, name = '', back =
     const micButton = button('', () => { mic = !mic; if (mic) trouble.replaceChildren(); micLabel(); if (phase === 'listening') hear(); }, 'btn small quiet');
     const micLabel = () => { micButton.textContent = mic ? 'Turn microphone off' : 'Turn microphone on'; };
     const seconds = () => Math.round((Date.now() - started) / 1000);
-    const line = (who, said) => { history.push({ who, text: said }); log.append(h('p', { class: `bubble ${who === 'assistant' ? 'them' : 'you'}` }, h('b', { class: 'sr', text: who === 'assistant' ? 'Assistant: ' : 'You: ' }), said)); follow(); };
+    // `booked` stays on the line in which it was said: the server keeps nothing of a practice call and reads it from there again.
+    const line = (who, said, booked) => {
+      history.push({ who, text: said, ...(booked ? { booked } : {}) });
+      log.append(h('p', { class: `bubble ${who === 'assistant' ? 'them' : 'you'}` }, h('b', { class: 'sr', text: who === 'assistant' ? 'Assistant: ' : 'You: ' }), said), booked ? h('p', { class: 'would', text: wouldBook(booked) }) : ''); follow();
+    };
     const follow = () => { log.scrollTop = log.scrollHeight; };
     const STATE = { speaking: 'The assistant is speaking', thinking: 'The assistant is thinking', stuck: 'The assistant could not answer', ending: 'The call has ended' };
     const enter = (p) => { phase = p; box.dataset.phase = p; state.textContent = p === 'listening' ? (mic ? 'Listening. Speak now' : 'Your turn. Type your answer') : STATE[p]; cut.disabled = p !== 'speaking'; if (p !== 'listening') { ear?.stop(); interim(''); } };
@@ -216,7 +222,7 @@ export async function practiceScreen({ call, reseller = false, name = '', back =
       enter('thinking');
       try {
         const r = await call('POST', '/api/v1/practice/reply', { agent: agent.key, vars: choice.vars, history });
-        if (over) return; line('assistant', r.text); await speak(r.text, r.end);
+        if (over) return; line('assistant', r.text, r.booked); await speak(r.text, r.end);
       } catch (e) {
         if (over) return; enter('stuck');
         trouble.replaceChildren(h('div', { class: 'notice bad' }, h('p', { text: e.message }), h('div', { class: 'row-actions' }, button('Ask again', () => { trouble.replaceChildren(); next(); }, 'btn small'))));
@@ -262,7 +268,8 @@ export async function practiceScreen({ call, reseller = false, name = '', back =
       r.note ? h('div', { class: 'notice' }, h('p', { text: r.note }), h('div', { class: 'row-actions' }, button('Try again', () => result(agent, history, seconds), 'btn small'))) : null,
       h('div', { class: 'panel' }, h('dl', { class: 'verdict' },
         h('div', {}, h('dt', { text: 'Outcome' }), h('dd', {}, tag(r.outcome))), h('div', {}, h('dt', { text: 'Lead score' }), h('dd', { text: `${r.score} of 100` })), h('div', {}, h('dt', { text: 'Mood' }), h('dd', { text: words(r.sentiment) }))),
-      h('p', { class: 'gap', text: r.summary || 'Nobody spoke on this call.' })),
+      h('p', { class: 'gap', text: r.summary || 'Nobody spoke on this call.' }),
+      (r.booked || []).map((b) => h('p', { class: 'would gap', text: `${wouldBook(b)}${b.reason ? ` (${b.reason})` : ''}` }))),
       h('div', { class: 'cols' },
         h('section', { class: 'panel' }, h('h2', { class: 'sub first', text: 'What would happen next' }), h('ul', { class: 'effects' }, r.effects.map(effect)),
           r.effects.some((e) => e.on && e.what === 'Message to the team') ? h('p', { class: 'hint gap', text: 'On a real call the message to the team also gives the person\'s number.' }) : null),

@@ -7,6 +7,9 @@ import { publicApi } from './routes/public.js';
 import { webhooks } from './routes/webhooks.js';
 import { adminApi } from './routes/admin.js';
 import { opsApi, opsAdmin } from './routes/ops.js';
+import { tools } from './routes/tools.js';
+import { diaryApi, diaryFeed } from './routes/diary.js';
+import { reportApi } from './routes/report.js';
 import { tenantApi, phoneFrom, subject, NEED_PHONE } from './routes/tenant.js';
 import { placeCall } from './services/calls.js';
 import * as compliance from './services/compliance.js';
@@ -29,10 +32,12 @@ export function createApp() {
 
   app.use(publicApi);
   app.use(opsApi); // GET /backup, with a token of its own
+  app.use(diaryFeed); // GET /diary/<client>/<token>.ics, for calendar apps
   app.use('/webhooks', rateLimit({ bucket: 'webhook', perMin: 600 }), webhooks);
+  app.use('/tools', rateLimit({ bucket: 'tools', perMin: 600 }), tools); // what an assistant can do during a call, each with a key of its own
   // The signed-in APIs are limited per API key (see keyRateLimit); webhooks and the public form stay per address.
   app.use('/api/admin', keyRateLimit({ bucket: 'admin' }), adminOnly, opsAdmin, adminApi);
-  app.use('/api/v1', keyRateLimit({ bucket: 'tenant' }), tenant, tenantApi);
+  app.use('/api/v1', keyRateLimit({ bucket: 'tenant' }), tenant, diaryApi, reportApi, tenantApi);
   app.get('/metrics', keyRateLimit({ bucket: 'metrics' }), adminOnly, wrap(async (_req, res) => res.type('text/plain').send(renderMetrics({ clients: await db.count('clients'), calls_stored: await db.count('calls') }))));
 
   // ---- v1.x endpoints, kept so existing n8n workflows and scripts keep working unchanged ----

@@ -4,7 +4,7 @@
 // check was written for. These are checks in software; whether a campaign is lawful is for the business to decide.
 import { db } from '../db/index.js';
 import { cfg, envStr } from '../config/env.js';
-import { VERTICALS, ARCHETYPES, isPromotional } from '../verticals/index.js';
+import { VERTICALS, ARCHETYPES, isPromotional, longest } from '../verticals/index.js';
 import { TRIAL_MINUTES } from '../config/tiers.js';
 import { normalizePhone, isValidE164, sha256, newId } from '../util/ids.js';
 import { scrub } from '../integrations/dnd.js';
@@ -1149,19 +1149,19 @@ export async function trialMinutesUsed(clientId, since = null) {
 // before holds existed, or by an engine report for a call placed elsewhere — count by the row itself. A simulated
 // call is on no line and never reports back, so it holds nothing.
 const IN_FLIGHT_MINUTES = 15;
-const holdSeconds = (agentKey) => ARCHETYPES[agentKey]?.terminate || 120;
 const sum = (rows, f) => rows.reduce((s, r) => s + f(r), 0);
-async function inFlight(clientId, now) {
+async function inFlight(client, now) {
+  const clientId = client.id;
   const since = new Date(now.getTime() - IN_FLIGHT_MINUTES * 60000).toISOString();
   const rows = await db.list('calls', { where: { clientId, status: 'queued' }, limit: 500 }); // newest first
   const holds = await db.list('minute_holds', { where: { clientId } });
   return {
-    loose: sum(rows.filter((r) => r.at && r.at >= since && !r.hold && !r.dryRun), (r) => holdSeconds(r.agentKey)),
+    loose: sum(rows.filter((r) => r.at && r.at >= since && !r.hold && !r.dryRun), (r) => longest(client, r.agentKey)),
     holds: holds.filter((h) => h.at >= since), stale: holds.filter((h) => !(h.at >= since)),
   };
 }
-export async function minutesInFlight(clientId, now = new Date()) {
-  const f = await inFlight(clientId, now);
+export async function minutesInFlight(client, now = new Date()) {
+  const f = await inFlight(client, now);
   return (f.loose + sum(f.holds, (h) => h.seconds || 0)) / 60;
 }
 // A trial is one allowance for the whole trial, whether it is the standard one or a number set for this client;
@@ -1177,7 +1177,7 @@ async function minutesSpent(client, now) {
 export async function minuteBudget(client, now = new Date()) {
   const { cap, period, used } = await minutesSpent(client, now);
   if (cap == null) return { cap: null, period: null, used: 0, inFlight: 0, remaining: null };
-  const inFlight = await minutesInFlight(client.id, now);
+  const inFlight = await minutesInFlight(client, now);
   return { cap, period, used, inFlight, remaining: Math.max(0, cap - used - inFlight) };
 }
 // The two ways a minute limit refuses a call. Used up: someone has to change the plan (scope 'account').
@@ -1197,12 +1197,12 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function holdMinutes({ client, agentKey, now = new Date() }) {
   const spent = await minutesSpent(client, now);
   if (spent.cap == null) return { ok: true, id: null };
-  const seconds = holdSeconds(agentKey), id = `${client.id}:${newId('hold')}`, at = now.toISOString();
+  const seconds = longest(client, agentKey), id = `${client.id}:${newId('hold')}`, at = now.toISOString();
   await db.insert('minute_holds', id, { clientId: client.id, agentKey, seconds, at });
   const capSec = spent.cap * 60;
   for (let round = 0; ; round++) {
     const usedSec = Math.round((round ? (await minutesSpent(client, now)).used : spent.used) * 60);
-    const f = await inFlight(client.id, now);
+    const f = await inFlight(client, now);
     const others = f.holds.filter((h) => h.id !== id);
     const taken = usedSec + f.loose + sum(others, (h) => h.seconds || 0);
     if (taken < capSec) {

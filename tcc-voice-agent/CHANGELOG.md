@@ -1,5 +1,36 @@
 # Changelog
 
+## v2.2.0 — Books appointments, and reports every month
+
+### New
+
+- **The assistant books appointments** (Bolna). With the diary switched on, it looks for a free time while the caller is on the line, offers at most three, and books one after the caller has said yes to the day, the time and the name. Two callers cannot get the last place.
+- **A diary for each client.** Opening times for each day, length of an appointment, how many at the same time, shortest notice, how far ahead, holidays. Appointments can be entered, moved and cancelled by hand. If something speaks against a time, you are asked first.
+- **Cal.com instead**, for a client that keeps its appointments there: its own key, and the event type callers are booked into. This was built from Cal.com's documentation and tested against a stand-in, not yet against a live account.
+- **The diary in a calendar app**, through a private address that can be replaced at any time.
+- **Who hears of a new appointment**: your team by an alert, the client on WhatsApp if you have set that up, and the client's software by the events `booking.created`, `booking.moved` and `booking.cancelled`. The alert says when the number has another appointment coming up.
+- **Time enough to book.** A call of an assistant that books may last four minutes, where a reminder was cut off after one and a half. In a trial or under a minute limit, such a call also holds that much.
+- **A new result, `booked`**, for a call on which an appointment was really entered. The call lists it under `bookings`.
+- **Practice calls use the diary too.** The assistant looks into the real one; the appointment is shown in the result and not entered.
+- **A monthly report** in the portal: calls answered, how many of them while closed, at which hours, appointments booked, messages taken, minutes used, beside the month before. A short version goes to the client on WhatsApp from the 1st at 10 am, once for each client and month. Your team is told who got one and who did not. Your own account's report goes to your team.
+- **Messages to your clients** go through a web address of yours (`CLIENT_MESSAGE_URL`, `CLIENT_MESSAGE_KEY`) or through Interakt (`INTERAKT_TPL_CLIENT_REPORT`, `INTERAKT_TPL_CLIENT_APPOINTMENT`). For each client you or the client choose the number, and whether the report and the message about appointments are wanted.
+- **Personal data**: appointments are part of an export and an erasure. The name and the reason are removed `RETENTION_DAYS` after the day of the appointment.
+
+### What it does not do
+
+- The assistant cannot see, move or cancel appointments that were made earlier, except to change the time of one it has just booked on the same call. For anything else it takes a message.
+- The customer gets no reminder, and no message when an appointment is moved or cancelled.
+- Google Calendar and other calendars can show the diary; they are not read.
+- ElevenLabs assistants cannot book.
+
+### After the update
+
+1. Nothing changes for an account until its diary is switched on. Only for a client whose calls can be handed over to a person, press **Update assistants** once: the assistant then says in Hindi that it is connecting, where the voice engine used an English sentence of its own.
+2. Switch the diary on for each client that wants it ([how](docs/CLIENT-ONBOARDING.md)). The save tells the assistants by itself. Only if the note says that this did not go through, press **Update assistants** on the client's page.
+3. For the reports, set `CLIENT_MESSAGE_URL` and `CLIENT_MESSAGE_KEY`, or the two templates ([how](docs/GO-LIVE.md)). On the Hostinger path, take the new `deploy/hostinger-traefik.yml`, or the new settings do not reach the app.
+4. **From then on a report goes out on the 1st to every client with a number, unless it is switched off for that client.** Look through your clients before the next 1st.
+5. Software that receives events must ignore kinds it does not know. If it adds up results, the new one is `booked`.
+
 ## v2.1.2 — An English caller gets English
 
 - **English is answered in English.** The script asked for this, but at the top, and an assistant that had opened the call in Hindi stayed in it: in practice calls, 25 of 33 English sentences got a Hindi answer. The rule is now the last thing the assistant reads, with an example: none of 22. Callers who speak Hindi or Hinglish get Hindi as before. These figures are from the practice model; the model on the phone is another one, so say a few English sentences on your next test call.

@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { db } from '../db/index.js';
 import { wrap } from '../middleware.js';
 import * as clients from '../services/clients.js';
+import { diaryOn } from '../services/diary-settings.js';
 import * as billing from '../services/billing.js';
 import * as campaigns from '../services/campaigns.js';
 import { overview } from '../services/stats.js';
@@ -55,7 +56,7 @@ adminApi.get('/clients/:id', wrap(async (req, res) => {
 // name where the profile has none. A new name that leaves the spoken one as it was changes nothing on a call.
 const SPOKEN = ['vertical', 'engine', 'profile', 'callWindow'];
 const spokenName = (c) => c.profile?.businessName || c.name;
-const speaksDifferently = (was, now) => SPOKEN.some((k) => !isDeepStrictEqual(was[k] ?? null, now[k] ?? null)) || spokenName(was) !== spokenName(now) || !isDeepStrictEqual(agentKeysFor(was), agentKeysFor(now));
+const speaksDifferently = (was, now) => diaryOn(was) !== diaryOn(now) || SPOKEN.some((k) => !isDeepStrictEqual(was[k] ?? null, now[k] ?? null)) || spokenName(was) !== spokenName(now) || !isDeepStrictEqual(agentKeysFor(was), agentKeysFor(now));
 const SAVED = {
   updated: 'The assistants have been updated: calls from now on use the new details.',
   updating: 'The assistants are being updated now, and calls will use the new details within a few minutes. If the update does not go through, the account is marked and the team is told.',

@@ -1,10 +1,12 @@
 // Reseller console: every client, every call, campaigns and month-end billing.
 import { h, client, gate, shell, head, kpis, table, tag, callTag, meter, columns, ranked, dialog, confirmDo, toast, fail, flag, copy, field, input, select, transcript, inr, num, dur, when, day, words, monthName,
   placeCallDialog, signedOut, KEY_GONE, istMonth, webLink, listen, parseFaqs, faqProblem, campaignTiming, campaignTag, pausedWhy, campaignNeeds, campaignProblem, campaignCreated, contactTag, contactResult, blanksOf, UNCONFIRMED,
-  phone, PHONE_HELP, followTag, followNotice, wantsRingBack, blockedWhy, LIST_HELP, LIST_FILES } from '/assets/ui.js';
+  phone, PHONE_HELP, followTag, followNotice, wantsRingBack, blockedWhy, LIST_HELP, LIST_FILES, atTime, bookedLine } from '/assets/ui.js';
 import { moreFacts, leftOutNotice, sampleNotice } from '/assets/facts.js';
 import { setupPage, setupLine } from '/assets/setup.js';
 import { practiceScreen } from '/assets/practice.js';
+import { diaryScreen, closedTime } from '/assets/diary.js';
+import { reportScreen } from '/assets/report.js';
 import { deliveriesPanel, newSecretButton } from '/assets/deliveries.js';
 import { longList } from '/assets/lists.js';
 import { reach, whoCell, numberLine, markHandled, followedUp, followLine, callFilter, callCols, leadsPage } from '/assets/people.js';
@@ -370,6 +372,8 @@ async function clientView(id) {
   return [
     head(c.name, `${c.internal ? 'Your own account' : vLabel(c.vertical)}, ${tierName(c.tier)} plan`,
       closed ? null : h('button', { class: 'btn small', type: 'button', text: 'Practice call', onclick: () => app.go('practice', c) }),
+      closed ? null : h('button', { class: 'btn small quiet', type: 'button', text: 'Diary', onclick: () => app.go('diary', { id, name: c.name }) }),
+      h('button', { class: 'btn small quiet', type: 'button', text: 'Report', onclick: () => app.go('report', { id, name: c.name }) }),
       h('button', { class: 'btn small quiet', type: 'button', text: 'Edit details', onclick: () => editClient(c, reload) }),
       // The new key is shown once the question has closed, and the page behind is redrawn so that it names the new key.
       h('button', { class: 'btn small quiet', type: 'button', text: 'Create new API key', onclick: () => confirmDo('Create a new API key?', 'The current key stops working straight away. The client must sign in again with the new one.', 'Create new key', async () => { const r = await api('POST', `/api/admin/clients/${id}/rotate-key`, {}); return () => { showKeys(r, 'New API key'); reload(); }; }) }),
@@ -451,7 +455,7 @@ async function openCall(c, after) {
       followNotice(call), followedUp(call, SIDES),
       call.status === 'unknown' ? h('div', { class: 'notice' }, h('strong', { text: 'Not confirmed. ' }), UNCONFIRMED) : null,
       h('dl', { class: 'kv' }, h('dt', { text: 'Number' }), h('dd', {}, numberLine(call)), h('dt', { text: 'Name given' }), h('dd', { text: call.name || 'none' }),
-        h('dt', { text: 'Result' }), h('dd', {}, callTag(call), call.failureReason && call.status !== 'unknown' ? ` ${words(call.failureReason)}` : ''),
+        h('dt', { text: 'Result' }), h('dd', {}, callTag(call), call.failureReason && call.status !== 'unknown' ? ` ${words(call.failureReason)}` : ''), bookedLine(call),
         h('dt', { text: 'Length' }), h('dd', { text: dur(call.seconds) }), h('dt', { text: 'Lead score' }), h('dd', { text: call.score == null ? 'none' : `${call.score} of 100` }),
         h('dt', { text: 'Summary' }), h('dd', { text: call.summary || 'none' })),
       rec ? h('p', {}, rec) : null,
@@ -688,13 +692,14 @@ const DID = {
   'invoice.finalize': 'Issued an invoice', 'invoice.paid': 'Marked an invoice as paid', 'invoice.number_unused': 'Took an invoice number that was not used',
   'campaign.create': 'Created a campaign', 'campaign.start': 'Started a campaign', 'campaign.pause': 'Paused a campaign', 'campaign.cancel': 'Cancelled a campaign',
   'backup.download': 'Fetched a backup', 'backup.save': 'Saved a backup to a file', 'backup.restore': 'Put a backup back into storage', 'alerts.test': 'Sent a test alert to the team',
+  'booking.add': 'Entered an appointment', 'booking.move': 'Moved an appointment', 'booking.cancel': 'Cancelled an appointment', 'diary.close': 'Closed days or hours in the diary', 'diary.open': 'Opened a closed time again', 'diary.new_address': 'Made a new calendar address', 'report.send': 'Sent a monthly report',
 };
-const WHO = { admin: 'You (reseller)', 'admin(dev)': 'You (reseller)', scheduler: 'The dialer', call: 'A call', website: 'The website form', cli: 'Command line', backup: 'Whoever holds the backup token', system: 'The service', test: 'A test' };
+const WHO = { admin: 'You (reseller)', 'admin(dev)': 'You (reseller)', scheduler: 'The dialer', call: 'A call', website: 'The website form', cli: 'Command line', backup: 'Whoever holds the backup token', system: 'The service', test: 'A test', assistant: 'The assistant, on a call' };
 const who = (actor, names) => { const a = String(actor || ''); return WHO[a] || (a.startsWith('client:') ? `${names[a.slice(7)] || a.slice(7)}, in the portal` : words(a)); };
 // A client's details, as the edit form calls them.
 const FIELD = { tier: 'plan', gstin: 'GSTIN', stateCode: 'state for GST', vertical: 'type of business', engine: 'voice engine', profile: 'what the assistant knows', agentKeys: 'kinds of call', dlt: 'DLT registration',
   callWindow: 'calling hours', webhookUrl: 'address for call results', whatsapp: 'WhatsApp alerts', crm: 'CRM connection', monthlyOverride: 'special monthly price', overageOverride: 'special price per extra minute',
-  setupBilledMonth: 'month the setup fee is billed', minuteCap: 'minute limit', fromNumber: 'calling number', enginePhoneNumberId: 'calling number on the voice engine', internal: 'own account (not billed)', alertOn: 'which calls raise an alert', dailySummary: 'evening summary', webhookTranscript: 'transcript in the events' };
+  setupBilledMonth: 'month the setup fee is billed', minuteCap: 'minute limit', fromNumber: 'calling number', enginePhoneNumberId: 'calling number on the voice engine', internal: 'own account (not billed)', alertOn: 'which calls raise an alert', dailySummary: 'evening summary', webhookTranscript: 'transcript in the events', diary: 'diary settings', noticePhone: 'WhatsApp number for the report', monthlyReport: 'monthly report', bookingNotice: 'messages about new appointments' };
 // A status that changed says more than "changed details": pausing, resuming and closing are the events people look for.
 function did(a) {
   const [from, to] = String(a.detail?.status || '').split(' -> ');
@@ -722,13 +727,18 @@ function detail(a) {
   if (a.action === 'privacy.erase') return `${num(d.calls)} calls, ${num(d.leads)} lead records, ${num(d.consent)} consent records`;
   if (a.action === 'privacy.export') return `${num(d.calls)} calls shown`;
   if (a.action === 'backup.download') return d.complete ? `${num(d.records)} records` : 'Broken off before the end, so that file is not complete';
+  const slot = (s) => { const [day, time] = String(s || '').split(' '); return day && time ? atTime({ day, time }) : ''; };
+  if (a.action === 'booking.add' || a.action === 'booking.cancel') return [slot(`${d.day} ${d.time}`), d.insteadOf ? `instead of ${slot(d.insteadOf)}` : ''].filter(Boolean).join(', ');
+  if (a.action === 'booking.move') return `From ${slot(d.from)} to ${slot(d.to)}`;
+  if (/^diary\.(?:close|open)$/.test(a.action) && d.start && d.end) return closedTime(d);
+  if (a.action === 'report.send') return d.month ? `${monthName(d.month)}, ${{ sent: 'sent', dry: 'tried out, nothing was sent' }[d.state] || 'not sent'}` : '';
   if (a.action === 'campaign.create') return d.total != null ? `${num(d.total)} contacts` : '';
   return '';
 }
 // What an entry is about. The log keeps ids (a client, a client and a month, a call, a campaign); here they are names.
 function about(target, names) {
   const [first, ...rest] = String(target || '').split(':'), more = rest.join(':');
-  return [names[first] || first, /^\d{4}-\d{2}$/.test(more) ? monthName(more) : /^\+\d/.test(more) ? `number ${more}` : more ? 'one call' : ''].filter(Boolean).join(', ').replace(/^./, (x) => x.toUpperCase());
+  return [names[first] || first, /^\d{4}-\d{2}$/.test(more) ? monthName(more) : /^\+\d/.test(more) ? `number ${more}` : /^bk_/.test(more) ? 'one appointment' : more ? 'one call' : ''].filter(Boolean).join(', ').replace(/^./, (x) => x.toUpperCase());
 }
 async function activity() {
   const [r, cl, ca] = await Promise.all([api('GET', '/api/admin/audit?limit=200'), api('GET', '/api/admin/clients'), api('GET', '/api/admin/campaigns')]);
@@ -746,10 +756,16 @@ async function practice(client) {
   return practiceScreen({ call: (method, path, body) => api(method, path, body, as(c.id)), reseller: true, name: c.name, back: client?.id ? () => app.go('client', c.id) : undefined });
 }
 
+// The diary and the report of one client, opened from that client's page.
+const forClient = (c) => ({ call: (method, path, body) => api(method, path, body, as(c.id)), reseller: true, name: c.name, back: () => app.go('client', c.id) });
+const diary = (c) => diaryScreen(forClient(c));
+const report = (c) => reportScreen({ ...forClient(c), open: { diary: () => app.go('diary', c), hours: () => app.go('client', c.id) } });
+
 function start(o) {
   month = o.month; signedIn = true;
   app = shell({ name: 'Reseller console', note: 'AI voice assistant', storage: STORE, nav: [
     { id: 'overview', label: 'Overview', view: overview }, { id: 'setup', label: 'Setup', view: setupPage(api, (id) => app.go(id)) }, { id: 'clients', label: 'Clients', view: clients }, { id: 'client', label: 'Client', hidden: true, under: 'clients', view: clientView },
+    { id: 'diary', label: 'Diary', hidden: true, under: 'clients', view: diary }, { id: 'report', label: 'Report', hidden: true, under: 'clients', view: report },
     { id: 'practice', label: 'Practice call', view: practice },
     { id: 'calls', label: 'Calls', view: calls }, { id: 'leads', label: 'Leads', view: leads }, { id: 'campaigns', label: 'Campaigns', view: campaigns }, { id: 'billing', label: 'Billing', view: billing },
     { id: 'enquiries', label: 'Website enquiries', view: enquiries }, { id: 'activity', label: 'Activity log', view: activity },

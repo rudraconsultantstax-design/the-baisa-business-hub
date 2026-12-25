@@ -10,7 +10,9 @@ import { ARCHETYPES, buildAgentSpec } from '../verticals/index.js';
 import { getClient, findAgentByEngineId } from './clients.js';
 import * as compliance from './compliance.js';
 import * as billing from './billing.js';
-import { analyzeCall, pickName, userText } from './analysis.js';
+import { analyzeCall, afterBooking, pickName, userText } from './analysis.js';
+import { claimBookings, bookedOnCall, settleBookings } from './diary.js';
+import { bookingEvents, teamNews, tellBusiness } from './booking-news.js';
 import { getEngine } from '../engines/index.js';
 import { callDocId } from './calls.js';
 import { onCallResult, adoptLostDial } from './campaigns.js';
@@ -130,7 +132,10 @@ async function processOne(evt, id, now) {
     };
     await db.put('calls', id, doc);
     if (placed?.hold) await compliance.releaseMinutes({ id: placed.hold }); // the call is over and used no minutes: the ones held for it are free
-    if (doc.contactId) await onCallResult({ contactId: doc.contactId, callId: evt.callId, attempt: doc.attempt, kind: 'failed', reason: doc.failureReason, noCredit: evt.status === 'balance-low', now });
+    // A line that broke after the appointment was made: it stands, so nobody is rung again to be asked for one. The
+    // scheduler tells the team of it, unless "completed" still follows.
+    const settled = doc.contactId && client.diary && await bookedOnCall(clientId, evt.callSid);
+    if (doc.contactId) await onCallResult({ contactId: doc.contactId, callId: evt.callId, attempt: doc.attempt, ...(settled ? { kind: 'completed', outcome: 'booked' } : { kind: 'failed', reason: doc.failureReason, noCredit: evt.status === 'balance-low' }), now });
     // The same call can still turn out to have connected (see above): then call.completed follows, and that one counts.
     (await keepClientEvents(client, [['call.failed', { callId: evt.callId, agent: agentKey, agentLabel: spec.label, direction, number: doc.customer || null, reason: doc.failureReason, attempt: doc.attempt ?? 1, campaignId: doc.campaignId || null, consoleUrl: consoleUrl() }, eventIdOf(evt.engine, evt.callId, 'call.failed')]]))();
     return { ok: true, failed: true, reason: doc.failureReason };
@@ -144,9 +149,13 @@ async function processOne(evt, id, now) {
 
   // 1) Understand + log (audit trail for DPDP / disputes; purged after RETENTION_DAYS). The log keeps what the
   //    dial record already knew: who was called, for which campaign and contact, on which attempt.
-  const a = analyzeCall({ transcript: evt.transcript, extracted: evt.extracted, summary: evt.summary, agentKey, seconds: evt.seconds });
-  const name = pickName(evt.extracted, evt.vars?.customer_name || '');
-  const message = isMessage(direction, a.outcome);
+  const judged = analyzeCall({ transcript: evt.transcript, extracted: evt.extracted, summary: evt.summary, agentKey, seconds: evt.seconds });
+  // Appointments that were booked while the caller was on the line. They are looked for whatever was said.
+  const made = client.diary ? await claimBookings({ clientId, engine: evt.engine, callId: evt.callId, callSid: evt.callSid, number: customer, seconds: evt.seconds, now }) : [];
+  const booked = made.filter((b) => !b.leftOver), left = made.filter((b) => b.leftOver && b.pending); // given up during the call, but still in Cal.com
+  const a = booked.length ? afterBooking(judged) : judged, news = booked.filter((b) => b.pending);
+  const name = pickName(evt.extracted, evt.vars?.customer_name || '') || booked[0]?.name || '';
+  const message = isMessage(direction, a.outcome) && !booked.length;
   const call = {
     ...(placed || { source: direction === 'inbound' ? 'inbound' : 'engine', attempt: 1, at: now.toISOString(), ...lost }), purged: false,
     clientId, agentKey, engine: evt.engine, callId: evt.callId, direction, customer, to: placed?.to || (direction === 'inbound' ? null : customer),
@@ -159,7 +168,7 @@ async function processOne(evt, id, now) {
     // to be called: listen and decide), 'data_request' (they asked to see or delete their data), 'message'.
     followUp: placed?.followUp === 'done' ? 'done' : a.escalate || message ? 'open' : null,
     followUpReason: a.escalateReason || (message ? 'Message taken' : null),
-    followUpKind: a.followUpKind || (message ? 'message' : null), optOutCheck: a.optOutUnsure || null, dataRequest: a.dataRequest || null,
+    followUpKind: a.followUpKind || (message ? 'message' : null), ...(booked.length ? { bookings: booked.map(({ ref, day, time }) => ({ ref, day, time })) } : {}), optOutCheck: a.optOutUnsure || null, dataRequest: a.dataRequest || null,
     // What the engine's own AI said about being called again: 'yes', 'unsure', 'no', or 'none' when it did not answer
     // although the person spoke. The overview warns when it stops answering (services/stats.js).
     engineOptOut: !getEngine(evt.engine).isDry() && userText(evt.transcript || '').trim() ? compliance.engineOptOut(evt.extracted) || 'none' : null,
@@ -195,6 +204,9 @@ async function processOne(evt, id, now) {
     Object.assign(call, { followUp: call.followUp === 'done' ? 'done' : 'open', followUpReason: a.escalateReason, followUpKind: 'callback' });
     await db.patch('calls', id, { followUp: call.followUp, followUpReason: call.followUpReason, followUpKind: call.followUpKind });
   }
+
+  if (booked.length) result.booked = booked.map((b) => ({ ref: b.ref, date: b.day, time: b.time }));
+  if (news.length && !steps.bookingAlert) alerts.push(['bookingAlert', await teamNews(client, news, { customer, agentKey, now, left }), { clientId, callId: evt.callId, name, summary: a.summary }]);
 
   // A request to see or delete personal data is for a person to answer, whoever made it (also someone who opted
   // out in the same breath). The software deletes and sends nothing on the strength of a transcript.
@@ -253,6 +265,7 @@ async function processOne(evt, id, now) {
     ...(client.webhookTranscript === true ? { transcript: call.transcript } : {}), // what was said leaves the service only where that was switched on
   }, idFor('call.completed')]];
   if (lead) { const { clientId: _, purged, ...rest } = lead; events.push(['lead.updated', { ...rest, consoleUrl: consoleUrl() }, idFor('lead.updated')]); }
+  events.push(...bookingEvents(booked));
   if (a.optOut) events.push(['call.opt_out', { callId: evt.callId, number: customer }, idFor('call.opt_out')]);
   const send = await keepClientEvents(client, events);
   const told = Promise.all(alerts.map(async ([step, text, meta]) => { await notifyTeam(text, meta); await mark(step); })).catch((e) => log.error('events', 'an alert could not be noted', { error: e.message }));
@@ -261,8 +274,10 @@ async function processOne(evt, id, now) {
   // 9) Done. From here a repeat of this webhook is a duplicate.
   await db.patch('calls', id, { processedAt: now.toISOString(), steps });
 
-  // 10) Send the events, in the background, and check the plan. Neither can undo a finished call.
+  // 10) Send the events, in the background, tell the business itself about its appointments, and check the plan. None of
+  //     it can undo a finished call.
   send();
+  if (news.length) (async () => { await settleBookings([...news, ...left]); for (const b of news) await tellBusiness(client, b); })().catch((e) => log.error('events', 'the business could not be told of an appointment', { clientId, error: e.message }));
   try { await billing.checkUsageAlerts(client, call.month); } catch (e) { log.error('events', 'usage alert failed', { clientId, error: e.message }); }
   return result;
 }

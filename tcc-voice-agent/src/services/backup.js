@@ -28,6 +28,7 @@ import { db } from '../db/index.js';
 import { NUMBERED, docId, stored } from '../db/file.js';
 import { VERSION } from '../version.js';
 import { eraseMark, isWithdrawal } from './privacy.js';
+import { DEFAULTS } from './diary-settings.js';
 
 const MAGIC = 'TCCBAK', LAYOUT = '01', HEAD = 28, TAG = 16;
 export const MIN_KEY = 32;
@@ -165,7 +166,7 @@ async function* withCounters(records, raised) {
 // Both are later words than the backup's: an erased person does not come back, and a key that was replaced because it
 // had leaked does not work again. An account that is younger than the backup is the one a new server made for itself on
 // its first start: it knows nothing of what happened since, so there the backup's keys count.
-const PERSON = { calls: (d) => [d.customer, d.to], leads: (d) => [d.number], consent: (d) => (isWithdrawal(d) ? [] : [d.number]), campaign_contacts: (d) => [d.to], dial_slots: (d) => [d.to], outbox: (d) => [d.number], site_leads: (d) => [d.phone] };
+const PERSON = { calls: (d) => [d.customer, d.to], leads: (d) => [d.number], consent: (d) => (isWithdrawal(d) ? [] : [d.number]), campaign_contacts: (d) => [d.to], dial_slots: (d) => [d.to], outbox: (d) => [d.number], site_leads: (d) => [d.phone], bookings: (d) => [d.number] };
 async function laterWords(madeAt) {
   const erased = (await db.list('audit', { where: { action: 'privacy.erase' } })).filter((a) => a.at > madeAt && a.detail?.mark), clients = await db.list('clients');
   return { erased, marks: new Set(erased.map((a) => a.detail.mark)), clients: new Map(clients.filter((c) => !(c.at > madeAt)).map((c) => [c.id, c])), own: clients.filter((c) => c.internal).map((c) => c.id), gone: new Set(), keys: [] };
@@ -178,6 +179,8 @@ function isErased(r, now) {
 function keysInUse(r, now) {
   const cur = r.coll === 'clients' && now.clients.get(r.id), keep = {};
   if (cur) for (const k of ['apiKeyHash', 'apiKeyHint', 'eventSecret']) if (cur[k] && cur[k] !== r.doc[k]) keep[k] = cur[k];
+  // The address of the calendar is a key too, and its number only ever goes up.
+  if (cur && (cur.diary?.feedNo || 1) > (r.doc.diary?.feedNo || 1)) keep.diary = { ...DEFAULTS, ...r.doc.diary, feedNo: cur.diary.feedNo };
   if (Object.keys(keep).length) now.keys.push(String(r.doc.name || r.id));
   return keep;
 }
@@ -216,7 +219,7 @@ export async function restoreBackup(file, { force = false, now = new Date() } = 
 }
 export const NAMES = {
   clients: ['client account', 'client accounts'], agents: ['assistant', 'assistants'], calls: ['call', 'calls'], leads: ['lead', 'leads'], usage: ['usage record', 'usage records'], invoices: ['invoice', 'invoices'],
-  suppression: ['do-not-call entry', 'do-not-call entries'], consent: ['consent record', 'consent records'], campaigns: ['campaign', 'campaigns'], campaign_contacts: ['campaign contact', 'campaign contacts'], audit: ['activity log entry', 'activity log entries'], site_leads: ['website enquiry', 'website enquiries'],
+  suppression: ['do-not-call entry', 'do-not-call entries'], consent: ['consent record', 'consent records'], bookings: ['appointment', 'appointments'], diary_blocks: ['closed time in the diary', 'closed times in the diary'], campaigns: ['campaign', 'campaigns'], campaign_contacts: ['campaign contact', 'campaign contacts'], audit: ['activity log entry', 'activity log entries'], site_leads: ['website enquiry', 'website enquiries'],
   dial_slots: ['entry for the daily call limit', 'entries for the daily call limit'],
 };
 export const listed = (docs) => Object.entries(docs).map(([c, n]) => `${n} ${NAMES[c] ? NAMES[c][n === 1 ? 0 : 1] : `in "${c}"`}`).join(', ');

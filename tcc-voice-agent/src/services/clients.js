@@ -9,6 +9,7 @@ import { TIERS } from '../config/tiers.js';
 import { VERTICALS, ARCHETYPES, TIER_AGENT_LIMIT, buildAgentSpec, agentKeysFor, defaultProfile, spokenProfile, sampleFacts, factsLeftOut } from '../verticals/index.js';
 import { LIMITS, splitList } from '../verticals/facts.js';
 import { voiceProblem } from '../engines/voices.js';
+import { normalizeDiary } from './diary-settings.js';
 import { ENGINES, getEngine } from '../engines/index.js';
 import { newApiKey, sha256, normalizePhone, isValidE164, newId } from '../util/ids.js';
 import { audit } from './audit.js';
@@ -95,7 +96,7 @@ function validate(c, fresh = null) {
   for (const k of NUMERIC) if (c[k] != null && !(typeof c[k] === 'number' && Number.isFinite(c[k]) && c[k] >= 0)) bad(`${k} must be a number, 0 or more (or null to remove it).`);
   if (isNew('profile') || isNew('fromNumber')) { const why = transferLoop(c.profile?.transferPhone, c.fromNumber, c.phoneLine?.number); if (why) bad(why); }
   if (c.alertOn != null && !ALERT_ON.includes(c.alertOn)) bad('alertOn must be "urgent" (only calls that need somebody) or "every_message" (every message taken on an incoming call).');
-  for (const k of ['webhookTranscript', 'dailySummary']) if (c[k] != null && typeof c[k] !== 'boolean') bad(`${k} must be true or false.`);
+  for (const k of ['webhookTranscript', 'dailySummary', 'monthlyReport', 'bookingNotice']) if (c[k] != null && typeof c[k] !== 'boolean') bad(`${k} must be true or false.`);
   if (c.setupBilledMonth != null && !(typeof c.setupBilledMonth === 'string' && MONTH_RE.test(c.setupBilledMonth))) bad('setupBilledMonth must be a month written as YYYY-MM, for example 2026-07 (or null for none).');
 }
 
@@ -108,7 +109,8 @@ export function transferLoop(transferPhone, ...own) {
 export const ALERT_ON = ['urgent', 'every_message'];
 const EDITABLE = ['name', 'contact', 'phone', 'email', 'gstin', 'stateCode', 'address', 'tier', 'vertical', 'engine', 'status',
   'profile', 'agentKeys', 'dlt', 'callWindow', 'webhookUrl', 'whatsapp', 'crm', 'monthlyOverride', 'overageOverride',
-  'setupBilledMonth', 'minuteCap', 'fromNumber', 'enginePhoneNumberId', 'internal', 'notes', 'webhookTranscript', 'alertOn', 'dailySummary'];
+  'setupBilledMonth', 'minuteCap', 'fromNumber', 'enginePhoneNumberId', 'internal', 'notes', 'webhookTranscript', 'alertOn', 'dailySummary',
+  'diary', 'noticePhone', 'monthlyReport', 'bookingNotice'];
 // Set by the service as the record changes; never taken from a request. Billing reads all of them:
 //   activatedAt     the first time the client became a paying one (null = it never has)
 //   churnedAt       when it left (cleared when it comes back)
@@ -131,7 +133,7 @@ const toNumber = (v) => (typeof v === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(v) 
 
 // A phone number being set now must be one we can ring or message: anything else is refused in plain words,
 // never stored as an empty value that looks like "no number given". (A value already on file is left alone.)
-const PHONE_FIELDS = { phone: 'phone (the contact number)', fromNumber: 'fromNumber (the number calls are made from)' };
+const PHONE_FIELDS = { phone: 'phone (the contact number)', fromNumber: 'fromNumber (the number calls are made from)', noticePhone: 'The WhatsApp number for the monthly report and new appointments' };
 function phoneField(c, input, k) {
   if (input[k] === undefined) return;
   if (input[k] == null || String(input[k]).trim() === '') { c[k] = input[k] == null ? null : ''; return; } // cleared on purpose
@@ -150,6 +152,9 @@ function shape(input, base = {}) {
   // GSTIN can have its state set on its own; with one, a state sent alongside must agree with it (validate checks).
   if (c.gstin && (input.stateCode === undefined || !c.stateCode)) c.stateCode = c.gstin.slice(0, 2);
   phoneField(c, input, 'fromNumber');
+  phoneField(c, input, 'noticePhone');
+  if (input.noticePhone && !/^\+91/.test(c.noticePhone || '')) bad('Messages go to Indian WhatsApp numbers only. Enter a 10-digit Indian mobile number.');
+  if (input.diary !== undefined) c.diary = normalizeDiary(input.diary, base.diary, bad);
   if (c.agentKeys != null) {
     if (!Array.isArray(c.agentKeys)) bad('agentKeys must be a list of assistant keys, for example ["receptionist", "feedback"].');
     c.agentKeys = [...new Set(c.agentKeys.map(String))];
@@ -248,6 +253,12 @@ export function normalizeProfile(p = {}) {
   return out;
 }
 
+// A diary in Cal.com needs the business's key and an e-mail address to book with, before the assistant is told that it can.
+async function calcomReady(c, changed) {
+  if (!c.diary?.on || c.diary.kind !== 'calcom') return;
+  if (changed.includes('diary') && !(await db.get('client_secrets', c.id))?.calcomKey) bad('Enter the Cal.com key first, then switch the diary on.');
+  if (!c.email) bad('Cal.com needs an e-mail address for each booking, and callers give none. Enter the e-mail address of the business first: the confirmations go there.');
+}
 export async function updateClient(id, patch, actor = 'admin') {
   const cur = await getClient(id); // with the stamp an older record on trial again lacks (see withTrialStamp)
   if (!cur) return null;
@@ -298,6 +309,7 @@ export async function updateClient(id, patch, actor = 'admin') {
 
   const changed = [...EDITABLE, ...STAMPS].filter((k) => !isDeepStrictEqual(cur[k] ?? null, next[k] ?? null));
   validate(next, changed);
+  if (changed.includes('diary') || changed.includes('email')) await calcomReady(next, changed);
   if (!changed.length) return publicClient(cur);
   // Only the fields this request changed are written. Writing the whole record back would undo anything saved since
   // it was read a moment ago: a replaced API key would come back to life, another person's edit would vanish.

@@ -15,11 +15,13 @@ export function securityHeaders(_req, res, next) {
   next();
 }
 
+// A path as it may stand in a log: the address of a diary for calendar apps is a key in itself.
+const loggable = (url) => String(url || '').split('?')[0].replace(/^(\/diary\/[^/]*\/).+/, '$1***');
 // Access log without query strings (webhook tokens live there). The path is read as the request arrives: once a
 // mounted router has answered, req.path has lost its prefix and /api/admin/clients would be logged as /clients.
 export function accessLog(req, res, next) {
   const t = Date.now();
-  const path = String(req.originalUrl || req.url || '').split('?')[0];
+  const path = loggable(req.originalUrl || req.url);
   res.on('finish', () => {
     inc('http_requests_total', { status: `${Math.floor(res.statusCode / 100)}xx` });
     if (path === '/health' || path === '/ready') return;
@@ -212,7 +214,7 @@ const DISK = { // a save the disk itself refused
 };
 
 export function errorHandler(err, req, res, _next) {
-  const path = String(req.originalUrl || req.path || '').split('?')[0];
+  const path = loggable(req.originalUrl || req.path);
   const hook = path.startsWith('/webhooks/');
   if (err?.type === 'entity.parse.failed' || err?.type === 'entity.too.large') {
     // Acknowledge bad webhook bodies so providers do not hammer retries or auto-disable the hook.
