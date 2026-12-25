@@ -4,6 +4,7 @@ import * as eleven from '../engines/elevenlabs.js';
 import * as razorpay from '../integrations/razorpay.js';
 import { processCallEvent } from '../services/events.js';
 import { markPaid } from '../services/billing.js';
+import { isDueRef, dueInvoice } from '../services/due-link.js';
 import { db } from '../db/index.js';
 import { notifyTeam } from '../integrations/notify.js';
 import { inr } from '../util/money.js';
@@ -43,6 +44,12 @@ webhooks.post('/razorpay', wrap(async (req, res) => {
   const pay = req.body?.payload?.payment?.entity;
   if (ev !== 'payment_link.paid' || !link?.reference_id) return res.json({ ok: true, ignored: ev || 'unknown' });
   try {
+    // What a customer paid after a payment reminder: that bill stands in the firm's own books, so a person enters it there.
+    if (isDueRef(link.reference_id)) {
+      const paise = Number(link.amount_paid ?? pay?.amount), id = pay?.id || link.id;
+      if (await db.insert('jobs', `due-paid:${link.id}`, { at: new Date().toISOString() })) await notifyTeam(`Payment received: ${Number.isFinite(paise) ? inr(paise / 100) : 'amount not stated'} for invoice ${dueInvoice(link.reference_id)}${link.customer?.name ? ` from ${link.customer.name}` : ''}. Razorpay payment ${id}. Please enter it in the books, so that this person is not reminded again.`);
+      return res.json({ ok: true, paid: true, invoice: null });
+    }
     const [inv] = await db.list('invoices', { where: { number: String(link.reference_id) }, limit: 1 });
     if (!inv) return res.json({ ok: true, paid: false, invoice: null });
     if (inv.status === 'paid') return res.json({ ok: true, paid: true, invoice: inv.number }); // a repeat of a payment already recorded

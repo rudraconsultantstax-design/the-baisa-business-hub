@@ -536,7 +536,7 @@ test('client events do not hold up the answer to the engine; call.completed is s
     assert.equal(sentEvent.type, 'call.completed'); assert.match(sentEvent.id, /^evt_[0-9a-f]{16}$/); assert.equal(sentEvent.clientId, id);
     // The first fourteen are what receivers have been built on: none of them may go. The others were added later.
     const first = ['agent', 'callId', 'direction', 'extracted', 'needsHuman', 'number', 'optOut', 'outcome', 'rating', 'recordingUrl', 'score', 'seconds', 'sentiment', 'summary'];
-    assert.deepEqual(Object.keys(sentEvent.data).sort(), [...first, 'agentLabel', 'attempt', 'campaignId', 'consoleUrl', 'followUp', 'isLead', 'name', 'temperature'].sort());
+    assert.deepEqual(Object.keys(sentEvent.data).sort(), [...first, 'agentLabel', 'attempt', 'campaignId', 'consoleUrl', 'followUp', 'given', 'isLead', 'name', 'paymentLink', 'temperature'].sort());
     assert.deepEqual([sentEvent.data.callId, sentEvent.data.number, sentEvent.data.seconds, sentEvent.data.optOut], ['hook-call-1', n, 48, false]);
 
     // An opt-out is a finished call too: both events go out.

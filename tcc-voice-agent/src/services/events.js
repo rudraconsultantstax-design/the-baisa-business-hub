@@ -27,20 +27,25 @@ import { recordingAddress } from './recordings.js';
 import { inc } from '../util/metrics.js';
 import { normalizePhone } from '../util/ids.js';
 import { log } from '../util/log.js';
+import { dueLink } from './due-link.js';
 import { cfg, envStr } from '../config/env.js';
 
 // What the client's own systems are told goes through the outbox (services/outbox.js): written down first, sent in the
 // background, tried again until it arrives. These three are used from here by the rest of the service.
 export { emitClientEvent, queueClientEvent, flushClientEvents } from './outbox.js';
 const consoleUrl = () => `${cfg.publicBaseUrl}/admin`;
+// What the assistant was given for this call (invoice, amount, return, last date, and any further column of the list, an
+// email address for example): the receiving software needs it to send the right paper.
+const OURS = ['timezone', 'client_id', 'agent', 'agent_key', 'call_sid', 'from_number', 'to_number', 'recipient_phone_number'];
+const givenFor = (vars) => { const kept = Object.entries(vars || {}).filter(([k, v]) => !OURS.includes(k) && !/token|secret|key$/i.test(k) && String(v ?? '').trim()).slice(0, 30).map(([k, v]) => [k, String(v).slice(0, 300)]); return kept.length ? Object.fromEntries(kept) : null; };
 // What "call.completed" says about a call. A practice call (services/practice.js) is described by the same lines, so
 // the receiving software can be tried out with exactly what a real call will send it.
 // Somebody who dialled a wrong number wants nothing from this business.
 // And a call that was cut off says nothing new: it must not wipe what the person wanted an hour ago.
 export const makesLead = (spec, a) => !!spec.createsLead && !a.optOut && !['wrong_number', 'no_response'].includes(a.outcome);
-export const callFacts = ({ spec, a, callId, direction, number, name, seconds, followUp, isLead, recordingUrl = null, attempt = 1, campaignId = null }) => ({
+export const callFacts = ({ spec, a, callId, direction, number, name, seconds, followUp, isLead, recordingUrl = null, attempt = 1, campaignId = null, given = null, paymentLink = null }) => ({
   callId, agent: spec.key, agentLabel: spec.label, direction, number, name: name || null, seconds, outcome: a.outcome, score: a.score, temperature: a.temperature, sentiment: a.sentiment,
-  needsHuman: a.needsHuman, followUp, isLead, rating: a.rating, summary: a.summary, extracted: a.fields, recordingUrl, optOut: !!a.optOut, attempt, campaignId, consoleUrl: consoleUrl(),
+  needsHuman: a.needsHuman, followUp, isLead, rating: a.rating, summary: a.summary, extracted: a.fields, recordingUrl, optOut: !!a.optOut, attempt, campaignId, given, paymentLink, consoleUrl: consoleUrl(),
 });
 
 // What closes a sale is kept with the lead: the wish, the case, by when and what holds them back stay until a newer call
@@ -272,8 +277,10 @@ async function processOne(evt, id, now) {
   // 8) What the client's own systems are told is written down before the call counts as dealt with: a server that stops
   //    in between finds it again, and the repeat of this webhook writes nothing twice (each event has a fixed id).
   const idFor = (type) => eventIdOf(evt.engine, evt.callId, type);
+  const given = direction === 'outbound' ? givenFor((call.contactId && (await db.get('campaign_contacts', call.contactId))?.vars) || evt.vars) : null;
+  const paymentLink = await dueLink({ client, agentKey, given, a, name, customer });
   const events = [['call.completed', {
-    ...callFacts({ spec, a, callId: evt.callId, direction, number: customer, name, seconds: call.seconds, recordingUrl: recordingAddress(call), attempt: call.attempt ?? 1, campaignId: call.campaignId || null,
+    ...callFacts({ spec, a, callId: evt.callId, direction, number: customer, name, seconds: call.seconds, recordingUrl: recordingAddress(call), attempt: call.attempt ?? 1, campaignId: call.campaignId || null, given, paymentLink,
       followUp: call.followUp === 'open' ? { kind: call.followUpKind, reason: call.followUpReason } : null, isLead: !!lead }),
     ...(client.webhookTranscript === true ? { transcript: call.transcript } : {}), // what was said leaves the service only where that was switched on
   }, idFor('call.completed')]];

@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.3.0 — What was promised on the call can go out by itself
+
+- **`call.completed` says what the call was about.** `given` holds the invoice, amount, return and last date the assistant was given, and any other column of the list (an email address, for example). With it, your own software can send the customer the right list of documents or the right bill straight after the call.
+- **A payment link for the exact amount.** After a payment reminder of the reseller's own account, with Razorpay connected: `paymentLink`. None is made when the person says that it is paid or wrong. The team hears of a payment that came in through it.
+- "Yes, I will call you later" on a reminder was entered as "confirmed". It is a call back now.
+- The note of what was promised could name the wrong list, because an example of ours was copied. The example is gone.
+
 ## v3.2.4 — No sums on the phone
 
 - **The assistant says the rate and leaves the total to the team.** On one practice call out of four, 300 kilos at ₹10 came to "₹1,000". An AI on the phone must not do sums that somebody pays for. This holds for every trade: kilos, plates, sets, and GST on top.
