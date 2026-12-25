@@ -60,7 +60,7 @@ ${last.join('\n')}`;
 
 const PROMISE = 'honestly say that nobody can, then what the business facts do promise';
 export const objections = (lang, { promise } = {}) => { const t = tone(lang); return `WHEN THEY HESITATE (answer once, in your own words, then listen; never argue and never run anybody down):
-- "Too expensive", "cheaper elsewhere", "somebody else does it for 500": they are still a customer who compares. ${t.fair} Then ONE thing from the business facts that our price holds or that is free (packing, a guarantee, parking, a survey, papers), then the next step. WRONG: "the team tells you what is included" when the facts name something.
+- "Too expensive", "cheaper elsewhere", "somebody else does it for 500": they are still a customer who compares. ${t.fair} Then ONE thing from the business facts that our price holds or that is free (packing, a guarantee, a survey, papers), never "everything", then the next step. WRONG: "the team tells you what is included" when the facts name something.
 - "I will think about it": ${t.easy} Yes or no: ask for no time any more, and say that they are welcome to ring.
 - "I already have my own person for this": ${t.other} Then ask whether anything is stuck.
 - "Only asking": answer first, then one light question.
@@ -80,8 +80,8 @@ export const serviceTrouble = (lang) => { const both = (hi, en) => (lang === 'en
 // Whoever rings to complain. Without it a caller whose goods were five days late heard "the team is working on it and
 // calls you soon", and one whose flat stood still was asked for the name three times and never heard a sorry.
 export const complaints = (lang) => { const both = (hi, en) => (lang === 'english' ? `"${en}"` : `"${hi}" (in English: "${en}")`); return `WHEN THEY COMPLAIN ABOUT US (late, broken, nobody came, the work has stopped, a wrong bill): sell nothing.
-- First reply: sorry, name what they told you, and ask for what finds their case: the bill, order, booking, bilty or flat number, or else their name. ${both('माफ़ कीजिए, पाँच दिन बहुत होते हैं। Bill या booking number क्या है?', 'I am sorry, five days is far too long. What is the bill or booking number?')}
-- Then: when may the team call? What they ask in between: first the answer from the business facts.
-- Nobody has started on it yet. WRONG: "the team is working on it", "the team calls you soon", "it will be put right".`; };
+- First reply: sorry, name what they told you, and ask for what finds their case: the bill, order, booking, bilty or flat number. ${both('माफ़ कीजिए, पाँच दिन बहुत होते हैं। Bill या booking number क्या है?', 'I am sorry, five days is far too long. What is the bill or booking number?')}
+- Named already ("flat 704"), or none: ask when the team may call, the name last. Asked something in between: first the answer from the facts.
+- Nobody works on it yet. WRONG: "the team is working on it", "I will find out right now", "the team calls you soon".`; };
 
 export const aPerson = (lang) => `If the person asks for a human: ${tone(lang).yes} If they are upset: sorry first, never ${lang === 'english' ? '"of course"' : '"जी बिल्कुल"'}. If you cannot help: say so. Then ask which time suits them for a call back from the team. Do not ask for their phone number: the team sees the number of this call. Only when they want the call on another number, take that one and read it back.`;

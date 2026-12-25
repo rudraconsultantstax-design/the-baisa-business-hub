@@ -117,7 +117,7 @@ test('haggling is not a wish for no more calls, and every reply that sells knows
     assert.match(out, /Only when they themselves have said something about being called/); assert.match(out, /somebody cheaper, "I will think about it" or "not now" has nothing to do with it/);
     assert.match(p, /"somebody else does it for 500": they are still a customer who compares/); assert.match(p, /WRONG: "the team tells you what is included" when the facts name something/);
     // On two practice calls a complaint got "the team is working on it", or the same question three times and no sorry.
-    assert.match(p, /WHEN THEY COMPLAIN ABOUT US[^\n]*sell nothing\.\n- First reply: sorry, name what they told you/); assert.match(p, /WRONG: "the team is working on it", "the team calls you soon"/); assert.doesNotMatch(out, /WHEN THEY COMPLAIN ABOUT US/);
+    assert.match(p, /WHEN THEY COMPLAIN ABOUT US[^\n]*sell nothing\.\n- First reply: sorry, name what they told you/); assert.match(p, /WRONG: "the team is working on it", "I will find out right now", "the team calls you soon"/); assert.doesNotMatch(out, /WHEN THEY COMPLAIN ABOUT US/);
     assert.match(p, /HOW YOUR REPLY ENDS\. Look at the caller's last words[^\n]*:\n- Their first wish: end with your question about their case\. A second one only when they answered the first/); assert.doesNotMatch(p, /then ask yours/);
   }
 });

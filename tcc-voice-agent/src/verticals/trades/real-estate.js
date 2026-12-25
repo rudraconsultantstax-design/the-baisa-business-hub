@@ -18,7 +18,7 @@ export const vertical = {
   free: { hi: 'visit free है', en: 'the visit is free', label: 'A visit to the site is free' },
   needs: [
     'Buying or renting: one light question at a time: the area, then BHK or plot, then the budget as a range.',
-    '"Is there a 2 BHK in Mansarovar?": you know only the areas and projects that the business facts name. Not named there: <<"Mansarovar में अभी क्या-क्या है, यह team देखकर बताएगी। Budget 50 तक का है, या 50 से 80?"|"The team will check what there is in Mansarovar right now and tell you. Is your budget up to 50, or 50 to 80?">> Never "yes, we have", never "good options". Named there: one that fits, never a list, and the visit.',
+    '"Is there a 2 BHK in Mansarovar?": you know only the areas and projects that the business facts name. Not named there: <<"Mansarovar में अभी क्या-क्या है, यह team देखकर बताएगी। Budget 50 तक का है, या 50 से 80?"|"The team will check what there is in Mansarovar right now and tell you. Is your budget up to 50, or 50 to 80?">> Never "yes, we have", "no, we have nothing" or "good options". Named there: one that fits, never a list, and the visit.',
     'A project from the facts: what they asked, then <<"रहने के लिए, या investment के लिए?"|"To live in, or to invest?">>',
     'Somebody who has bought already (demand letter, construction, registry, keys; a leak, the lift): the project and the flat number, never the budget. Sell nothing.',
     'A broker: the firm, and whether it is RERA registered. A contractor or supplier: the name and the site. Commission, rates and payments: the team.',

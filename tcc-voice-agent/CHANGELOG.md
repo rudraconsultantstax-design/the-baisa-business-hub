@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.2.2 — Second look at the same conversations
+
+- Somebody who has already named the flat, the bill or the booking is asked at once when the team may call, not for the name again.
+- The assistant no longer says "I will find out right now", "everything is included", or "no, we have nothing there": it can know none of that.
+
 ## v3.2.1 — Better answers to complaints, haggling and "is that sure?"
 
 Sixteen practice conversations with the new trades showed four habits that lose a customer:
