@@ -66,6 +66,35 @@ const FORM = { time, date, due_date: date, amount, customer_name: customerName, 
 /** `lang` is 'english', 'hi' (Devanagari, what is spoken) or 'roman' (the same in Latin letters, only shown). */
 export const asSpoken = (vars, lang) => Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, FORM[k] && String(v).trim() ? FORM[k](String(v).trim(), lang) : v]));
 
+// What the script adds in brackets, so that the AI has nothing to work out: 1,00,000 is "1 lakh", and whether a due date is
+// over or still to come. Told only as a rule, it said "was due" of a day three days ahead. The values themselves stay as they
+// are, because a bill and a payment link are made from them.
+const inPeople = (n, lang) => {
+  const [lakh, thousand] = lang === 'english' ? ['lakh', 'thousand'] : ['लाख', 'हज़ार'];
+  if (!Number.isInteger(n) || n < 1000 || n % 1000 || n >= 1e7) return '';
+  const l = Math.floor(n / 1e5), t = (n % 1e5) / 1000;
+  return [l && `${l} ${lakh}`, t && `${t} ${thousand}`].filter(Boolean).join(' ');
+};
+export function hints(vars, lang, now = new Date()) {
+  const out = {};
+  if (vars.amount !== undefined) {
+    const said = inPeople(Number(amount(String(vars.amount).trim()).replace(/,/g, '')), lang);
+    out.amount_hint = said ? ` (say "${said}")` : '';
+  }
+  if (vars.due_date !== undefined) {
+    const raw = String(vars.due_date).trim(), m = /^(\d{1,2}) ([A-Z][a-z]+)$/.exec(date(raw)), year = Number(/(?:^|\D)(20\d{2})(?:\D|$)/.exec(raw)?.[1]) || 0;
+    const ist = new Date(now.getTime() + 5.5 * 3600e3), today = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate());
+    out.due_hint = '';
+    if (m && MONTHS.includes(m[2])) {
+      const at = (y) => Date.UTC(y, MONTHS.indexOf(m[2]), Number(m[1])), y = ist.getUTCFullYear();
+      const day = year ? at(year) : [at(y - 1), at(y), at(y + 1)].sort((a, b) => Math.abs(a - today) - Math.abs(b - today))[0]; // no year written: the nearest one
+      const over = day < today, en = over ? 'was due' : 'is due';
+      out.due_hint = ` (${day === today ? 'today' : over ? 'over' : 'still to come'}: "${lang === 'english' ? en : over ? 'due था' : 'due है'}")`;
+    }
+  }
+  return out;
+}
+
 // ---- what the diary answers during a call ----
 // "10:45 am" for the booking, "सुबह पौने 11 बजे" for the ear. On the first real booking the assistant wrote "26 दिसंबर 11:00 बजे", and
 // the voice read "two thousand eleven, zero zero". Both stand side by side in the lists; sentences that are to be said get the words alone.

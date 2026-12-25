@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.3.2 — The program works it out, not the AI
+
+- Whether a due date is over or still to come, and that 1,00,000 is said "1 लाख", now stands in the script of each call. As a rule alone it was followed only sometimes.
+- To a phone that answers for its owner, a reminder says one fixed sentence and waits.
+
 ## v3.3.1 — Names, dates and amounts the way people say them
 
 From the first real reminder calls:

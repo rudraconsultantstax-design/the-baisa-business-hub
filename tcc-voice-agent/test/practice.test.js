@@ -8,6 +8,7 @@ import { aiSetup, chat, explain, AiError } from '../src/services/ai.js';
 import { spoken, teamReport, PER_DAY, EXAMPLE_DAY, reply, resetPractice } from '../src/services/practice.js';
 import { createClient, updateClient, getClient } from '../src/services/clients.js';
 import { buildAgentSpec } from '../src/verticals/index.js';
+import { hints } from '../src/verticals/say.js';
 import { analyzeCall } from '../src/services/analysis.js';
 import { callbackAlert, optOutAlert } from '../src/services/alerts.js';
 import { callFacts } from '../src/services/events.js';
@@ -131,7 +132,7 @@ test('practice reply: the model gets the real script with the blanks filled, the
   assert.deepEqual([r.status, r.json.ok, r.json.text, r.json.end], [200, true, 'Ji, bataiye.', false]);
   const [system, ...rest] = asked[0].body.messages;
   const script = buildAgentSpec(await getClient(shop.id), 'payment_reminder').systemPrompt;
-  const filled = script.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+  const filled = script.replace(/\{(\w+)\}/g, (_, k) => ({ ...hints(vars, 'hi'), ...vars })[k]);
   assert.ok(system.content.startsWith(filled), 'word for word the script the voice engine gets; a value is never read as a blank itself');
   const year = new Date(Date.now() + 5.5 * 3600000).getUTCFullYear();
   assert.match(system.content, new RegExp(`Today is \\w+, \\d{1,2} \\w+ ${year}, and the time in India is \\d{1,2}:\\d\\d [ap]m`));

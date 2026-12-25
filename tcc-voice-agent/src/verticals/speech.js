@@ -32,8 +32,6 @@ const SELF = {
   male: 'YOUR VOICE is a man\'s. In Hindi always use the masculine forms for yourself: बोल रहा हूँ, कर सकता हूँ, भेज दूँगा. Never the feminine ones.' + THEM,
   female: 'YOUR VOICE is a woman\'s. In Hindi always use the feminine forms for yourself: बोल रही हूँ, कर सकती हूँ, भेज दूँगी. Never the masculine ones.' + THEM,
 };
-// "50000 रुपये" is five digits to a voice; "50 हज़ार रुपये" is how a person says it.
-export const roundAmounts = (lang) => `Round amounts as people say them: ${lang === 'english' ? '50000 is "50 thousand", 1,00,000 is "1 lakh"' : '50000 is "50 हज़ार", 1,00,000 is "1 लाख"'}. Others, like 1,499, stay in digits.`;
 export const howToSpeak = (lang, gender) => [LANGUAGE[lang] || LANGUAGE.hinglish, WRITING, SELF[gender] || SELF.female];
 
 // The call opens in Hindi, and a model that has begun in Hindi stays in it: told at the top of the script to "mirror the
