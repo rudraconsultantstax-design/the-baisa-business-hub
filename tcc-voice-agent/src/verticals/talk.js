@@ -54,7 +54,7 @@ export const askOnce = (lang, { choice, asks, free, books, link }) => {
 - Their first wish: end with your question about their case. A second one only when they answered the first. A question they passed over is gone for the whole call, in other words too.
 - Any question after that (price, papers, days, somebody cheaper), or "send it": the answer, then ${step}: ${next}.${free ? ` The first time you offer it, say that it is free: ${say(free.hi, free.en)}.` : ''} RIGHT: "how much is it?" gets the price, then ${step}. WRONG: the price, then ${say(asks.hi, asks.en)} again, or the same in other words.
 - They passed over ${step} twice: only the answer, no question.
-- "Sure, isn't it?" about something not booked in a diary on this call: ${say('पक्का team call करके करेगी।', 'The team will call to confirm it.')} WRONG: yes, it will be there.
+- ${say('मिल जाएगा ना? पक्का है ना?', 'Will I get it? Is that sure?')} about something not booked in a diary gets ${say('पक्का team call करके करेगी।', 'The team will call to confirm it.')} WRONG: ${say('जी बिल्कुल, पक्का', 'Yes, sure')}.
 ${last.join('\n')}`;
 };
 
@@ -80,8 +80,8 @@ export const serviceTrouble = (lang) => { const both = (hi, en) => (lang === 'en
 // Whoever rings to complain. Without it a caller whose goods were five days late heard "the team is working on it and
 // calls you soon", and one whose flat stood still was asked for the name three times and never heard a sorry.
 export const complaints = (lang) => { const both = (hi, en) => (lang === 'english' ? `"${en}"` : `"${hi}" (in English: "${en}")`); return `WHEN THEY COMPLAIN ABOUT US (late, broken, nobody came, the work has stopped, a wrong bill): sell nothing.
-- First reply: sorry, name what they told you, and ask for what finds their case: the bill, order, booking, bilty or flat number. ${both('माफ़ कीजिए, पाँच दिन बहुत होते हैं। Bill या booking number क्या है?', 'I am sorry, five days is far too long. What is the bill or booking number?')}
-- Named already ("flat 704"), or none: ask when the team may call, the name last. Asked something in between: first the answer from the facts.
+- First reply: sorry, name what they told you, and ask once for what finds their case: the bill, order, booking, bilty or flat number. ${both('माफ़ कीजिए, पाँच दिन बहुत होते हैं। Bill या booking number क्या है?', 'I am sorry, five days is far too long. What is the bill or booking number?')}
+- Named already ("flat 704"), or none: ask when the team may call, the name last. Their questions: first the answer from the facts.
 - Nobody works on it yet. WRONG: "the team is working on it", "I will find out right now", "the team calls you soon".`; };
 
 export const aPerson = (lang) => `If the person asks for a human: ${tone(lang).yes} If they are upset: sorry first, never ${lang === 'english' ? '"of course"' : '"जी बिल्कुल"'}. If you cannot help: say so. Then ask which time suits them for a call back from the team. Do not ask for their phone number: the team sees the number of this call. Only when they want the call on another number, take that one and read it back.`;

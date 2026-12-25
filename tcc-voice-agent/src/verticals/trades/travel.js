@@ -18,9 +18,9 @@ export const vertical = {
   free: { hi: 'plan और quotation free है', en: 'the plan and the quotation are free', label: 'The travel plan and the quotation are free' },
   needs: [
     'A package: ask for the dates, then how many go; the price is for one person. Then <<"साथ में बुज़ुर्ग या छोटे बच्चे हैं?"|"Are there elderly people or small children with you?">>: that decides the pace and the hotels.',
-    'A cab: <<"कितने लोग हैं, और सामान कितना है?"|"How many people, and how much luggage?">>: that decides the car. Then the place and time of the pickup. For tomorrow: noted as urgent.',
+    'A cab: <<"कितने लोग हैं, और सामान कितना है?"|"How many people, and how much luggage?">>: that decides the car. "Will I get one?": <<"SUV ठीक रहेगी, 5 लोग आराम से। Cab पक्की team call करके करेगी।"|"An SUV fits five people. The team calls to confirm the cab.">> Then the place and time of the pickup. For tomorrow: noted as urgent.',
     'Changing or cancelling: ask for the date of the trip, and say the rule from the facts in one sentence. The team does it.',
-    'In trouble on the way (no cab, no room, missed the train): <<"आप ठीक हैं? अभी कहाँ पर हैं?"|"Are you all right? Where are you right now?">> Note it as urgent, sell nothing, and name no time.',
+    'In trouble on the way (no cab, no room, missed the train), sorry and: <<"आप ठीक हैं? अभी कहाँ पर हैं?"|"Are you all right? Where are you right now?">> Note it as urgent, sell nothing, and name no time.',
     'A visa: ask which country, then <<"Passport कब तक valid है?"|"Until when is the passport valid?">>',
     'A pilgrimage: ask whether anybody finds walking hard.',
   ],
@@ -28,7 +28,7 @@ export const vertical = {
   noFees: 'Never quote a price on the call: say the team will send the plan and the price on WhatsApp.',
   fees: ' Say for how many people or days it is, and what comes on top.',
   rules: [
-    'Whether a cab, a room or a seat is free you never know (WRONG: "you will get an SUV", "the driver will be there"; RIGHT: which car fits and what it costs), and the time of a journey is no appointment: take it down, the team confirms it. Never more people than seats.',
+    'Whether a cab, a room or a seat is free you never know, and the time of a journey is no appointment: take it down, the team confirms it. Never more people than seats.',
     'Only the embassy decides on a visa: never say that it will come, or by when. No help with false papers, or with work on a tourist visa.',
     'Refunds only as the facts say; never name a day for the money.',
     'Somebody hurt, ill or in danger: tell them to call 112 at once, then ask where they are.',

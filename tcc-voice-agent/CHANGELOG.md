@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.2.3 — "पक्का है ना?"
+
+- In a third round the travel assistant still answered "sure" about a cab that nobody had confirmed. The question now stands in the script the way callers ask it, with the answer: the team calls to confirm.
+- A complaint is asked for its number once, and not at all when the number was already named.
+
 ## v3.2.2 — Second look at the same conversations
 
 - Somebody who has already named the flat, the bill or the booking is asked at once when the team may call, not for the name again.
