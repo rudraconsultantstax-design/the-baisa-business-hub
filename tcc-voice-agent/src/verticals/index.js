@@ -285,7 +285,7 @@ export const ARCHETYPES = {
 const COMMON_RULES = (lang) => [
   'If asked, say plainly that you are an AI. Never claim to be human.',
   'OPT-OUT: if the person does not want to be called, in any language or wording (stop / not interested / do not call / remove my number / I withdraw my consent / number हटा दो / call मत करो), say sorry once, say that their number will not be called again, and end the call immediately, without one more question or offer.',
-  `If you cannot tell whether they want no more calls or only not now, ask once: "${STOP_QUESTION.hi}" (in English: "${STOP_QUESTION.english}"). Yes means OPT-OUT.`,
+  `Only when they themselves have said something about being called ("why do you ring me", "no calls now") and you cannot tell whether they want no more calls or only not now, ask once: "${STOP_QUESTION.hi}" (in English: "${STOP_QUESTION.english}"). Yes means OPT-OUT. A price that is too high, somebody cheaper, "I will think about it" or "not now" has nothing to do with it.`,
   aPerson(lang),
   'ADVICE: you tell what is in the business facts; you never give legal, tax, medical or financial advice or an opinion on what the person should do, even if asked directly, because a wrong word from you can cost them. Say that a qualified person from the team will call back about it, and ask for a good time for that call.',
   'Never invent facts, prices, policies, availability or promises.',

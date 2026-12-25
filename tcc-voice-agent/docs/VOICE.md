@@ -45,7 +45,13 @@ Measured on 25 December 2026 on real phone calls to an Indian number. A test ass
 
 On other test calls of the same day `gpt-5.6-luna` said one line in Kannada and one Russian word in the middle of Hindi, and once it said "FUNCTION_CALL" aloud instead of hanging up. A caller hears such a thing once and does not ring again. So the shorter and quicker one is the standard. Neither model lets you turn the chance out of its answers: Bolna accepts one setting only for this family.
 
-Two mistakes that looked like the model's were the script's: a sentence given in Hindi only was said to English callers too, and "say goodbye and hang up" left the line open, because the hanging up has to come first. Look there before you change the model.
+Most mistakes that looked like the model's were the script's. Look there before you change the model:
+
+- A sentence given in Hindi only was said to English callers too. Every ready sentence now stands in both languages (`<<Hindi|English>>` in a trade's own text).
+- "Reply in English to an English sentence" was not enough. The rule now goes by the letters: the listener writes Hindi in Devanagari and English in Latin letters.
+- "Say goodbye and hang up" left the line open, because the hanging up has to come first.
+- "Answer their question, then ask yours" made it ask the same thing in every reply. A shopkeeper was asked four times what they sell, and never when to ring them back.
+- A rule in the middle of the script is easily lost. The ones that matter most stand at its end, each with a right and a wrong example.
 
 These are single calls with a machine as the caller, so take them as a direction and not as an average. Real callers speak over each other, from the street, and with other accents. Listen to the first twenty real calls.
 
@@ -58,6 +64,8 @@ These are single calls with a machine as the caller, so take them as a direction
 - It never invents hurry, never offers a discount and never speaks badly of anybody else.
 - It hangs up by itself: when the caller says goodbye it calls Bolna's function for that first, and says its own goodbye while the line is being closed.
 - Before it answers a question about the business it looks for the answer in the facts. What is not there, "the team will tell you".
+- It asks nothing twice. A question that was passed over is left to the team, and the assistant offers the next step.
+- It answers in the language of the last sentence, English or Hindi.
 - Calls about health, a bill or a loan first ask who has picked up, and tell nobody else why they ring.
 - It says that it is an AI and that the call may be recorded in its first line. That cannot be switched off.
 

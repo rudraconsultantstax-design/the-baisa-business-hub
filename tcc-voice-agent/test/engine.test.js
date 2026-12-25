@@ -179,7 +179,7 @@ test('the opening is short, everybody is talked to like a person, and only calls
     const sells = s.category === 'inbound' || s.category === 'promotional';
     for (const part of [/HOW YOU WIN THE CALLER/, /WHAT PEOPLE CALL ABOUT/, /WHEN THEY HESITATE/]) assert.equal(part.test(p), sells, `${v}/${k} ${part}`);
     assert.match(p, /\nWHICH LANGUAGE: [^\n]*(\n- [^\n]*|\n  "[^\n]*)*$/);
-    const en = spec({ language: 'english' }, k, v).systemPrompt; assert.doesNotMatch(en.replace(/^You are .*$/m, '').replace(/OPT-OUT.*|If you cannot tell.*|- TIME.*|- Say amounts.*|YOUR VOICE.*|WRITING.*/g, ''), /[\u0900-\u097F]{3}.*[\u0900-\u097F]{3}/, `${v}/${k}: an English assistant is shown an English tone`); assert.doesNotMatch(p + en, /<<|>>/);
+    const en = spec({ language: 'english' }, k, v).systemPrompt; assert.doesNotMatch(en.replace(/^You are .*$/m, '').replace(/OPT-OUT.*|Only when they themselves have said.*|- TIME.*|- Say amounts.*|YOUR VOICE.*|WRITING.*/g, ''), /[\u0900-\u097F]{3}.*[\u0900-\u097F]{3}/, `${v}/${k}: an English assistant is shown an English tone`); assert.doesNotMatch(p + en, /<<|>>/);
   });
 });
 
@@ -202,7 +202,7 @@ test('what does not fit into a script is left out from the end, whole, and is na
     const s = spec(heavy, k, v), n = LIMITS.faqs - s.leftOut.length;
     assert.ok(n > 5 && s.leftOut.length > 0 && s.leftOut.every((x) => x.kind === 'question'), 'prices stay, the last questions go');
     assert.ok(s.systemPrompt.includes(`Question ${n} `) && !s.systemPrompt.includes(`Question ${n + 1} `));
-    assert.ok(s.systemPrompt.length < FACTS_MAX + 13500);
+    assert.ok(s.systemPrompt.length < FACTS_MAX + 14000);
   });
   const left = factsLeftOut({ name: 'A', vertical: 'ca_tax', profile: heavy });
   assert.equal(left.count, left.items.length); assert.match(left.note, new RegExp(`the last ${left.count} questions are not used on calls \\(from "Question \\d+ `)); assert.match(left.note, /put the important ones first, and save again/);

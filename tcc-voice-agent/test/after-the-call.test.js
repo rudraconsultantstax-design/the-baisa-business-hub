@@ -108,3 +108,13 @@ test('times, dates and amounts from a list are spoken as people say them', () =>
 test('on every kind of call the assistant is asked what it promised to send', () => {
   for (const [key, a] of Object.entries(ARCHETYPES)) assert.ok(a.capture.includes('to_send'), key);
 });
+
+// On a test call "somebody else does it for 500" was answered with "would you like us not to call you again?".
+test('haggling is not a wish for no more calls, and every reply that sells knows how to end', () => {
+  for (const language of ['hinglish', 'english']) {
+    const p = buildAgentSpec({ id: 'x', name: 'Acme', vertical: 'ca_tax', tier: 'scale', engine: 'bolna', profile: { businessName: 'Acme', language } }, 'receptionist').systemPrompt;
+    assert.match(p, /Only when they themselves have said something about being called/); assert.match(p, /somebody cheaper, "I will think about it" or "not now" has nothing to do with it/);
+    assert.match(p, /"somebody else does it for 500": they are still a customer who compares/);
+    assert.match(p, /HOW YOUR REPLY ENDS:\n- Your first reply: with the question about their case\./); assert.doesNotMatch(p, /then ask yours/);
+  }
+});
