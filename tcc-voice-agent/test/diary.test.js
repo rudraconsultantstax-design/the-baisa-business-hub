@@ -35,6 +35,8 @@ const book = (c, o, now = NOW) => diary.bookOnCall(c.client, { agentKey: 'recept
 const rows = (c, more = {}) => db.list('bookings', { where: { clientId: c.id, ...more }, sort: 'start', dir: 'asc' });
 
 // ---------------------------------------------------------------- days and times
+// The alert to the team and the message to the client go out after the voice engine has its answer: wait for both.
+const told = async (id) => { for (let i = 0; i < 150 && !(toClients.some((m) => m.clientId === id) && alerts.some((a) => a.meta.clientId === id)); i++) await new Promise((r) => setTimeout(r, 20)); };
 test('days and times: India time, whatever the server runs on', () => {
   assert.equal(clock.dayOf(new Date('2026-12-24T18:29:00Z')), '2026-12-24'); assert.equal(clock.dayOf(new Date('2026-12-24T18:30:00Z')), '2026-12-25');
   assert.equal(clock.momentOf('2026-12-26', 660).toISOString(), '2026-12-26T05:30:00.000Z'); assert.equal(clock.momentOf('2026-12-26', 1440).toISOString(), clock.momentOf('2026-12-27', 0).toISOString());
@@ -215,6 +217,7 @@ test('after the call: whoever has an appointment is not on the list of people to
     assert.equal(alerts.some((a) => /callback needed/.test(a.message)), false);
     await flushClientEvents(); await new Promise((r2) => setTimeout(r2, 60));
     assert.deepEqual(events.map((e) => e.type).sort(), ['booking.created', 'call.completed', 'lead.updated']); const e = events.find((x) => x.type === 'booking.created').data; assert.deepEqual([e.date, e.time, e.name, e.number, e.source], [day, '11:00', 'Meena', '+919829012345', 'call']);
+    await told(c.id);
     assert.equal(toClients.length, 1); assert.equal(toClients[0].kind, 'new_appointment'); assert.equal(toClients[0].to, '+919829000001'); assert.equal(toClients[0].values.length, 5);
     // The same report once more, and the scheduler a while later: nobody hears of it twice.
     await hook(c.id, 'receptionist', ev); await db.del('bookings', (await rows(c, { callSid: 'sid-other' }))[0].id); await announceForgotten(new Date(now.getTime() + 3600000));
@@ -419,6 +422,7 @@ test('Cal.com: an appointment somebody has to confirm there is asked for, not bo
     const r = await book(c); assert.equal(r.booked, 'not yet'); assert.match(r.note, /asked for, and the team still has to confirm it.*10:00 am, Meena\. Do not say that it is booked/); assert.doesNotMatch(r.note, /Say that it is booked/);
     const twice = await book(c); assert.equal(twice.booked, 'not yet'); assert.match(twice.note, /asked for already/); assert.equal(cal.posts.length, 1, 'and not asked for twice');
     const done = await hook(c.id, 'receptionist', inbound('+919829012345', 'sid-1')); assert.equal(done.json.booked.length, 1);
+    await told(c.id);
     const said = about(c).find((m) => /new appointment/.test(m)); assert.match(said, /confirm it in Cal\.com\. The caller was told that the team confirms it/); assert.match(toClients.find((m) => m.clientId === c.id).text, /Please confirm it in Cal\.com/);
     const [b] = await rows(c); assert.equal(b.toConfirm, true); assert.equal(diary.publicBooking(b).toConfirm, true); assert.match((await diary.calendarFile(c.client, NOW)).replace(/\r\n /g, ''), /It has to be confirmed in Cal\.com/);
     // What needs no yes is booked as before.
@@ -469,6 +473,7 @@ test('Cal.com: when nobody can say whether it was booked, the team is asked to l
   // Not there after half a minute: nothing is booked, and the person waits for a call.
   const a = await withCal(); a.cal.answer = broken; alerts.length = 0; toClients.length = 0; await book(a.c); process.env.CLIENT_MESSAGE_URL = 'https://n8n.example/messages';
   try { await announceForgotten(plus(40)); } finally { delete process.env.CLIENT_MESSAGE_URL; }
+  await told(a.c.id);
   assert.match(toClients.find((m) => m.clientId === a.c.id).text, /Wants: An appointment on Saturday 26 December, 10:00 am \(check-up\)\. Cal\.com did not answer in time\. It is not booked yet\. Call back: as soon as you can\./); assert.match(about(a.c)[0], /It is not in Cal\.com, so nothing is booked\. The caller was told that the team confirms the time/); assert.equal((await rows(a.c)).length, 0);
   a.cal.answer = () => ({}); assert.equal((await book(a.c, {}, plus(50))).booked, true, 'and it can be booked again');
   // Without a key Cal.com shows no bookings.
