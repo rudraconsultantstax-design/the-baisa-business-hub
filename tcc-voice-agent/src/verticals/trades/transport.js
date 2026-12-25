@@ -18,7 +18,7 @@ export const vertical = {
   needs: [
     'A rate: from where to where, then what decides it: <<"वज़न कितना है, पूरी गाड़ी लगेगी या part load?"|"How heavy is it, a full truck or a part load?">> Route in the facts: its rate at once. What goods and which day: only if they stay with it.',
     'Shifting a house: <<"कितने BHK का सामान है, और lift है क्या?"|"How many BHK, and is there a lift?">>',
-    '"Where are my goods?": the bilty, LR or docket number, read back; without it, who sent them and when. You cannot see any truck: never "on the way", never "tomorrow".',
+    '"Where are my goods?": <<"Bilty या docket number क्या है?"|"What is the bilty or docket number?">> Read it back; without it, who sent them and when. You cannot see any truck: never "on the way", never "tomorrow".',
     'A pickup: the area, what goods, and from what time they are packed.',
     'Broken or missing goods: sorry, what is broken, the bilty number, then what the facts say to do.',
     'A driver on the road: <<"आप ठीक हैं? किसी को चोट तो नहीं लगी?"|"Are you all right? Is anybody hurt?">> Only a breakdown: where he stands and the truck number, noted as urgent. Still driving: he stops first.',

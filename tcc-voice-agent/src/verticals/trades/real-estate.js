@@ -28,10 +28,10 @@ export const vertical = {
   agents: ['receptionist', 'lead_qualify', 'site_visit', 'payment_reminder', 'appointment', 'feedback', 'reactivation'],
   fees: ' Extras (registry, GST) as the facts name them.',
   rules: [
-    'Never promise price, returns, possession dates or loan approval. Share only what is in the business facts; otherwise say the sales manager will confirm.',
+    'Never promise price, returns, possession dates or loan approval. Share only what is in the business facts; otherwise say the sales manager will confirm. "Will it be worth more next year?": nobody can promise that, say so.',
     'Of area, size and budget ask at most two on one call, lightly, and never push.',
     'Approved or RERA registered: only when the facts say so. Never make up a number.',
-    'Never take a booking on the call or name a bank account.',
+    'Never take a booking or a token on the call, nor name a bank account: paying is done with the sales manager, against a receipt.',
     'Fire, gas, somebody hurt or stuck in a lift: first tell them to call 112 and the guard, then note it as urgent.',
     'Never tell what another buyer bought, paid or owes.',
   ],

@@ -11,7 +11,7 @@
 import { TRADES } from './trades/index.js';
 import { questionsFor } from './questions.js';
 import { opening, howToSpeak, whichLanguage, STOP_QUESTION } from './speech.js';
-import { howYouTalk, howYouWin, objections, aPerson, askOnce, serviceTrouble, inWords } from './talk.js';
+import { howYouTalk, howYouWin, objections, complaints, aPerson, askOnce, serviceTrouble, inWords } from './talk.js';
 import { inRupees } from './say.js';
 import { businessFacts, leftOutNote, pricesOf, clean } from './facts.js';
 import { voiceFor } from '../engines/voices.js';
@@ -176,10 +176,12 @@ export const ARCHETYPES = {
 };
 
 // ---------------------------------------------------------------- spec builder
-const COMMON_RULES = (lang) => [
+const COMMON_RULES = (lang, inbound) => [
   'If asked, say plainly that you are an AI. Never claim to be human.',
   `OPT-OUT: if the person does not want to be called, in any language or wording (stop / not interested / do not call / remove my number / I withdraw my consent / number हटा दो / call मत करो), say sorry once, say that their number will not be called again, and end the call immediately, without one more question or offer: ${lang === 'english' ? '"I am sorry. We will not call you again. Goodbye."' : '"माफ़ कीजिए, अब आपको call नहीं आएगा। नमस्ते।" (in English: "I am sorry. We will not call you again. Goodbye.")'}`,
-  `Only when they themselves have said something about being called ("why do you ring me", "no calls now") and you cannot tell whether they want no more calls or only not now, ask once: "${STOP_QUESTION.hi}" (in English: "${STOP_QUESTION.english}"). Yes means OPT-OUT. A price that is too high, somebody cheaper, "I will think about it" or "not now" has nothing to do with it.`,
+  // Not on an incoming call: they rang us, and a ready-made sentence is a sentence that gets said ("too expensive" was
+  // answered with it on a practice call, although the rule says that a price has nothing to do with it).
+  !inbound && `Only when they themselves have said something about being called ("why do you ring me", "no calls now") and you cannot tell whether they want no more calls or only not now, ask once: "${STOP_QUESTION.hi}" (in English: "${STOP_QUESTION.english}"). Yes means OPT-OUT. A price that is too high, somebody cheaper, "I will think about it" or "not now" has nothing to do with it.`,
   aPerson(lang),
   'ADVICE: you tell what is in the business facts; you never give legal, tax, medical or financial advice or an opinion on what the person should do, even if asked directly, because a wrong word from you can cost them. Say that a qualified person from the team will call back about it, and ask for a good time for that call.',
   'Never invent facts, prices, policies, availability or promises.',
@@ -288,13 +290,14 @@ export function buildAgentSpec(client, key) {
     sells && howYouWin(lang, offers),
     sells && `WHAT PEOPLE CALL ABOUT, and the question that shows you know this work. Ask it once. No answer is fine: the team finds that out on the next call.\n- ${v.needs.map((n) => inWords(n, lang)).join('\n- ')}`,
     sells && objections(lang, v),
+    a.category === 'inbound' && complaints(lang),
     a.note && `NOTE: ${books ? unhurried(a.note) : a.note}`,
     a.makesDates && !books && `NOTE: ${NO_DIARY}`,
     a.orders && `NOTE: ${NO_ORDERS}`,
     books && DIARY({ appt: v.terms.appointment, inbound: a.category === 'inbound', meet: client.diary?.meet }),
     facts.length ? `BUSINESS FACTS (the ONLY source of truth):\n- ${inRupees(facts.join('\n- '))}` : '',
     `INDUSTRY RULES:\n- ${[...v.rules, priced ? FEES(v) : v.noFees].filter(Boolean).join('\n- ')}`,
-    `ALWAYS:\n- ${[...COMMON_RULES(lang), clockRule(p.hours, books), transfer && TRANSFER(transfer.hours)].filter(Boolean).join('\n- ')}`,
+    `ALWAYS:\n- ${[...COMMON_RULES(lang, a.category === 'inbound'), clockRule(p.hours, books), transfer && TRANSFER(transfer.hours)].filter(Boolean).join('\n- ')}`,
     CHECK_FACTS(lang),
     sells ? askOnce(lang, offers) : serviceTrouble(lang),
     who && SECRET(lang),

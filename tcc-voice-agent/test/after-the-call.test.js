@@ -112,9 +112,12 @@ test('on every kind of call the assistant is asked what it promised to send', ()
 // On a test call "somebody else does it for 500" was answered with "would you like us not to call you again?".
 test('haggling is not a wish for no more calls, and every reply that sells knows how to end', () => {
   for (const language of ['hinglish', 'english']) {
-    const p = buildAgentSpec({ id: 'x', name: 'Acme', vertical: 'ca_tax', tier: 'scale', engine: 'bolna', profile: { businessName: 'Acme', language } }, 'receptionist').systemPrompt;
-    assert.match(p, /Only when they themselves have said something about being called/); assert.match(p, /somebody cheaper, "I will think about it" or "not now" has nothing to do with it/);
-    assert.match(p, /"somebody else does it for 500": they are still a customer who compares/);
+    const p = buildAgentSpec({ id: 'x', name: 'Acme', vertical: 'ca_tax', tier: 'scale', engine: 'bolna', profile: { businessName: 'Acme', language } }, 'receptionist').systemPrompt, out = buildAgentSpec({ id: 'x', name: 'Acme', vertical: 'ca_tax', tier: 'scale', engine: 'bolna', profile: { businessName: 'Acme', language } }, 'lead_qualify').systemPrompt;
+    assert.doesNotMatch(p, /Would you like us not to call you again|Only when they themselves/, 'who rang us is not asked that'); assert.match(p, /OPT-OUT: if the person does not want to be called/);
+    assert.match(out, /Only when they themselves have said something about being called/); assert.match(out, /somebody cheaper, "I will think about it" or "not now" has nothing to do with it/);
+    assert.match(p, /"somebody else does it for 500": they are still a customer who compares/); assert.match(p, /WRONG: "the team tells you what is included" when the facts name something/);
+    // On two practice calls a complaint got "the team is working on it", or the same question three times and no sorry.
+    assert.match(p, /WHEN THEY COMPLAIN ABOUT US[^\n]*sell nothing\.\n- First reply: sorry, name what they told you/); assert.match(p, /WRONG: "the team is working on it", "the team calls you soon"/); assert.doesNotMatch(out, /WHEN THEY COMPLAIN ABOUT US/);
     assert.match(p, /HOW YOUR REPLY ENDS\. Look at the caller's last words[^\n]*:\n- Their first wish: end with your question about their case\. A second one only when they answered the first/); assert.doesNotMatch(p, /then ask yours/);
   }
 });

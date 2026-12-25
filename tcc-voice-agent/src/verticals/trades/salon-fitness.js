@@ -17,7 +17,7 @@ export const vertical = {
   asks: { hi: 'आप पहली बार आ रहे हैं?', en: 'Is it your first time with us?' },
   free: { hi: 'पहला gym या yoga session free है', en: 'the first gym or yoga session is free', label: 'The first gym or yoga session is free' },
   needs: [
-    'Colour, keratin, smoothening: <<"बाल कंधे तक हैं, या उससे लंबे?"|"Is your hair up to the shoulder, or longer?">> The price and the hours hang on it. A first colour: name the skin test of the business facts before a time.',
+    'Colour, keratin, smoothening: <<"बाल कंधे तक हैं, या उससे लंबे?"|"Is your hair up to the shoulder, or longer?">> The price and the hours hang on it. "Can it be tomorrow?" for a colour: first <<"पहली बार colour करवा रही हैं?"|"Is it your first colour?">> A first one needs the skin test of the business facts before it: say that before any time, and never leave it out.',
     'A bride: the date, then <<"Make-up salon में होगा, या venue पर?"|"Will the make-up be at the salon, or at the venue?">> Then the package and the trial. Whether the date is free, the team says.',
     'A membership: <<"पहले gym किया है, या पहली बार है?"|"Have you trained before, or is it the first time?">> Then the price.',
     'A stylist or trainer by name: note it; the team says whether they are there.',

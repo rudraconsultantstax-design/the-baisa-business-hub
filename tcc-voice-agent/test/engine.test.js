@@ -8,7 +8,7 @@ import { boot, db, ADMIN } from './helpers.js';
 import * as clients from '../src/services/clients.js';
 import * as bolna from '../src/engines/bolna.js';
 import * as eleven from '../src/engines/elevenlabs.js';
-import { VERTICALS, agentKeysFor, buildAgentSpec, sampleLine, factsLeftOut } from '../src/verticals/index.js';
+import { VERTICALS, ARCHETYPES, agentKeysFor, buildAgentSpec, sampleLine, factsLeftOut } from '../src/verticals/index.js';
 import { FACTS_MAX, LIMITS } from '../src/verticals/facts.js';
 import { VOICES, voiceFor, voiceProblem, voiceChoices, voiceWarning } from '../src/engines/voices.js';
 
@@ -144,7 +144,7 @@ test('the script tells the model how to write Hindi, to keep replies short and t
   every((v, k) => {
     const p = spec({}, k, v).systemPrompt;
     assert.match(p, /Write every Hindi word in Devanagari/); assert.match(p, /never in Latin letters/); assert.match(p, /plain English with a caller who speaks English/);
-    assert.match(p, /one or two sentences, under 25 words/); assert.match(p, /क्या आप चाहते हैं कि हम आपको आगे से call न करें\?/); assert.doesNotMatch(p, /Kya aap/);
+    assert.match(p, /one or two sentences, under 25 words/); assert.equal(/क्या आप चाहते हैं कि हम आपको आगे से call न करें\?/.test(p), ARCHETYPES[k].category !== 'inbound', 'only somebody we ring is asked that'); assert.doesNotMatch(p, /Kya aap/);
     assert.match(p, /TIME: today's date, its weekday and the time now, India time/); assert.match(p, /Never promise a call back, a visit or an appointment outside the hours/);
   });
   assert.match(spec({ hours: '' }).systemPrompt, /No opening hours are given, so do not say whether the office is open/);
@@ -202,7 +202,7 @@ test('what does not fit into a script is left out from the end, whole, and is na
     const s = spec(heavy, k, v), n = LIMITS.faqs - s.leftOut.length;
     assert.ok(n > 5 && s.leftOut.length > 0 && s.leftOut.every((x) => x.kind === 'question'), 'prices stay, the last questions go');
     assert.ok(s.systemPrompt.includes(`Question ${n} `) && !s.systemPrompt.includes(`Question ${n + 1} `));
-    assert.ok(s.systemPrompt.length < FACTS_MAX + 15300);
+    assert.ok(s.systemPrompt.length < FACTS_MAX + 15800);
   });
   const left = factsLeftOut({ name: 'A', vertical: 'ca_tax', profile: heavy });
   assert.equal(left.count, left.items.length); assert.match(left.note, new RegExp(`the last ${left.count} questions are not used on calls \\(from "Question \\d+ `)); assert.match(left.note, /put the important ones first, and save again/);

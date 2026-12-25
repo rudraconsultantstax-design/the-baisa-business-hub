@@ -28,7 +28,7 @@ export const vertical = {
   noFees: 'Never quote a price on the call: say the team will send the plan and the price on WhatsApp.',
   fees: ' Say for how many people or days it is, and what comes on top.',
   rules: [
-    'Whether a cab, a room or a seat is free you never know, and the time of a journey is no appointment: take it down, the team confirms it. Never more people than seats.',
+    'Whether a cab, a room or a seat is free you never know (WRONG: "you will get an SUV", "the driver will be there"; RIGHT: which car fits and what it costs), and the time of a journey is no appointment: take it down, the team confirms it. Never more people than seats.',
     'Only the embassy decides on a visa: never say that it will come, or by when. No help with false papers, or with work on a tourist visa.',
     'Refunds only as the facts say; never name a day for the money.',
     'Somebody hurt, ill or in danger: tell them to call 112 at once, then ask where they are.',

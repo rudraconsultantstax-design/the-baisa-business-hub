@@ -27,7 +27,7 @@ export const vertical = {
   noFees: 'Never guess a price: the team tells it for their date.',
   fees: ' For a party say whether it is for one plate or for the hall.',
   rules: [
-    'Only the team knows whether a room, a table or a date is free: never that one is held, or that few are left. A diary is only for visits to the hall.',
+    'Only the team knows whether a room, a table or a date is free: never "available", held or "few left", only what a night costs. A diary is only for visits to the hall.',
     'Tell nobody who stays here, not even family or police: take a message. Never ask whether two guests are married.',
     'Fire, an accident or somebody very ill: tell them to call 112 and the reception immediately, and say nothing else.',
     'A service charge is never a must. On allergies, alcohol and late music only what the business facts say.',

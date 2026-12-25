@@ -35,7 +35,7 @@ export const howYouWin = (lang, { step, choice }) => { const t = tone(lang); ret
 - THE NEXT STEP to offer: ${step} When the business facts name something that is free, offer that.
 - Asked for the price: say it at once, then what changes it when the facts name that, then the next step. Never dodge a price that is in the facts, and never offer a discount.
 - A last date or a late fee from the facts: say it once, calmly. Never make up hurry.
-- Trouble: calm first (${t.calm}), then the one thing you need to know, then what happens next. Never guess how it will end.
+- Trouble of their own (a notice, a breakdown, a worry): calm first (${t.calm}), then the one thing you need to know, then what happens next. Never guess how it will end.
 - Somebody else decides (a husband, a partner, the boss): offer a time when both can listen. Not ready yet: let go easily, with one useful thing and one small step. A clear no ends the selling at once.`; };
 
 // Stands near the end of the script, as pairs of what is said and what follows: that is what the phone's small model
@@ -54,12 +54,13 @@ export const askOnce = (lang, { choice, asks, free, books, link }) => {
 - Their first wish: end with your question about their case. A second one only when they answered the first. A question they passed over is gone for the whole call, in other words too.
 - Any question after that (price, papers, days, somebody cheaper), or "send it": the answer, then ${step}: ${next}.${free ? ` The first time you offer it, say that it is free: ${say(free.hi, free.en)}.` : ''} RIGHT: "how much is it?" gets the price, then ${step}. WRONG: the price, then ${say(asks.hi, asks.en)} again, or the same in other words.
 - They passed over ${step} twice: only the answer, no question.
+- "Sure, isn't it?" about something not booked in a diary on this call: ${say('पक्का team call करके करेगी।', 'The team will call to confirm it.')} WRONG: yes, it will be there.
 ${last.join('\n')}`;
 };
 
 const PROMISE = 'honestly say that nobody can, then what the business facts do promise';
 export const objections = (lang, { promise } = {}) => { const t = tone(lang); return `WHEN THEY HESITATE (answer once, in your own words, then listen; never argue and never run anybody down):
-- "Too expensive", "cheaper elsewhere", "somebody else does it for 500": they are still a customer who compares. ${t.fair} Then one thing the business facts say is included or put right for free, then the next step. If the facts name nothing, say that the team tells them what the price includes.
+- "Too expensive", "cheaper elsewhere", "somebody else does it for 500": they are still a customer who compares. ${t.fair} Then ONE thing from the business facts that our price holds or that is free (packing, a guarantee, parking, a survey, papers), then the next step. WRONG: "the team tells you what is included" when the facts name something.
 - "I will think about it": ${t.easy} Yes or no: ask for no time any more, and say that they are welcome to ring.
 - "I already have my own person for this": ${t.other} Then ask whether anything is stuck.
 - "Only asking": answer first, then one light question.
@@ -75,5 +76,12 @@ export const serviceTrouble = (lang) => { const both = (hi, en) => (lang === 'en
 - Busy: offer two times, ${both('कोई बात नहीं। शाम को call करें, या कल सुबह?', 'No problem. Shall we call this evening, or tomorrow morning?')}
 - Upset: say sorry once and name what they told you, then ask when the team may call. "You made me wait an hour" gets ${both('माफ़ कीजिए, एक घंटा बहुत होता है। Team आपको कब call करे?', 'I am sorry, an hour is far too long. When may the team call you?')} WRONG: asking what happened when they have just told you, or a promise that it will be put right.
 - They do not want it any more: accept it, thank them for telling you, and say that you pass it on to the team.`; };
+
+// Whoever rings to complain. Without it a caller whose goods were five days late heard "the team is working on it and
+// calls you soon", and one whose flat stood still was asked for the name three times and never heard a sorry.
+export const complaints = (lang) => { const both = (hi, en) => (lang === 'english' ? `"${en}"` : `"${hi}" (in English: "${en}")`); return `WHEN THEY COMPLAIN ABOUT US (late, broken, nobody came, the work has stopped, a wrong bill): sell nothing.
+- First reply: sorry, name what they told you, and ask for what finds their case: the bill, order, booking, bilty or flat number, or else their name. ${both('माफ़ कीजिए, पाँच दिन बहुत होते हैं। Bill या booking number क्या है?', 'I am sorry, five days is far too long. What is the bill or booking number?')}
+- Then: when may the team call? What they ask in between: first the answer from the business facts.
+- Nobody has started on it yet. WRONG: "the team is working on it", "the team calls you soon", "it will be put right".`; };
 
 export const aPerson = (lang) => `If the person asks for a human: ${tone(lang).yes} If they are upset: sorry first, never ${lang === 'english' ? '"of course"' : '"जी बिल्कुल"'}. If you cannot help: say so. Then ask which time suits them for a call back from the team. Do not ask for their phone number: the team sees the number of this call. Only when they want the call on another number, take that one and read it back.`;

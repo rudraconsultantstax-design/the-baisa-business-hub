@@ -1,5 +1,15 @@
 # Changelog
 
+## v3.2.1 — Better answers to complaints, haggling and "is that sure?"
+
+Sixteen practice conversations with the new trades showed four habits that lose a customer:
+
+- **A complaint now gets a sorry first**, then the question for the bill, booking or bilty number, then a time for a call back. Before, one caller heard "the team is working on it", which nobody was, and another was asked for the name three times.
+- **"Somebody else is cheaper" is answered with something the price holds** (a guarantee, a free survey, packing), taken from the business facts. Before, the assistant said that the team would tell what is included, although it knew.
+- **"That is sure, isn't it?" never gets a yes** for a car, a room or a visit that nobody has confirmed: the team confirms it by phone.
+- **Somebody who rings us is no longer asked whether we should stop calling.** That question stays on calls that we make.
+- Hotels give the price of a room without saying that one is free, a property's future value is promised by nobody, and a first hair colour starts with the skin test.
+
 ## v3.2.0 — Sixteen trades to try, and a number of its own for sales calls
 
 ### On the website
