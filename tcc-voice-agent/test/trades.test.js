@@ -7,6 +7,9 @@ import { analyzeCall } from '../src/services/analysis.js';
 import { HINDI } from '../public/assets/hindi.js';
 import { FREE_STEP } from '../public/assets/facts.js';
 import { boot } from './helpers.js';
+import { inRupees } from '../src/verticals/say.js';
+import { weekFromText } from '../src/services/diary-settings.js';
+import { discreet } from '../src/services/alerts.js';
 
 const profile = (b, language = 'hinglish') => ({ businessName: b.name, persona: b.persona, city: b.city, address: b.address, hours: b.hours, services: b.services, prices: b.prices, faqs: b.faqs, language });
 const client = (t, language) => ({ id: 'x', name: t.business.name, vertical: t.vertical.key, tier: 'scale', profile: profile(t.business, language) });
@@ -65,4 +68,22 @@ test('every trade has a link of its own, and an unknown one opens the website', 
   const to = async (path) => { const r = await fetch(env.base + path, { redirect: 'manual' }); return [r.status, r.headers.get('location')]; };
   for (const { vertical: v } of TRADES) assert.deepEqual(await to(`/demo/${v.key.replaceAll('_', '-')}`), [302, `/?for=${v.key}`]);
   assert.deepEqual(await to('/demo/Real_Estate'), [302, '/?for=real_estate']); assert.deepEqual(await to('/demo/constructor'), [302, '/']); assert.deepEqual(await to('/demo/%2F%2Fevil.example'), [302, '/']);
+});
+
+test('a price is written the way it is said, however the business writes it', () => {
+  for (const [written, said] of [
+    ['₹1,499', '1,499 rupees'], ['Rs 1,499/-', '1,499 rupees'], ['Rs.999', '999 rupees'], ['INR 500', '500 rupees'], ['₹10.50 per km', '10.50 rupees per km'],
+    ['from ₹3,500, told after the check-up', 'from 3,500 rupees, told after the check-up'], ['₹2,10,000, ₹70,000 per kW', '2,10,000 rupees, 70,000 rupees per kW'],
+    ['2 BHK from ₹46 lakh, ready', '2 BHK from 46 lakh rupees, ready'], ['₹1.2 crore', '1.2 crore rupees'], ['₹46L', '46 lakh rupees'], ['Rs 1.2 Cr', '1.2 crore rupees'], ['₹16k a month', '16 thousand rupees a month'], ['₹46 लाख से', '46 लाख rupees से'],
+    ['₹16,000-22,000 a month', '16,000 to 22,000 rupees a month'], ['₹46-52 lakh', '46 to 52 lakh rupees'], ['₹46 lakh - ₹52 lakh', '46 lakh to 52 lakh rupees'], ['₹4,000 to ₹7,000', '4,000 rupees to 7,000 rupees'],
+    ['₹999 - 2 visits', '999 rupees - 2 visits'], ['₹500 kit', '500 rupees kit'], ['₹200 large, ₹100 small', '200 rupees large, 100 rupees small'], ['offers 24 hours, 2026', 'offers 24 hours, 2026'], ['Users 40', 'Users 40'],
+  ]) assert.equal(inRupees(written), said, written);
+});
+
+test('the example businesses can be visited when they say so, and what a patient, a borrower or somebody insured says stays private', () => {
+  for (const { vertical: v, business: b } of TRADES) {
+    const week = weekFromText(b.visits || b.hours); assert.ok(week && Object.values(week).some((d) => d.length), `${v.key}: the diary reads its hours`);
+    assert.equal(discreet({ vertical: v.key }), ['clinic', 'nbfc', 'insurance'].includes(v.key), v.key);
+  }
+  assert.equal(discreet({ vertical: 'gone' }), false);
 });

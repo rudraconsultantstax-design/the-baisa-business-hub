@@ -96,7 +96,7 @@ const whatToDo = (c) => (!c.followUp ? '' : { check: 'Check the call', data_requ
 export const callCols = (aLabel, more = []) => [['Date and time (India)', (c) => csvDate(c.endedAt || c.at)], ...more, ['Number', (c) => csvPhone(numberOf(c))], ['Name', (c) => c.name], ['Kind of call', (c) => aLabel(c.agentKey)],
   ['Direction', (c) => (c.direction === 'inbound' ? 'Incoming' : 'Outgoing')], ['Result', result], ['Length in seconds', (c) => Number(c.seconds) || 0], ['What was said, in short', (c) => c.summary],
   ['Follow-up', (c) => (c.followUp === 'open' ? 'Waiting' : c.followUp === 'done' ? 'Done' : '')], ['What to do', whatToDo], ['Why', (c) => c.followUpReason], ['Followed up on', (c) => csvDate(c.followUpAt)], ['Note', (c) => c.followUpNote], off];
-// What closes a sale, kept from the calls (services/events.js: leadFacts). A clinic and a lender have none of it here.
+// What closes a sale, kept from the calls (services/events.js: leadFacts). A clinic, a lender and an insurance office have none of it here.
 const LEAD_SAYS = [['intent', 'Wants'], ['details', 'Their case'], ['neededBy', 'Needed by'], ['objection', 'What holds them back'], ['callbackTime', 'Best time to ring'], ['promised', 'Promised on WhatsApp']];
 const leadCols = [['Last call (India time)', (l) => csvDate(l.at)], ['Name', (l) => l.name], ['Number', (l) => csvPhone(l.number)], ['Interest', (l) => words(l.temperature)], ['Calls', (l) => Number(l.calls) || 0], ['What they wanted', (l) => l.summary], ...LEAD_SAYS.map(([k, label]) => [label, (l) => l[k] || '']), off];
 

@@ -1,7 +1,7 @@
 // Clinic / Dental / Diagnostics. What each field is for stands in index.js.
 export const vertical = {
   demo: { brand: 'Demo Dental Clinic', agent: 'appointment', vars: { customer_name: 'Meena', expert: 'Dr. Gupta', date: '12 August', time: '11' } },
-  key: 'clinic', short: 'Clinic', label: 'Clinic / Dental / Diagnostics', persona: 'Aarogya', personaHi: 'आरोग्या', voice: 'female',
+  key: 'clinic', private: true, short: 'Clinic', label: 'Clinic / Dental / Diagnostics', persona: 'Aarogya', personaHi: 'आरोग्या', voice: 'female',
   about: 'a medical clinic that books patient appointments and follow-ups',
   terms: { customer: 'patient', payment: 'bill', appointment: 'appointment' },
   words: ['OPD', 'appointment', 'root canal', 'scaling', 'braces', 'X-ray', 'ultrasound', 'sugar test', 'thyroid', 'CBC', 'fasting', 'home collection', 'report', 'follow-up', 'walk-in'],

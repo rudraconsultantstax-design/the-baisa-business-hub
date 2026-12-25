@@ -42,7 +42,7 @@ export const business = {
   persona: 'Umang',
   city: 'Jaipur',
   address: 'Demo House, first floor, near the bus stand, Jaipur',
-  hours: 'Monday to Saturday, 10 am to 6 pm. Closed on Sunday. Interviews from 11 am to 4 pm.',
+  hours: 'Monday to Saturday, 10 am to 6 pm. Closed on Sunday. Interviews from 11 am to 4 pm.', visits: 'Monday to Saturday, 11 am to 4 pm.',
   services: ['Delivery riders and drivers', 'Factory helpers and machine operators', 'Security guards and housekeeping', 'Shop and showroom staff', 'Telecallers and data entry', 'Accountants and office staff', 'Contract staff with PF and ESI'],
   prices: [
     { item: 'Registration for candidates', price: 'free' },

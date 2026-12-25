@@ -1,7 +1,7 @@
 // Car and two-wheeler dealers, used cars, workshops, electric vehicles.
 // What each field is for stands in index.js. The example business is invented.
 export const vertical = {
-  demo: { brand: 'Demo Motors', agent: 'booking_confirm', vars: { customer_name: 'Vikas', booking: 'car service', date: '12 August', time: '11' } },
+  demo: { brand: 'Demo Motors', agent: 'booking_confirm', vars: { customer_name: 'Vikas', booking: 'car service', reason: 'the car service', date: '12 August', time: '11' } },
   key: 'automobile',
   short: 'Car dealer',
   label: 'Car & Bike Dealers / Workshops / EV',
@@ -24,7 +24,7 @@ export const vertical = {
     '"Is my car ready?", a claim or a part: ask for the car number, for a part the model and year. You cannot see it, so never "it is ready": the team looks and calls back.',
     'Stuck on the road: <<"आप ठीक हैं? गाड़ी side में लगी है?"|"Are you all right? Is the car off the road?">> Then where they are. Note it as urgent, and name no time for the help.',
   ],
-  agents: ['receptionist', 'booking_confirm', 'lead_qualify', 'payment_reminder', 'feedback', 'reactivation'],
+  agents: ['receptionist', 'booking_confirm', 'recall_reminder', 'lead_qualify', 'payment_reminder', 'feedback', 'reactivation'],
   noFees: 'Never quote a price on the call: say the team will send the on-road price or the estimate on WhatsApp.',
   fees: ' With a new vehicle say whether it is the on-road or the ex-showroom price.',
   rules: [

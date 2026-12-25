@@ -30,7 +30,7 @@ The trades stand in the order in which we would knock on doors. That order is ou
 | Real estate developers and brokers | "An enquiry that comes at night or on Sunday: how long until somebody rings back?" | Receptionist, site-visit confirmation, both with the diary; then lead follow-up |
 | Clinics, dental, diagnostics | "Last week, how many calls did the front desk not pick up? May we look at the missed-call list together?" | Receptionist with the diary, then appointment reminders |
 | Schools, colleges, coaching | "During admissions, an enquiry after 6 pm: is it answered the same day?" | Receptionist, then fee reminders, lead follow-up |
-| Solar installers | "How many days until a new enquiry has its site survey?" | Receptionist with the diary, then survey reminders |
+| Solar installers | "How many days until a new enquiry has its site survey?" | Receptionist with the diary, then survey confirmation |
 | Recruitment and staffing | "When a hundred people apply, how many can your team ring on the first day?" | Receptionist, interview reminders |
 | Online shops with COD | "Of last month's returned COD parcels, how many got a call before dispatch?" | COD confirmation, failed-delivery rescue |
 | Car dealers and workshops | "How long after a test-drive enquiry does the showroom ring?" | Receptionist with the diary, service reminders |
@@ -38,7 +38,7 @@ The trades stand in the order in which we would knock on doors. That order is ou
 | Transport, logistics, packers and movers | "How many calls a day only ask where the truck is, and how many rate enquiries are missed meanwhile?" | Receptionist, pickup confirmation, payment reminders |
 | Manufacturers and wholesalers | "Of the buyer enquiries from the portals, how many are rung within the hour?" | Receptionist, payment reminders |
 | Home repairs and services | "In summer, when all technicians are out, who takes the call for the next job?" | Receptionist, booking confirmation, service reminders |
-| Travel agents | "Who answers the package enquiry that comes in the evening?" | Receptionist, trip reminders |
+| Travel agents | "Who answers the package enquiry that comes in the evening?" | Receptionist, booking confirmation |
 | CA and tax firms | "In the last week before the GST date, who answers the phone?" | Receptionist, then filing reminders |
 | Lenders | "Who answers when a borrower rings after office hours?" | Receptionist. EMI reminders only with a 1600 number, see below |
 | Salons and gyms, insurance agents | Only chains and larger offices: a single small shop seldom earns the fee back | Receptionist |

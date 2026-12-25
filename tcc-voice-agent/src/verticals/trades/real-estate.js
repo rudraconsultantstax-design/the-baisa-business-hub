@@ -1,4 +1,4 @@
-// Developers, builders and brokers. In the example business prices are written "46 lakh rupees": the script reads "₹46 lakh" as "46 rupees lakh".
+// Developers, builders and brokers.
 // What each field is for stands in index.js. The example business is invented.
 export const vertical = {
   demo: { brand: 'Demo Realtors', agent: 'site_visit', vars: { customer_name: 'Vikram', project: 'Demo Residency', date: 'Sunday', time: '4' } },

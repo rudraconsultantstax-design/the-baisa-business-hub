@@ -13,13 +13,13 @@ import { VERTICALS } from '../verticals/index.js';
 import { TRADES } from '../verticals/trades/index.js';
 import { dayOf, addDays, momentOf, weekdayOf, hhmm, fromHhmm } from '../util/clock.js';
 import { asSpoken } from '../verticals/say.js';
+import { weekFromText } from './diary-settings.js';
 import { prevMonth } from '../util/money.js';
 import { log } from '../util/log.js';
 
 export const PORTAL = 'example-clinic'; // the business whose portal is shown
 export const exampleId = (trade) => (trade && Object.hasOwn(VERTICALS, trade) ? `example-${trade.replaceAll('_', '-')}` : null);
 
-const CLINIC_WEEK = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, d === 'sun' ? [] : [['10:00', '14:00'], ['17:00', '21:00']]]));
 const NAMES = ['Ravi Sharma', 'Meena Kumawat', 'Imran Khan', 'Sunita Meena', 'Rakesh Jain', 'Pooja Agarwal', 'Vikram Singh', 'Kavita Saini', 'Deepak Gupta', 'Farah Naaz', 'Harish Chouhan', 'Anita Verma', 'Mohit Bansal', 'Rekha Sharma', 'Suresh Yadav', 'Neha Mathur', 'Gopal Das', 'Shabnam Ali', 'Arjun Rathore', 'Lata Joshi', 'Manish Soni', 'Geeta Devi', 'Karan Malhotra', 'Priya Nair', 'Dinesh Prajapat', 'Komal Sethi', 'Yash Goyal', 'Usha Rani', 'Nitin Tak', 'Asha Bairwa'];
 // What people ring about. [kind of call, weight, seconds, summary, transcript, more about it]
 const HI = 'assistant: नमस्ते! मैं Aarogya बोल रही हूँ, Demo Dental Clinic की AI assistant। यह call record हो सकती है। बताइए, मैं आपकी क्या मदद कर सकती हूँ?';
@@ -117,7 +117,7 @@ async function build(now) {
         const name = b.name || v.demo.brand;
         await createClient({ id: exampleId(v.key), name, vertical: v.key, tier: 'growth', status: 'active', profile: { businessName: name, persona: b.persona || v.persona, city: b.city || 'Jaipur', address: b.address || '', hours: b.hours || 'Monday to Saturday, 10 am to 7 pm. Closed on Sunday.', ...(b.services ? { services: b.services } : {}), ...(b.prices ? { prices: b.prices } : {}), ...(b.faqs ? { faqs: b.faqs } : {}) } }, 'example');
         await db.patch('clients', exampleId(v.key), { createdAt: since, activatedAt: since });
-        await updateClient(exampleId(v.key), { diary: { on: true, ...(v.key === 'clinic' ? { week: CLINIC_WEEK } : {}) } }, 'example').catch(() => {});
+        await updateClient(exampleId(v.key), { diary: { on: true, week: weekFromText(b.visits || b.hours) || undefined } }, 'example').catch(() => {});
         await provisionAgents(exampleId(v.key), { actor: 'example' }).catch(() => {});
       }
       const client = await getClient(PORTAL);

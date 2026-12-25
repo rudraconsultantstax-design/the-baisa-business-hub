@@ -4,7 +4,7 @@
 // What each field is for stands in index.js. The example business is invented.
 export const vertical = {
   demo: { brand: 'Demo Insurance Advisers', agent: 'receptionist', vars: { customer_name: 'Anil', expert: 'Verma ji', date: '12 August', time: '11', amount: '18,400', reason: 'the renewal of the car policy' } },
-  key: 'insurance',
+  key: 'insurance', private: true,
   short: 'Insurance',
   label: 'Insurance Agents / Brokers / Advisers',
   persona: 'Suraksha',

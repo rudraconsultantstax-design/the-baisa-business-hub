@@ -12,6 +12,7 @@ import { TRADES } from './trades/index.js';
 import { questionsFor } from './questions.js';
 import { opening, howToSpeak, whichLanguage, STOP_QUESTION } from './speech.js';
 import { howYouTalk, howYouWin, objections, aPerson, askOnce, serviceTrouble, inWords } from './talk.js';
+import { inRupees } from './say.js';
 import { businessFacts, leftOutNote, pricesOf, clean } from './facts.js';
 import { voiceFor } from '../engines/voices.js';
 import { booksFor } from '../services/diary-settings.js';
@@ -113,7 +114,7 @@ export const ARCHETYPES = {
     role: (c) => `You remind {customer_name}, an existing ${c.customer} of ${c.brand}, that a follow-up for {reason} is due.`,
     goal: ['then say that the follow-up for {reason} is due', 'ask which day suits them, and whether morning or evening', 'say what happens next'],
     capture: ['wants_booking (true/false)', 'preferred_time', 'to_send', 'needs_human (true/false)'],
-    note: 'Service call about care already started. Do not give medical advice. Under 60 seconds.',
+    note: 'Service call about something they already have with us. Nothing is sold, no medical advice. Under 60 seconds.',
   },
   site_visit: {
     category: 'service', label: 'Site-visit confirmation', createsLead: false, template: null, terminate: 120, makesDates: true, vars: ['customer_name', 'project', 'date', 'time'],
@@ -267,7 +268,7 @@ export function buildAgentSpec(client, key) {
   // Whoever books may also hear "I would rather talk to somebody", which on a sales call nobody asks about otherwise.
   // Whoever asks for somebody also hears when that person can be reached.
   // "Ring me this evening" is said on every kind of call, and must reach somebody.
-  const discreet = ['clinic', 'nbfc'].includes(v.key); // what holds a patient or a borrower back stays in the call itself
+  const discreet = !!v.private; // what holds a patient or a borrower back stays in the call itself
   const wants = discreet ? a.capture.filter((c) => !['details', 'objection'].includes(c)) : a.capture;
   const asked = who ? [...new Set(['identity_confirmed (true/false)', ...wants, 'callback_time'])] : a.category === 'service' ? [...new Set([...wants, 'callback_time'])] : wants;
   const capture = books && !asked.some((c) => c.startsWith('needs_human')) ? [...asked, 'needs_human (true/false)'] : asked;
@@ -291,8 +292,7 @@ export function buildAgentSpec(client, key) {
     a.makesDates && !books && `NOTE: ${NO_DIARY}`,
     a.orders && `NOTE: ${NO_ORDERS}`,
     books && DIARY({ appt: v.terms.appointment, inbound: a.category === 'inbound', meet: client.diary?.meet }),
-    // "₹1,499" is copied into the reply as it stands, and a voice may read the sign out or skip it.
-    facts.length ? `BUSINESS FACTS (the ONLY source of truth):\n- ${facts.join('\n- ').replace(/(?:₹|\bRs\.?)\s?(\d[\d,]*(?:\.\d+)?)/g, '$1 rupees')}` : '',
+    facts.length ? `BUSINESS FACTS (the ONLY source of truth):\n- ${inRupees(facts.join('\n- '))}` : '',
     `INDUSTRY RULES:\n- ${[...v.rules, priced ? FEES(v) : v.noFees].filter(Boolean).join('\n- ')}`,
     `ALWAYS:\n- ${[...COMMON_RULES(lang), clockRule(p.hours, books), transfer && TRANSFER(transfer.hours)].filter(Boolean).join('\n- ')}`,
     CHECK_FACTS(lang),

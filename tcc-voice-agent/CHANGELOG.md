@@ -18,6 +18,11 @@
 - **Two new kinds of call**: confirming a pickup, and confirming a booking (a hall, a room, a trip, a technician's visit).
 - Example files for campaigns have sensible values for every column.
 
+### Put right
+
+- **Prices with "lakh" or "crore" were read wrongly**: "₹46 lakh" was said as "46 rupees lakh", and a comma after a price went astray. "₹46 lakh", "₹1.2 Cr", "₹16,000-22,000" and "Rs 1,499/-" are now said the way people say them.
+- What somebody insured tells the assistant stays out of alerts, messages and leads, as it already did for a clinic and a lender.
+
 ### Guides
 
 - [COMPLIANCE.md](docs/COMPLIANCE.md): the 1601 series for couriers, logistics firms and large companies; two numbers for one client; who registers as what.

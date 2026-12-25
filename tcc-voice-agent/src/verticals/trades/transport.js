@@ -45,7 +45,7 @@ export const business = {
   persona: 'Dhruv',
   city: 'Jaipur',
   address: 'Demo Yard, near the ring road, Jaipur',
-  hours: 'Every day, 8 am to 9 pm. Pickups 9 am to 7 pm.',
+  hours: 'Every day, 8 am to 9 pm. Pickups 9 am to 7 pm.', visits: 'Every day, 9 am to 7 pm.',
   services: ['Full truck: Tata Ace, 14 ft, 19 ft, 32 ft container', 'Part load and parcel, door to door', 'House shifting with packing', 'Office shifting', 'Bike and car transport', 'Godown storage by the month'],
   prices: [
     { item: 'Part load to Delhi', price: '₹10 per kg', note: 'at least 50 kg' },

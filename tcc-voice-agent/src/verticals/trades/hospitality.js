@@ -41,7 +41,7 @@ export const business = {
   persona: 'Swagat',
   city: 'Jaipur',
   address: 'Demo House, 10 minutes from the railway station, Jaipur',
-  hours: 'Reception day and night, all days. Restaurant 7 am to 11 pm. To see the hall: Monday to Saturday, 10 am to 7 pm.',
+  hours: 'Reception day and night, all days. Restaurant 7 am to 11 pm. To see the hall: Monday to Saturday, 10 am to 7 pm.', visits: 'Monday to Saturday, 10 am to 7 pm.',
   services: ['AC rooms with breakfast: Standard, Deluxe, Family', 'Restaurant, veg and non-veg', 'Banquet hall, up to 250 guests', 'Garden lawn, up to 600 guests', 'Weddings, sangeet, haldi, birthdays', 'Decoration and DJ'],
   prices: [
     { item: 'Standard room', price: '₹2,200 a night for two' },

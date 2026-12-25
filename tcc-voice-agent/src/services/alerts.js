@@ -1,7 +1,7 @@
 // What the team is told after a call, in one place: the real call (services/events.js) and the practice call
 // (services/practice.js) use the same sentences, so a practice call shows exactly what a real one would send.
 import { sayDay, sayTime, fromHhmm } from '../util/clock.js';
-import { ARCHETYPES } from '../verticals/index.js';
+import { ARCHETYPES, VERTICALS } from '../verticals/index.js';
 import { told } from './analysis.js';
 
 export const WHO_CALLED = 'a caller';
@@ -16,8 +16,9 @@ export const optOutAlert = ({ client, customer }) => `${customer || 'A caller wi
 const oneLine = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 // Who it is, what they want and what holds them back, so that whoever rings back can begin with "Mukesh ji, about your GST
-// number". The wish of a patient or a borrower, and what they said about it, stays in the console.
-export const discreet = (client) => ['clinic', 'nbfc'].includes(client.vertical);
+// number". The wish of a patient, a borrower or somebody insured, and what they said about it, stays in the
+// console: the trade says so itself (`private` in verticals/trades).
+export const discreet = (client) => !!VERTICALS[client.vertical]?.private;
 const known = (v, max) => (told(v) ? oneLine(v, max) : '');
 const about = (client, a) => {
   const f = a?.fields || {}; if (!a || discreet(client)) return '';

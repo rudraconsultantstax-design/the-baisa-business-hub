@@ -42,7 +42,7 @@ export const business = {
   persona: 'Roopa',
   city: 'Jaipur',
   address: 'Demo House, opposite the city park, Jaipur',
-  hours: 'Salon: Monday to Saturday, 10 am to 7 pm. Gym: Monday to Saturday, 6 am to 10 pm. Closed on Sunday.',
+  hours: 'Salon: Monday to Saturday, 10 am to 7 pm. Gym: Monday to Saturday, 6 am to 10 pm. Closed on Sunday.', visits: 'Monday to Saturday, 10 am to 7 pm.',
   services: ['Haircut and styling, women and men', 'Hair colour, keratin, hair spa', 'Facial, waxing, threading', 'Bridal and party make-up', 'Gym with trainers', 'Yoga, morning and evening'],
   prices: [
     { item: 'Haircut', price: '₹600 for women, ₹300 for men' },

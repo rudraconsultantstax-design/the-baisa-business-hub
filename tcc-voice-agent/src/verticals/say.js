@@ -37,6 +37,13 @@ function date(raw) {
 
 const amount = (raw) => { const n = raw.replace(/^(?:rs\.?|inr|₹|रु\.?)\s*/i, '').replace(/\s*(?:\/-|rs\.?|rupees?|rupaye|rupay|रुपये|रुपए|रूपये)\s*$/i, '').trim(); return /\d/.test(n) ? n : raw; };
 
+// "₹1,499" in the facts of a business is copied into the reply as it stands, and a voice may read the sign out or skip it.
+// So the word stands where it is said: "₹46 lakh" is "46 lakh rupees", "Rs 16,000-22,000/-" is "16,000 to 22,000 rupees".
+const NUMBER = '\\d+(?:,\\d+)*(?:\\.\\d+)?', UNIT = '(\\s?(?:lakhs?|lacs?|crores?|cr|thousand)\\b|[lk]\\b|\\s?(?:लाख|करोड़|हज़ार|हजार)(?![\\u0900-\\u097F]))?', SIGN = '(?:₹|\\b(?:Rs|INR)\\b\\.?)\\s?';
+const PRICE = new RegExp(`${SIGN}(${NUMBER})${UNIT}(?:(?:-|–|\\s[-–]\\s(?=${SIGN}\\d))(?:${SIGN})?(${NUMBER})${UNIT})?(?:\\s?/-)?`, 'gi');
+const inFull = (u) => (!u ? '' : /^l$/i.test(u) ? ' lakh' : /^k$/i.test(u) ? ' thousand' : /^\s?cr$/i.test(u) ? ' crore' : ` ${u.trim()}`);
+export const inRupees = (text) => String(text).replace(PRICE, (_, from, unit, to, unit2) => `${from}${inFull(unit)}${to ? ` to ${to}${inFull(unit2)}` : ''} rupees`);
+
 const FORM = { time, date, due_date: date, amount };
 /** `lang` is 'english', 'hi' (Devanagari, what is spoken) or 'roman' (the same in Latin letters, only shown). */
 export const asSpoken = (vars, lang) => Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, FORM[k] && String(v).trim() ? FORM[k](String(v).trim(), lang) : v]));

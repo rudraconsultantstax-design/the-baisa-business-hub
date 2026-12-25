@@ -76,7 +76,7 @@ function example(name, agentKey, client, now) {
     customer_name: demo.customer_name || 'Ravi', interest: own || demo.interest || service, service, expert: demo.expert || 'Sharma ji', date: dayName(now, 1), time: '11',
     // An unpaid bill was due a while ago, GSTR-3B is due on the 20th, an instalment in a few days.
     due_date: agentKey === 'gst_reminder' ? next20th(now) : dayName(now, agentKey === 'payment_reminder' ? -7 : 4), invoice_no: 'INV-1042', amount: demo.amount || '12,500', return_type: 'GSTR-3B',
-    reason: 'the six-month check-up', project: demo.project || 'Green Residency', order_id: demo.order_id || 'ORD-1042', city: (agentKey === 'pickup_confirm' && demo.city) || one(p.city, 60) || demo.city || 'Jaipur', // a pickup names the city the goods go to
+    reason: demo.reason || 'the six-month check-up', project: demo.project || 'Green Residency', order_id: demo.order_id || 'ORD-1042', city: (agentKey === 'pickup_confirm' && demo.city) || one(p.city, 60) || demo.city || 'Jaipur', // a pickup names the city the goods go to
     attempt_reason: 'nobody was at home', product: 'cotton saree', booking: demo.booking || 'a table for four',
   };
   return all[name] || 'example';

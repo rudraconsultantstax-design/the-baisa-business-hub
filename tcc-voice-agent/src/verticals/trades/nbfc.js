@@ -1,7 +1,7 @@
 // NBFC / Microfinance / Loans. What each field is for stands in index.js.
 export const vertical = {
   demo: { brand: 'Demo Finance', agent: 'emi_reminder', vars: { customer_name: 'Suresh' } },
-  key: 'nbfc', short: 'Lender', label: 'NBFC / Microfinance / Loans', persona: 'Mitra', personaHi: 'मित्र', voice: 'male',
+  key: 'nbfc', private: true, short: 'Lender', label: 'NBFC / Microfinance / Loans', persona: 'Mitra', personaHi: 'मित्र', voice: 'male',
   about: 'a regulated lender (NBFC / microfinance) that reminds borrowers about EMIs and serves loan enquiries',
   terms: { customer: 'borrower', payment: 'EMI', appointment: 'branch visit' },
   words: ['EMI', 'NBFC', 'loan', 'CIBIL', 'UPI', 'NACH', 'bounce', 'foreclosure', 'part payment', 'gold loan', 'branch', 'interest rate'],

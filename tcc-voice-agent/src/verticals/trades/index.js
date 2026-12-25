@@ -9,9 +9,11 @@
 // step / choice: the easy next step it offers, and how that sounds as a choice of two. No weekday: the office may be shut on it.
 // promise: what to say to "do you guarantee it?". fees: how a price is spoken about. discreet: assistants of this trade whose reason
 // for calling is nobody else's business, so that they first ask who has picked up. free: how it says that the first step costs
-// nothing, where the business has ticked that (profile.firstFree). link: the step is a link, not a time. asks: its first question.
+// nothing, where the business has ticked that (profile.firstFree). private: what callers say about their matter is left out of alerts,
+// messages and leads (health, debts). link: the step is a link, not a time. asks: its first question.
 //   business: an invented business of this trade, which visitors of the website talk to. Rich enough that it can answer;
-//             the name begins with "Demo", and nothing in it belongs to anybody.
+//             the name begins with "Demo", and nothing in it belongs to anybody. visits: when people can come, where that is not simply
+//             the opening hours; the diary of the example follows it.
 //   open: what a visitor may say first.
 import * as realEstate from './real-estate.js';
 import * as transport from './transport.js';
