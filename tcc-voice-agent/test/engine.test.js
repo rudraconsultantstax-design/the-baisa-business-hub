@@ -189,7 +189,7 @@ test('prices, documents, languages and the booking page reach the script; the fe
   assert.match(bare, /Never quote fees on the call/); assert.doesNotMatch(bare, /FEES AND PRICES/);
   const p = spec({ prices: [{ item: 'ITR filing, salaried', price: 'Rs 1,499', note: 'one Form 16' }, { item: 'GST return', price: 'Rs 999' }], documents: [{ for: 'GST registration', list: 'PAN, Aadhaar' }], languages: ['Hindi', 'Marwari'], bookingLink: 'https://cal.example.com/acme' }).systemPrompt;
   assert.match(p, /Price of ITR filing, salaried: 1,499 rupees\. Note: one Form 16/); assert.match(p, /Price of GST return: 999 rupees\n/);
-  assert.match(p, /the price is in your first sentence, from the business facts, as a range when it is one, with the part of its note that changes what they pay/); assert.match(p, /never offer a discount/);
+  assert.match(p, /the price is in your first sentence, from the business facts, as a range when it is one, with the part of its note that changes what they pay/); assert.match(p, /never offer a discount/); assert.match(p, /Never work out a total \(kilos, plates, sets, GST\): say the rate, the team tells the total/);
   assert.doesNotMatch(p, /Never quote fees/); assert.match(p, /never give legal, tax, medical or financial advice/);
   assert.match(p, /Documents to bring for GST registration: PAN, Aadhaar/); assert.match(p, /Languages the team speaks: Hindi, Marwari/);
   assert.match(p, /Offer to have its link sent on WhatsApp/); assert.doesNotMatch(p, /cal\.example\.com/, 'an address the AI does not have cannot be read out');

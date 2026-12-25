@@ -1,5 +1,9 @@
 # Changelog
 
+## v3.2.4 — No sums on the phone
+
+- **The assistant says the rate and leaves the total to the team.** On one practice call out of four, 300 kilos at ₹10 came to "₹1,000". An AI on the phone must not do sums that somebody pays for. This holds for every trade: kilos, plates, sets, and GST on top.
+
 ## v3.2.3 — "पक्का है ना?"
 
 - In a third round the travel assistant still answered "sure" about a cab that nobody had confirmed. The question now stands in the script the way callers ask it, with the answer: the team calls to confirm.

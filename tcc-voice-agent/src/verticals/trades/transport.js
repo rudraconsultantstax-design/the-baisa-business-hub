@@ -27,7 +27,7 @@ export const vertical = {
   ],
   agents: ['receptionist', 'pickup_confirm', 'payment_reminder', 'ndr_resolution', 'lead_qualify', 'feedback', 'reactivation'],
   noFees: 'Never quote a rate on the call: say that the team tells it once it knows the route, the goods and the weight.',
-  fees: ' Say for which route, weight or house it is, and once that the team tells the exact freight.',
+  fees: ' Say for which route or house it is.',
   rules: [
     'Somebody hurt, a crash or a fire: first tell them to call 112, then ask where they are; note it as urgent.',
     'Never promise a day for a delivery, and never say where goods or a truck are.',
@@ -48,8 +48,8 @@ export const business = {
   hours: 'Every day, 8 am to 9 pm. Pickups 9 am to 7 pm.', visits: 'Every day, 9 am to 7 pm.',
   services: ['Full truck: Tata Ace, 14 ft, 19 ft, 32 ft container', 'Part load and parcel, door to door', 'House shifting with packing', 'Office shifting', 'Bike and car transport', 'Godown storage by the month'],
   prices: [
-    { item: 'Part load to Delhi', price: '₹10 per kg', note: 'at least 50 kg' },
-    { item: 'Part load to Mumbai', price: '₹14 per kg', note: 'at least 50 kg' },
+    { item: 'Part load to Delhi', price: '₹10 per kg', note: 'at least 50 kg; packed by the sender' },
+    { item: 'Part load to Mumbai', price: '₹14 per kg', note: 'at least 50 kg; packed by the sender' },
     { item: 'Full 14 ft truck to Delhi', price: 'from ₹11,800', note: 'up to 4 tons, toll included' },
     { item: 'Tata Ace inside Jaipur', price: 'from ₹900', note: 'up to 750 kg and 10 km, one helper' },
     { item: 'Shifting inside Jaipur', price: '₹4,000 to ₹7,000 for 1 BHK; ₹7,000 to ₹12,000 for 2 BHK', note: 'packing included; more without a lift' },

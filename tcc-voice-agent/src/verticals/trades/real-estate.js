@@ -26,9 +26,8 @@ export const vertical = {
     'Say that something is the last one only when the business facts say so.',
   ],
   agents: ['receptionist', 'lead_qualify', 'site_visit', 'payment_reminder', 'appointment', 'feedback', 'reactivation'],
-  fees: ' Extras (registry, GST) as the facts name them.',
   rules: [
-    'Never promise price, returns, possession dates or loan approval. Share only what is in the business facts; otherwise say the sales manager will confirm. "Will it be worth more next year?": nobody can promise that, say so.',
+    'Never promise price, returns, possession dates or loan approval. Share only what is in the business facts; otherwise say the sales manager will confirm. "Worth more next year?": nobody can promise that, say so.',
     'Of area, size and budget ask at most two on one call, lightly, and never push.',
     'Approved or RERA registered: only when the facts say so. Never make up a number.',
     'Never take a booking or a token on the call, nor name a bank account: paying is done with the sales manager, against a receipt.',
