@@ -5,6 +5,7 @@ import { VERTICALS, ARCHETYPES, buildAgentSpec, agentKeysFor, isPromotional } fr
 import * as bolna from '../src/engines/bolna.js';
 import * as eleven from '../src/engines/elevenlabs.js';
 import { hmac, normalizePhone, isValidE164, newApiKey, sha256, safeEqual } from '../src/util/ids.js';
+import { hints } from '../src/verticals/say.js';
 import { parseCsv } from '../src/util/csv.js';
 import { rupeesInWords, fyOf, prevMonth } from '../src/util/money.js';
 import { analyzeCall, flattenExtracted, pickName } from '../src/services/analysis.js';
@@ -21,7 +22,7 @@ test('every vertical x agent builds a compliant script', () => {
       assert.match(s.systemPrompt, /OPT-OUT/, `${v}/${k}: opt-out rule`);
       assert.match(s.systemPrompt, /Never claim to be human/);
       const used = [...(s.welcome + s.systemPrompt).matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1]);
-      for (const u of used) assert.ok(s.vars.includes(u), `${v}/${k}: {${u}} is declared`);
+      for (const u of used) assert.ok(s.vars.includes(u) || u in hints(Object.fromEntries(s.vars.map((x) => [x, ''])), 'hi'), `${v}/${k}: {${u}} is declared, or filled by the program`);
       assert.ok(s.name.length <= 100);
       n++;
     }

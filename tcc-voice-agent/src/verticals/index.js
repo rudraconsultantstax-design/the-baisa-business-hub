@@ -11,7 +11,7 @@
 import { TRADES } from './trades/index.js';
 import { questionsFor } from './questions.js';
 import { opening, howToSpeak, whichLanguage, STOP_QUESTION } from './speech.js';
-import { howYouTalk, howYouWin, objections, complaints, aPerson, askOnce, serviceTrouble, inWords } from './talk.js';
+import { howYouTalk, howYouWin, objections, complaints, aPerson, askOnce, serviceTrouble, A_MACHINE, inWords } from './talk.js';
 import { inRupees } from './say.js';
 import { businessFacts, leftOutNote, pricesOf, clean } from './facts.js';
 import { voiceFor } from '../engines/voices.js';
@@ -88,7 +88,7 @@ export const ARCHETYPES = {
     // Amounts are only spoken after the right person confirms they are on the line.
     who: true, ask: WHO,
     role: (c) => `You remind an EXISTING ${c.customer} {customer_name} about a pending ${c.payNoun}. This is a transactional call, not sales.`,
-    goal: ['then state reference {invoice_no}, amount Rs {amount}, due since {due_date}', 'ask when they can pay, and offer that the team sends the payment link on WhatsApp', PAID],
+    goal: ['then state reference {invoice_no}, amount Rs {amount}{amount_hint}, due date {due_date}{due_hint}', 'ask when they can pay, and offer that the team sends the payment link on WhatsApp', PAID],
     capture: ['identity_confirmed (true/false)', 'promised_pay_date', 'already_paid (true/false)', 'dispute (true/false)', 'note', 'needs_human (true/false)'],
     note: 'Polite, brief, never pushy, never threaten. Under 60 seconds.',
   },
@@ -145,7 +145,7 @@ export const ARCHETYPES = {
     // The opener must not reveal that a loan exists until the borrower confirms who they are.
     who: true, ask: WHO,
     role: (c) => `You remind borrower {customer_name} about an EMI of Rs {amount} due on {due_date} for ${c.brand}.`,
-    goal: ['then state the EMI of Rs {amount} due on {due_date} and ask for the expected payment date', 'offer that the team sends the UPI payment link on WhatsApp', PAID],
+    goal: ['then state the EMI of Rs {amount}{amount_hint} due on {due_date}{due_hint} and ask for the expected payment date', 'offer that the team sends the UPI payment link on WhatsApp', PAID],
     capture: ['identity_confirmed (true/false)', 'promised_pay_date', 'already_paid (true/false)', 'hardship_or_dispute (true/false)', 'note', 'needs_human (true/false)'],
     note: 'Collections call: only inside the RBI window, always polite, never threaten. Under 60 seconds.',
   },
@@ -301,6 +301,7 @@ export function buildAgentSpec(client, key) {
     `ALWAYS:\n- ${[...COMMON_RULES(lang, a.category === 'inbound'), clockRule(p.hours, books), transfer && TRANSFER(transfer.hours)].filter(Boolean).join('\n- ')}`,
     CHECK_FACTS(lang),
     sells ? askOnce(lang, offers) : serviceTrouble(lang),
+    a.category !== 'inbound' && (sells ? A_MACHINE : `${A_MACHINE} To it say only: ${lang === 'english' ? '"This is ' + brand + '. I would like to speak to {customer_name}. I will wait."' : '"' + brand + ' से {customer_name} जी के लिए call है। मैं line पर हूँ।"'}`),
     who && SECRET(lang),
     whichLanguage(lang, sells && offers),
   ].filter(Boolean).join('\n');

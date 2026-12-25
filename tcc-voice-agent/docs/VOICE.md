@@ -79,6 +79,26 @@ The client's own facts matter most. Short answers, the price with the one thing 
 
 Choose it for each client under **Edit details** > **Voice**. Listen on an ordinary phone, not on a computer: the phone line narrows the sound. The voices of ElevenLabs (`eleven_v4_turbo`) can be used by setting `BOLNA_VOICE_MODEL` and `BOLNA_VOICE_ID`; Bolna charges them by use and not at its fixed price per minute.
 
+## What a minute costs
+
+Read on 25 December 2026 from Bolna's price pages; look at your own account before you count on it (**Settings** > **Organisation** > **Account information** > **Pricing information**).
+
+| | Per minute |
+| --- | --- |
+| With `syl` as the listener, the first 500 minutes of an account | nothing |
+| "Standard", which the present set-up was charged | 6 US cents |
+| "Value", when listening, thinking and speaking are all on the cheaper list | 4 US cents |
+
+The phone line on a number rented from Bolna is included. Every started half minute counts in full; a call that nobody picks up is free. A length of prompt or a longer answer costs nothing extra by itself, only the seconds do.
+
+What helps, best first:
+
+1. **End within the half minute.** A reminder of 29 seconds costs half as much as one of 31.
+2. **Keep the good voice while it is free.** One dearer part puts the whole call on the dearer price, so changing the voice alone may save nothing.
+3. When the free minutes are over, try the cheaper list on ten calls of your own and compare how many people stay on the line. 2 cents saved are lost with the first customer who hangs up.
+4. Buy bigger: Bolna gives extra minutes on larger payments.
+5. **Do not bring keys of your own for one part only.** The whole call is then charged by use.
+
 ## When something sounds wrong
 
 | You hear | Change |

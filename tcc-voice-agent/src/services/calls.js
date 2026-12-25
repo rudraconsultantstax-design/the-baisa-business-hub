@@ -8,7 +8,7 @@
 import { db } from '../db/index.js';
 import { getEngine } from '../engines/index.js';
 import { ARCHETYPES, buildAgentSpec, agentKeysFor, isPromotional, describeVars } from '../verticals/index.js';
-import { asSpoken } from '../verticals/say.js';
+import { asSpoken, hints } from '../verticals/say.js';
 import { cfg } from '../config/env.js';
 import { getAgent, provisionAgents, isSimulated } from './clients.js';
 import * as compliance from './compliance.js';
@@ -58,7 +58,8 @@ export async function placeCall({ client, agentKey, to, vars = {}, consentRef = 
   if (missing.length) {
     return refuse(400, 'contact', `This call was not placed because the script has blanks that were not filled in: ${describeVars(missing)}. Send a value for each one and try again.`, { code: 'MISSING_VARIABLES', missing });
   }
-  Object.assign(filled, asSpoken(filled, spec.language === 'english' ? 'english' : 'hi')); // "16:00" and "Rs 1,499/-" in the form they are said
+  const heard = spec.language === 'english' ? 'english' : 'hi';
+  Object.assign(filled, hints(filled, heard, now), asSpoken(filled, heard)); // "16:00" and "Rs 1,499/-" in the form they are said
   filled.tcc_client_id = client.id; filled.tcc_agent_key = agentKey;
 
   // Take today's slot for this number before dialling; only one of two simultaneous attempts can win it.
