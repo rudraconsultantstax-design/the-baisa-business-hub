@@ -156,7 +156,7 @@ test('the end of the script says to answer an English sentence in English, and n
   every((v, k) => {
     for (const language of ['hinglish', 'hindi']) {
       const p = spec({ language }, k, v).systemPrompt, last = p.slice(p.lastIndexOf('\nWHICH LANGUAGE: ') + 1);
-      assert.match(last, /by the letters of the caller's last sentence/); assert.match(last, /not one Hindi letter, even though your greeting/); assert.match(last, /"how long does it take" gets "Usually/);
+      assert.match(last, /by the letters of the caller's last sentence/); assert.match(last, /not one Hindi letter, even though your greeting/); assert.match(last, ['inbound', 'promotional'].includes(spec({}, k, v).category) ? /"how long does it take" gets the days from the business facts/ : /"how long do i have" gets the date from this call/); assert.doesNotMatch(last, /about a week/);
       assert.match(last, /- Only a name, a number or "okay": stay in the language of your last reply\.$/, 'nothing comes after it');
     }
     assert.doesNotMatch(spec({ language: 'english' }, k, v).systemPrompt, /WHICH LANGUAGE/);
@@ -202,7 +202,7 @@ test('what does not fit into a script is left out from the end, whole, and is na
     const s = spec(heavy, k, v), n = LIMITS.faqs - s.leftOut.length;
     assert.ok(n > 5 && s.leftOut.length > 0 && s.leftOut.every((x) => x.kind === 'question'), 'prices stay, the last questions go');
     assert.ok(s.systemPrompt.includes(`Question ${n} `) && !s.systemPrompt.includes(`Question ${n + 1} `));
-    assert.ok(s.systemPrompt.length < FACTS_MAX + 14000);
+    assert.ok(s.systemPrompt.length < FACTS_MAX + 14800);
   });
   const left = factsLeftOut({ name: 'A', vertical: 'ca_tax', profile: heavy });
   assert.equal(left.count, left.items.length); assert.match(left.note, new RegExp(`the last ${left.count} questions are not used on calls \\(from "Question \\d+ `)); assert.match(left.note, /put the important ones first, and save again/);

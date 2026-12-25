@@ -115,7 +115,7 @@ test('haggling is not a wish for no more calls, and every reply that sells knows
     const p = buildAgentSpec({ id: 'x', name: 'Acme', vertical: 'ca_tax', tier: 'scale', engine: 'bolna', profile: { businessName: 'Acme', language } }, 'receptionist').systemPrompt;
     assert.match(p, /Only when they themselves have said something about being called/); assert.match(p, /somebody cheaper, "I will think about it" or "not now" has nothing to do with it/);
     assert.match(p, /"somebody else does it for 500": they are still a customer who compares/);
-    assert.match(p, /HOW YOUR REPLY ENDS:\n- Your first reply: with the question about their case\./); assert.doesNotMatch(p, /then ask yours/);
+    assert.match(p, /HOW YOUR REPLY ENDS\. Look at the caller's last words:\n- Their first wish: end with your question about their case\. A second one only when they answered the first/); assert.doesNotMatch(p, /then ask yours/);
   }
 });
 
@@ -142,4 +142,62 @@ test('the diary says its times in words, and keeps the clock beside them for the
   const { readTime } = await import('../src/util/clock.js'); // what the assistant sends back, as the clock or as the whole line, is the same time
   for (const [t, m] of [['10:45 am = सुबह पौने 11 बजे', 645], ['1:30 pm = दोपहर डेढ़ बजे', 810], ['5:20 pm = शाम 5 बजकर 20 मिनट', 1040]]) assert.equal(readTime(t, [[600, 1140]]), m, t);
   assert.deepEqual(diaryInWords({ booked: true, time: '11:00 am', name: 'Mukesh' }, undefined), { booked: true, time: '11:00 am = सुबह 11 बजे', name: 'Mukesh' });
+});
+
+// ---- 3.0: what a study of real test calls and of how small firms win and keep customers brought to light ---------------
+const noted = (agentKey, user, extracted) => analyzeCall({ transcript: `assistant: नमस्ते\nuser: ${user}`, extracted, agentKey });
+test('the time somebody names for a call back is understood as people say it', async () => {
+  const { callbackMoment } = await import('../src/util/clock.js'), now = new Date('2026-12-25T06:00:00Z'); // a Friday, 11:30 in India
+  const at = (s) => { const d = callbackMoment(s, now); return d && new Date(d.getTime() + 19800000).toISOString().slice(5, 16); };
+  for (const [said, when] of Object.entries({ 'this evening': '12-25T18:00', 'शाम को': '12-25T18:00', 'शाम छह बजे के बाद': '12-25T18:00', 'tomorrow 11 am': '12-26T11:00', 'kal subah 11 baje': '12-26T11:00', 'कल सुबह दस बजे': '12-26T10:00', '10 am': '12-26T10:00',
+    'Saturday, December 26, 2026 around 11:45 AM': '12-26T11:45', 'tomorrow around 4:30 pm': '12-26T16:30', 'Monday morning': '12-28T11:00', 'रविवार शाम': '12-27T18:00', 'in 10 minutes': '12-25T11:40', 'do ghante baad': '12-25T13:30', 'आधे घंटे में': '12-25T12:00', 'after 2 days': '12-27T11:00' })) assert.equal(at(said), when, said);
+  for (const said of ['', null, 'any time', 'after lunch', 'before 5', 'next month', 'no', 'whenever you like']) assert.equal(at(said), null, String(said));
+});
+
+test('what was noted on a call and needs somebody reaches the team, with the words that help', () => {
+  const jobs = (key, user, f) => noted(key, user, f).toDo;
+  assert.deepEqual(jobs('payment_reminder', 'वो तो मैंने सोमवार को दे दिया', { already_paid: 'true', note: 'Paid on Monday by UPI' }), ['Says it is paid already (Paid on Monday by UPI): check, and take it off the reminders']);
+  assert.deepEqual(jobs('gst_reminder', 'अभी नहीं हुए, सोमवार तक', { documents_ready: 'false', ready_by: 'Monday' }), ['Documents promised by Monday']);
+  assert.deepEqual(jobs('feedback', 'तीन, बिल समझ नहीं आया', { rating: '3', comment: 'Did not understand the bill' }), ['Not fully happy, 3 of 5 (Did not understand the bill)']);
+  assert.deepEqual(jobs('cart_recovery', 'payment fail हो गया था दो बार', { blocker: 'payment failed twice' }), ['Stopped at the order (payment failed twice)']);
+  assert.deepEqual(jobs('ndr_resolution', 'कोई आया ही नहीं था', { redelivery_day: 'Friday', note: 'Nobody came to the door' }), ['About the failed delivery: Nobody came to the door', 'Wants the delivery on another day (Friday)']);
+  assert.deepEqual(jobs('site_visit', 'नहीं आ पाऊँगा, budget कम हो गया', { confirmed: 'false', wants_cancel: 'true', cancel_reason: 'budget has become smaller' }), ['Wants to cancel the visit (budget has become smaller)']);
+  // An old enquiry that is still open is the lead the call was paid for.
+  const open = noted('reactivation', 'नहीं अभी बाकी है', { still_interested: 'true' }); assert.deepEqual([open.toDo, open.temperature, open.followUpKind], [['Still interested, no time agreed: please ring them'], 'warm', 'to_do']);
+  assert.deepEqual(noted('reactivation', 'हाँ बाकी है, कल call करना', { still_interested: 'true', callback_time: 'tomorrow' }).toDo, []); assert.deepEqual(noted('reactivation', 'नहीं चाहिए, call मत करना', { still_interested: 'true', opt_out: 'true' }).toDo, []);
+});
+
+test('whoever rings back reads who it is, what they want and what holds them back; a patient\'s words stay in the console', () => {
+  const f = { name: 'Mukesh', intent: 'GST registration', details: 'small cloth shop in Jaipur', needed_by: 'this month', objection: 'somebody else does it for 500', callback_time: 'tomorrow morning', to_send: 'list of papers' };
+  const line = (client, a, agentKey = 'receptionist') => followUpAlert({ client, customer: '+919800000001', agentKey, a, name: 'Mukesh', message: false });
+  assert.equal(line({ name: 'Firm A', vertical: 'ca_tax' }, noted('receptionist', 'GST number चाहिए, कल सुबह call कर लीजिए', f)),
+    'Firm A: callback needed for +919800000001 (Mukesh) — asked for a call back (tomorrow morning) (Incoming call) They want: GST registration. Details: small cloth shop in Jaipur. Needed by: this month. What holds them back: somebody else does it for 500. To do: Was promised on WhatsApp: list of papers.');
+  const unhappy = noted('feedback', 'दो, चालीस मिनट बैठाया', { rating: '2', comment: 'Waited 40 minutes and the staff was rude' });
+  assert.match(line({ name: 'Shop', vertical: 'ecommerce' }, unhappy, 'feedback'), /low rating \(2 of 5\).*They said: "Waited 40 minutes and the staff was rude"\./);
+  const clinic = line({ name: 'Clinic', vertical: 'clinic' }, unhappy, 'feedback'); assert.match(clinic, /low rating \(2 of 5\)/); assert.doesNotMatch(clinic, /Waited/);
+  assert.match(line({ name: 'Shop', vertical: 'ecommerce' }, noted('payment_reminder', 'यह amount गलत है', { dispute: 'true' }), 'payment_reminder'), /— says the bill is wrong/);
+});
+
+test('service calls know what to do when it goes wrong and sell nothing; "it is free" is said only where it was ticked', () => {
+  const p = (vertical, key, profile = {}) => buildAgentSpec({ id: 'x', name: 'Acme', vertical, tier: 'scale', engine: 'bolna', profile: { businessName: 'Acme', ...profile } }, key).systemPrompt;
+  for (const [v, x] of Object.entries(VERTICALS)) for (const key of x.agents) {
+    const script = p(v, key), serves = ARCHETYPES[key].category === 'service';
+    assert.equal(/IF THE CALL GOES ANOTHER WAY/.test(script), serves, `${v}/${key}`); assert.equal(/HOW YOUR REPLY ENDS/.test(script), !serves); assert.doesNotMatch(script, /It is free|say that it is free|undefined|\[object/);
+    if (serves) assert.doesNotMatch(script.slice(script.lastIndexOf('WHICH LANGUAGE')), /send the fee/);
+  }
+  assert.match(p('education', 'receptionist', { firstFree: true }), /say that it is free: "demo class free है"/); assert.match(p('ca_tax', 'receptionist', { firstFree: true, language: 'english' }), /say that it is free: "the first call is free"/);
+  assert.doesNotMatch(p('ecommerce', 'receptionist', { firstFree: true }), /say that it is free/);
+  // What a patient or a borrower says about their case is not asked for: it stays in the call.
+  for (const v of ['clinic', 'nbfc']) assert.ok(!buildAgentSpec({ id: 'x', name: 'A', vertical: v, tier: 'scale', profile: {} }, 'receptionist').extract.some((k) => ['details', 'objection'].includes(k)));
+  for (const key of Object.keys(ARCHETYPES)) if (ARCHETYPES[key].category === 'service') assert.ok(buildAgentSpec({ id: 'x', name: 'A', vertical: 'ca_tax', tier: 'scale', profile: {} }, key).extract.includes('callback_time'), key);
+});
+
+test('a caller who paid is not taken off reminders by the front desk, and what a patient said stays out of every message', () => {
+  // "I have paid already" on an incoming call is about the finished work, not about a reminder.
+  assert.doesNotMatch(noted('receptionist', 'मैंने payment कर दिया, काम कब होगा', { already_paid: 'true' }).toDo.join(), /take it off the reminders/);
+  assert.deepEqual(noted('reactivation', 'सोच कर बताऊँगा', { still_interested: 'true', objection: 'wants to think about it' }).toDo, []);
+  const off = noted('appointment', 'नहीं आ पाऊँगी, अस्पताल में भर्ती हूँ', { confirmed: 'false', wants_cancel: 'true', cancel_reason: 'admitted to a hospital' });
+  assert.deepEqual(off.toDo, ['Wants to cancel the appointment (admitted to a hospital)']); // the console keeps it
+  const told = (client) => followUpAlert({ client, customer: '+919800000001', agentKey: 'appointment', a: off, name: 'Sunita', message: false });
+  assert.match(told({ name: 'Shop', vertical: 'ecommerce' }), /admitted to a hospital/); assert.match(told({ name: 'Clinic', vertical: 'clinic' }), /Wants to cancel the appointment/); assert.doesNotMatch(told({ name: 'Clinic', vertical: 'clinic' }), /hospital/);
 });

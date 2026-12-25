@@ -147,7 +147,7 @@ export async function purgeExpired(now = new Date(), { batch = 1000, maxBatches 
   const opts = { batch, maxBatches };
   const purged = await sweep('calls', cutoff, now, { ...opts, blank: (c) => ({ transcript: '', recordingUrl: null, extracted: null, summary: null, name: '', ...(c.followUpNote ? { followUpNote: '' } : {}) }) });
   await markOlderRows('leads', batch);
-  const leads = await sweep('leads', cutoff, now, { ...opts, blank: () => ({ name: '', summary: null }) });
+  const leads = await sweep('leads', cutoff, now, { ...opts, blank: () => ({ name: '', summary: null, intent: null, details: null, neededBy: null, objection: null, callbackTime: null, promised: null }) });
   await markOlderRows('campaign_contacts', batch);
   const campaignContacts = await sweep('campaign_contacts', cutoff, now, { ...opts, ready: (c) => FINISHED.includes(c.status), blank: () => ({ vars: {} }) });
   const bookings = await sweep('bookings', cutoff, now, { ...opts, blank: () => ({ name: '', reason: '' }) });

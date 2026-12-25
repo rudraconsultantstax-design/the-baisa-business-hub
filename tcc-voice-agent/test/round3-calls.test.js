@@ -302,9 +302,9 @@ test('contact lists pasted from a spreadsheet (tabs), saved with semicolons, or 
 
 // ---------------------------------------------------------------- minutes
 test('minute limit: requests at the same moment cannot run past it together', async () => {
-  // 3 minutes of the trial are left, and each appointment call may run 1.5 minutes: two calls fit, a third does not.
+  // 4 minutes of the trial are left, and each appointment call may run 2 minutes: two calls fit, a third does not.
   const t = await onTrial('Rush Clinic');
-  await billing.recordUsage({ clientId: t.id, callId: 'used-97', seconds: 97 * 60, now: JULY });
+  await billing.recordUsage({ clientId: t.id, callId: 'used-97', seconds: 96 * 60, now: JULY });
   const tries = await Promise.all(Array.from({ length: 10 }, () => compliance.holdMinutes({ client: t, agentKey: 'appointment', now: JULY })));
   const won = tries.filter((h) => h.ok);
   assert.ok(won.length >= 1 && won.length <= 2, `ten at once: ${won.length} got minutes`);
@@ -315,7 +315,7 @@ test('minute limit: requests at the same moment cannot run past it together', as
   }
   assert.equal(await db.count('minute_holds', { clientId: t.id }), won.length, 'a request that was turned away holds nothing');
   for (let i = won.length; i < 2; i++) assert.ok((await compliance.holdMinutes({ client: t, agentKey: 'appointment', now: JULY })).ok);
-  assert.deepEqual(await compliance.minuteBudget(t, JULY), { cap: 100, period: 'trial', used: 97, inFlight: 3, remaining: 0 });
+  assert.deepEqual(await compliance.minuteBudget(t, JULY), { cap: 100, period: 'trial', used: 96, inFlight: 4, remaining: 0 });
   assert.equal((await compliance.holdMinutes({ client: t, agentKey: 'appointment', now: JULY })).ok, false, 'one by one the answer is the same: two, not three');
   assert.ok((await compliance.holdMinutes({ client: t, agentKey: 'appointment', now: plus(20) })).ok, 'a hold nobody released stops counting after 15 minutes');
   assert.equal(await db.count('minute_holds', { clientId: t.id }), 1, 'and is cleared away');
@@ -324,7 +324,7 @@ test('minute limit: requests at the same moment cannot run past it together', as
   // The same through the real path, on a live engine: at most two dial requests reach it.
   await live(async (engine) => {
     const c = await onTrial('Rush Hour Clinic'); await liveAgent(c, 'appointment');
-    await billing.recordUsage({ clientId: c.id, callId: 'used-97b', seconds: 97 * 60, now: JULY });
+    await billing.recordUsage({ clientId: c.id, callId: 'used-97b', seconds: 96 * 60, now: JULY });
     const rs = await Promise.all(Array.from({ length: 10 }, () => placeCall({ client: c, agentKey: 'appointment', to: num(), vars: APPT, now: JULY })));
     const placed = rs.filter((r) => r.ok);
     assert.ok(placed.length >= 1 && placed.length <= 2, `ten at once: ${placed.length} placed`);
@@ -332,7 +332,7 @@ test('minute limit: requests at the same moment cannot run past it together', as
     for (const r of rs.filter((x) => !x.ok)) assert.deepEqual([r.blocked, r.code, r.retryable, r.scope], [true, 'MINUTE_CAP', true, 'time']);
     assert.equal(await db.count('dial_slots', { clientId: c.id }), placed.length, 'a call that was held back does not use up one of the number\'s calls for the day');
     const b = await compliance.minuteBudget(c, JULY);
-    assert.ok(b.used + b.inFlight <= 100 && b.inFlight === placed.length * 1.5, JSON.stringify(b));
+    assert.ok(b.used + b.inFlight <= 100 && b.inFlight === placed.length * 2, JSON.stringify(b));
     // When a call reports back, its minutes go on the meter first and its hold is let go after: in between they
     // must never look free, or a call placed in that moment runs past the limit.
     const rec = await db.get('calls', `bolna:${placed[0].callId}`);
@@ -340,9 +340,9 @@ test('minute limit: requests at the same moment cannot run past it together', as
     const del = db.del; let meterAtRelease = null;
     db.del = async (col, id) => { if (col === 'minute_holds' && id === rec.hold) meterAtRelease ??= (await compliance.minuteBudget(c, JULY)).used; return del(col, id); };
     try { await report(c, 'appointment', placed[0].callId, rec.to, 'assistant: Namaste\nuser: haan confirm hai', { conversation_duration: 60 }); } finally { db.del = del; }
-    assert.equal(meterAtRelease, 98, 'the call was on the meter before its hold was let go');
+    assert.equal(meterAtRelease, 97, 'the call was on the meter before its hold was let go');
     assert.equal(await db.get('minute_holds', rec.hold), null);
-    assert.deepEqual([(await compliance.minuteBudget(c, JULY)).used, (await compliance.minuteBudget(c, JULY)).inFlight], [98, (placed.length - 1) * 1.5]);
+    assert.deepEqual([(await compliance.minuteBudget(c, JULY)).used, (await compliance.minuteBudget(c, JULY)).inFlight], [97, (placed.length - 1) * 2]);
   });
 });
 
@@ -361,7 +361,7 @@ test('a trial with its own minute limit is still one allowance for the whole tri
 test('calls still on the line end the pass, not the campaign; simulated calls hold no minutes', async () => {
   await live(async (engine) => {
     const c = await onTrial('Waiting Clinic'); await liveAgent(c, 'appointment');
-    await billing.recordUsage({ clientId: c.id, callId: 'used-97c', seconds: 97 * 60, now: JULY });
+    await billing.recordUsage({ clientId: c.id, callId: 'used-97c', seconds: 96 * 60, now: JULY });
     const camp = await campaigns.createCampaign({ clientId: c.id, name: 'Reminders', agentKey: 'appointment', contacts: Array.from({ length: 6 }, () => ({ to: num(), vars: APPT })), ratePerMin: 60, startAt: JULY, start: true });
     const rows = () => campaigns.listContacts(camp.id);
     const dial = dialsFor(c);
@@ -378,8 +378,8 @@ test('calls still on the line end the pass, not the campaign; simulated calls ho
     for (const r of (await rows()).slice(0, 2)) await report(c, 'appointment', r.callId, r.to, 'assistant: Namaste\nuser: haan confirm hai', { conversation_duration: 30, now: plus(2) });
     await campaigns.tick({ placeCall: dial, now: plus(3), tickSeconds: 30 });
     assert.deepEqual([engine.hits.length, ...(await rows()).map((r) => r.status)], [4, 'done', 'done', 'calling', 'calling', 'queued', 'queued']);
-    // those two use up the trial (60 seconds each): now it is the account that has to change, so the campaign pauses and says why
-    for (const r of (await rows()).slice(2, 4)) await report(c, 'appointment', r.callId, r.to, 'assistant: Namaste\nuser: haan confirm hai', { conversation_duration: 60, now: plus(4) });
+    // those two use up the trial (120 seconds each): now it is the account that has to change, so the campaign pauses and says why
+    for (const r of (await rows()).slice(2, 4)) await report(c, 'appointment', r.callId, r.to, 'assistant: Namaste\nuser: haan confirm hai', { conversation_duration: 120, now: plus(4) });
     await campaigns.tick({ placeCall: dial, now: plus(5), tickSeconds: 30 });
     k = await campaigns.getCampaign(camp.id);
     assert.deepEqual([engine.hits.length, k.status, k.pauseCode], [4, 'paused', 'MINUTE_CAP']);

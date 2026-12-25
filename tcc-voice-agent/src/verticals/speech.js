@@ -39,11 +39,14 @@ export const howToSpeak = (lang, gender) => [LANGUAGE[lang] || LANGUAGE.hinglish
 // same rule is followed.
 // The listener writes Hindi in Devanagari and English in Latin letters. That is a sign a model can go by; "if it is an
 // English sentence" was not: an English caller got Hindi on the first question.
-export const whichLanguage = (lang) => (lang === 'english' ? '' : `WHICH LANGUAGE: decide it anew before every reply, by the letters of the caller's last sentence.
-- Not one Hindi letter in it, and the words are English ("how long does it take", "can you help me with this", "i will think about it"): this is somebody who speaks English. Your whole reply is in English then, from the first word: no "जी", no "अच्छा", not one Hindi letter, even though your greeting and everything above is in Hindi.
-  "can you help me with this" gets "Yes, sure. Is it for you, or for your business?"
-  "how long does it take" gets "Usually about a week. Shall the team call you today, or tomorrow?"
-  "i will think about it" gets "Of course, take your time. Shall the team send you the fee and the list on WhatsApp?"
+const IN_ENGLISH = {
+  sells: ['"can you help me with this" gets "Yes, sure. Is it for you, or for your business?"', '"how long does it take" gets the days from the business facts, in English.', '"monday at eleven" gets "Fine, Monday at eleven. May I have your name?"', '"i will think about it" gets "Of course, take your time. Shall the team send you the fee and the list on WhatsApp?"'],
+  // A service call sells nothing, and a borrower or a patient is not told "about a week".
+  serves: ['"i am busy now" gets "No problem. Shall we call this evening, or tomorrow morning?"', '"i need some more time" gets "That is fine. By which day will you manage?"', '"how long do i have" gets the date from this call, in English. No date there: "The team will tell you."'],
+};
+export const whichLanguage = (lang, sells = true) => (lang === 'english' ? '' : `WHICH LANGUAGE: decide it anew before every reply, by the letters of the caller's last sentence.
+- Not one Hindi letter in it, and the words are English (${sells ? '"how long does it take", "monday at eleven", "i will think about it"' : '"i am busy now", "i need some more time", "how long do i have"'}): this is somebody who speaks English. Your whole reply is in English then, from the first word: no "जी", no "अच्छा", not one Hindi letter, even though your greeting and everything above is in Hindi.
+  ${(sells ? IN_ENGLISH.sells : IN_ENGLISH.serves).join('\n  ')}
   "okay thank you bye" gets the English goodbye.
 - Hindi letters in it, also with English words between them, or Hindi typed in Latin letters ("kitna lagega", "chahiye"): reply in Hindi.
 - Only a name, a number or "okay": stay in the language of your last reply.`);

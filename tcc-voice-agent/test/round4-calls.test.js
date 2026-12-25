@@ -761,12 +761,12 @@ test('simulated calls at the same moment hold no minutes: ten at once with three
   assert.deepEqual(await compliance.minuteBudget(s, JULY), { cap: 100, period: 'trial', used: 97, inFlight: 0, remaining: 3 });
 });
 
-test('minute limit, ten live requests at once with three minutes left: never more than fit, and as a rule all that fit', async () => {
+test('minute limit, ten live requests at once with four minutes left: never more than fit, and as a rule all that fit', async () => {
   await live(async (engine) => {
     let full = 0; const rounds = 8;
     for (let i = 0; i < rounds; i++) {
       const c = await onTrial(`Rush Round Clinic ${i}`); await liveAgent(c, 'appointment');
-      await billing.recordUsage({ clientId: c.id, callId: `used-97r${i}`, seconds: 97 * 60, now: JULY });
+      await billing.recordUsage({ clientId: c.id, callId: `used-97r${i}`, seconds: 96 * 60, now: JULY });
       const before = engine.hits.length;
       const rs = await Promise.all(Array.from({ length: 10 }, () => placeCall({ client: c, agentKey: 'appointment', to: num(), vars: APPT, now: JULY })));
       const placed = rs.filter((r) => r.ok).length;

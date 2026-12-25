@@ -96,7 +96,9 @@ const whatToDo = (c) => (!c.followUp ? '' : { check: 'Check the call', data_requ
 export const callCols = (aLabel, more = []) => [['Date and time (India)', (c) => csvDate(c.endedAt || c.at)], ...more, ['Number', (c) => csvPhone(numberOf(c))], ['Name', (c) => c.name], ['Kind of call', (c) => aLabel(c.agentKey)],
   ['Direction', (c) => (c.direction === 'inbound' ? 'Incoming' : 'Outgoing')], ['Result', result], ['Length in seconds', (c) => Number(c.seconds) || 0], ['What was said, in short', (c) => c.summary],
   ['Follow-up', (c) => (c.followUp === 'open' ? 'Waiting' : c.followUp === 'done' ? 'Done' : '')], ['What to do', whatToDo], ['Why', (c) => c.followUpReason], ['Followed up on', (c) => csvDate(c.followUpAt)], ['Note', (c) => c.followUpNote], off];
-const leadCols = [['Last call (India time)', (l) => csvDate(l.at)], ['Name', (l) => l.name], ['Number', (l) => csvPhone(l.number)], ['Interest', (l) => words(l.temperature)], ['Calls', (l) => Number(l.calls) || 0], ['What they wanted', (l) => l.summary], off];
+// What closes a sale, kept from the calls (services/events.js: leadFacts). A clinic and a lender have none of it here.
+const LEAD_SAYS = [['intent', 'Wants'], ['details', 'Their case'], ['neededBy', 'Needed by'], ['objection', 'What holds them back'], ['callbackTime', 'Best time to ring'], ['promised', 'Promised on WhatsApp']];
+const leadCols = [['Last call (India time)', (l) => csvDate(l.at)], ['Name', (l) => l.name], ['Number', (l) => csvPhone(l.number)], ['Interest', (l) => words(l.temperature)], ['Calls', (l) => Number(l.calls) || 0], ['What they wanted', (l) => l.summary], ...LEAD_SAYS.map(([k, label]) => [label, (l) => l[k] || '']), off];
 
 // ---- one call, as it stands in a window ----
 // What they wanted comes first and large: it is what somebody needs who is about to ring. Then the appointment, the
@@ -138,6 +140,7 @@ export async function openLead(l, on, after) {
       callNotices(last || calls[0] || l, on.sides),
       h('div', { class: 'story' }, h('p', { class: 'gist', text: l.summary || 'What they wanted was not recorded.' }), h('div', { class: 'row-actions' }, tag(l.temperature, `Interest: ${words(l.temperature).toLowerCase()}`))),
       h('dl', { class: 'kv' }, h('dt', { text: 'Last contact' }), h('dd', { text: rung && rung > talked ? `${when(rung)}, your team called back` : `${when(talked)}, on a call with the assistant` }),
+        LEAD_SAYS.filter(([k]) => l[k]).map(([k, label]) => [h('dt', { text: label }), h('dd', { text: l[k] })]),
         last ? [h('dt', { text: 'Result of the last call' }), h('dd', {}, callTag(last))] : null),
       last ? callStory(last, { ...on, facts: bookedLine(last), again: last.summary === l.summary }) : h('p', { class: 'muted', text: 'The call itself is no longer kept.' }),
       others.length ? [h('h3', { class: 'said', text: 'Other calls with this person' }), table([{ label: 'When', main: true, time: true, cell: (c) => when(c.endedAt || c.at) }, { label: 'Kind of call', cell: (c) => on.aLabel(c.agentKey) }, { label: 'Result', cell: (c) => [callTag(c), followLine(c)] }], others, { onRow: (c) => on.openCall(c, redo) })] : null,

@@ -245,6 +245,8 @@ export function normalizeProfile(p = {}) {
     } else if (k === 'voice') {
       out.voice = text(v, 60).toLowerCase();
       const why = voiceProblem(out.voice); if (why) bad(why);
+    } else if (k === 'firstFree') {
+      out.firstFree = v === true || v === 'true'; // the assistant tells callers so: only ever by a clear yes
     } else if (k === 'bookingLink') {
       out.bookingLink = webAddress(v);
     } else if (k === 'transferPhone') {

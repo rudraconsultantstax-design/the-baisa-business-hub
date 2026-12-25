@@ -100,7 +100,7 @@ A payment reminder or an EMI reminder is such a service call. The software ends 
 After `RETENTION_DAYS` (90 by default) the built-in scheduler erases, once an hour:
 
 - from call records: the transcript, the link to the recording, captured details, the name given, the summary and the callback note;
-- from leads: the name and the summary;
+- from leads: the name, the summary, and what the caller said about the matter (wish, case, date, worry, time to ring, what was promised);
 - from campaign rows that are finished: the values that were spoken (name, amounts, dates);
 - from appointments: the name and the reason. The days are counted from the day the appointment was for, not from the day it was booked;
 - events about a call that the client's own system never took. (What is in an event is deleted anyway as soon as it has arrived.)

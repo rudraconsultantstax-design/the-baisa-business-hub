@@ -1,5 +1,36 @@
 # Changelog
 
+## v3.1.0 — Better at winning people, and at looking after them
+
+### What a caller notices
+
+- **Every sales call leads to a next step.** Until now the assistant asked about the case again and again and forgot to agree on a time. Now it asks once, answers, offers a time with two choices, and then asks for the name.
+- **"I will think about it" is taken as an answer.** It offers once to have the fee and the list sent, and does not push.
+- **"Too expensive" gets a fair answer**: that comparing is right, and one thing your facts say is included. No discount, no hurry, no bad word about others.
+- **Somebody who is upset is heard.** It says sorry for the very thing they told it and asks when the team may ring. It does not ask "what happened" when they have just said so, and promises no repair.
+- **"I have paid already" is taken down** with the day and the way it was paid, and your team is asked to check it.
+- Reminders, confirmations and feedback calls know what to do when somebody is busy, wants another day, or does not want it any more. They still sell nothing.
+- It gives no number of days that your facts do not name. The scripts for English callers had an example with "about a week" in it, and it was copied.
+
+### What your team notices
+
+- **The message about a waiting caller says more**: the name, what they want, their case, by when, what holds them back, and what was promised. For a clinic and a lender it says only that somebody waits; the reason stays in the portal.
+- **New reasons to ring somebody**: an old enquiry that is still open, papers promised for a day, an order that stopped at a failed payment, a delivery that never came, a rating of 3, a visit to be cancelled.
+- **A time that was named counts.** When somebody on a list says "tomorrow at 11", the assistant rings at 11 and not a day later to the hour. A time it cannot work out ("after lunch") goes to a person.
+- The **Leads** page and its file show the same details.
+- A call-back that was asked for on a call that ended with a booking is not listed as well.
+- Sales calls start at 10 in the morning (`SALES_WINDOW_START`).
+
+### New
+
+- **"The first step is free"**: a tick box under **What it knows** for a first call, a check-up, a site visit or a demo class. Only when it is ticked does the assistant say so.
+
+### After the update
+
+1. Press **Update assistants** for every client.
+2. Look at **What it knows** and tick the box if the first step really is free. Write "plus GST" beside each price if it is added.
+3. Tell clients who run reminder lists that people who name a time of their own now land on the list of calls to follow up.
+
 ## v3.0.0 — Sounds like a person, looks like a product
 
 ### The assistant on the phone

@@ -82,7 +82,7 @@ export async function sendToAssistants(clientId, opts) {
 
 // A client may maintain its own business facts (hours, FAQs, services) — nothing commercial.
 tenantApi.patch('/me/profile', wrap(async (req, res) => {
-  const allowed = ['businessName', 'persona', 'language', 'city', 'address', 'hours', 'website', 'escalationPhone', 'services', 'faqs', 'policy', 'voice', 'prices', 'documents', 'languages', 'bookingLink', 'transferPhone', 'transferHours'];
+  const allowed = ['businessName', 'persona', 'language', 'city', 'address', 'hours', 'website', 'escalationPhone', 'services', 'faqs', 'policy', 'voice', 'prices', 'documents', 'languages', 'bookingLink', 'transferPhone', 'transferHours', 'firstFree'];
   const profile = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => allowed.includes(k)));
   const c = await updateClient(req.client.id, { profile }, req.actor);
   // The assistants say what the profile says, so a saved change is sent to the voice engine straight away, without

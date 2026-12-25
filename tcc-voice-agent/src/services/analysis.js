@@ -88,14 +88,28 @@ const say = (v) => String(v).replace(/\s+/g, ' ').trim().slice(0, 100);
 const NOTHING = /^(?:none|nothing|no|nil|n\/?a|null|not? (?:said|given|promised)|-)\.?$/i;
 export const told = (v) => given(v) && !NOTHING.test(String(v).trim());
 const denied = (v) => /^(?:false|no)$/i.test(String(v ?? '').trim());
+// Sales calls: who said that the matter is still open, and named no time, is the lead the call was paid for.
+const SEEKS = ['lead_qualify', 'reactivation'];
+export const STILL_INTERESTED = 'Still interested, no time agreed: please ring them';
+const PLAIN_TOMORROW = /^(?:(?:call |ring )?(?:me )?(?:back )?tomorrow|kal|कल|next day|agle din)\W*$/i;
+/** "Ring me this evening": a time the dialer does not keep by itself. A plain "tomorrow" it does. */
+export const namedTime = (v) => told(v) && !PLAIN_TOMORROW.test(String(v).trim());
 const NOT_CONFIRMED = { appointment: 'Did not confirm the appointment: may not be coming', site_visit: 'Did not confirm the visit: may not be coming', cod_confirm: 'Did not confirm the order' };
 function toDo(f, agentKey, outcome) {
   const cancel = truthy(f.wants_cancel) || (agentKey === 'cod_confirm' && !truthy(f.order_confirmed) && told(f.cancel_reason));
   const time = told(f.preferred_time) ? ` (${say(f.preferred_time)})` : '';
   const open = NOT_CONFIRMED[agentKey] && !cancel && outcome !== 'callback' && !given(f.new_preferred_time) && denied(agentKey === 'cod_confirm' ? f.order_confirmed : f.confirmed);
+  const thing = agentKey === 'appointment' ? 'appointment' : agentKey === 'site_visit' ? 'visit' : 'order';
+  const noted = told(f.note) ? say(f.note) : '';
   return [
     open ? NOT_CONFIRMED[agentKey] : null,
-    cancel ? `Wants to cancel the order${told(f.cancel_reason) ? ` (${say(f.cancel_reason)})` : ''}` : null,
+    cancel ? `Wants to cancel the ${thing}${told(f.cancel_reason) ? ` (${say(f.cancel_reason)})` : ''}` : null,
+    outcome === 'already_paid' && ['payment_reminder', 'emi_reminder'].includes(agentKey) ? `Says it is paid already${noted ? ` (${noted})` : ''}: check, and take it off the reminders` : null,
+    agentKey === 'feedback' && Number(f.rating) === 3 && told(f.comment) ? `Not fully happy, 3 of 5 (${say(f.comment)})` : null,
+    agentKey === 'cart_recovery' && told(f.blocker) && outcome !== 'not_interested' ? `Stopped at the order (${say(f.blocker)})` : null,
+    agentKey === 'ndr_resolution' && noted ? `About the failed delivery: ${noted}` : null,
+    told(f.ready_by) ? `Documents promised by ${say(f.ready_by)}` : null,
+    SEEKS.includes(agentKey) && outcome === 'enquiry' && (truthy(f.still_interested) || truthy(f.interest_confirmed)) && ![f.callback_time, f.preferred_time, f.to_send].some(told) && !/think|sochkar|soch kar|सोच/i.test(String(f.objection || '')) ? STILL_INTERESTED : null,
     !cancel && told(f.redelivery_day) ? `Wants the delivery on another day (${say(f.redelivery_day)})` : null,
     !cancel && told(f.corrected_address) ? `Gave another address (${say(f.corrected_address)})` : null,
     truthy(f.wants_booking) || time ? `Wants an appointment${time}` : null,
@@ -134,8 +148,9 @@ export function analyzeCall({ transcript = '', extracted = null, summary = null,
   if (!(rating >= 1 && rating <= 5)) rating = agentKey === 'feedback' ? spokenRating(u) : null;
 
   const temp = String(f.lead_temperature || '').toLowerCase();
+  const keen = truthy(f.still_interested) || truthy(f.interest_confirmed) || truthy(f.wants_link);
   let score = temp.includes('hot') ? 85 : temp.includes('warm') ? 55 : temp.includes('cold') ? 20
-    : RE.cold.test(u) ? 15 : RE.hot.test(asked) ? 80 : RE.warm.test(u) ? 55 : 45;
+    : RE.cold.test(u) ? 15 : RE.hot.test(asked) ? 80 : RE.warm.test(u) || keen ? 55 : 45;
   if (optOut) score = 0;
 
   // What the customer said decides the outcome. How long the call lasted only matters when nothing they said does:
@@ -172,7 +187,7 @@ export function analyzeCall({ transcript = '', extracted = null, summary = null,
   if (outcome === 'confirmed' && jobs.some((j) => /^(?:Wants to cancel|Did not confirm)/.test(j))) outcome = 'needs_human'; // nothing was confirmed
   // Somebody has to ring this person back ...
   const callBack = !optOut && (needsHuman || score >= 70 || lowRating || wantsCallAt);
-  const callbackReason = !callBack ? null : askedForPerson ? 'Asked for a person' : newTime ? `Asked for a new time (${newTime.slice(0, 60)})`
+  const callbackReason = !callBack ? null : truthy(f.dispute) ? 'Says the bill is wrong' : truthy(f.hardship_or_dispute) ? 'Cannot pay now, or says the amount is wrong' : askedForPerson ? 'Asked for a person' : newTime ? `Asked for a new time (${newTime.slice(0, 60)})`
     : lowRating ? `Low rating (${rating} of 5)` : score >= 70 ? 'Hot lead' : callbackTime ? `Asked for a call back (${callbackTime.slice(0, 60)})` : 'Asked for a call back';
   // ... or somebody has to look at the call: a data request (also from someone who opted out), a possible "stop".
   const reasons = [
@@ -208,9 +223,9 @@ export function afterBooking(a) {
   // On a call about an appointment the person has already, a new time leaves the old one standing: it was made elsewhere,
   // the assistant cannot take it out, and has just said that the team does.
   const why = a.callbackReason || '', moved = /^Asked for a new time/.test(why);
-  const stays = moved ? 'Moved to a new time: take out the old appointment' : /^Low rating/.test(why) || (/^Asked for a person/.test(why) && !a.bookingIsEnough) ? why : null;
+  const stays = moved ? 'Moved to a new time: take out the old appointment' : /^Low rating/.test(why) || (/^(?:Asked for a person|Says the bill|Cannot pay)/.test(why) && !a.bookingIsEnough) ? why : null;
   const toDo = (a.toDo || []).filter((j) => !j.startsWith('Wants an appointment')); // that one is done
   const reasons = [a.dataRequest && (a.dataRequest === 'erase' ? ERASE : ACCESS), a.optOutUnsure && (a.optOutUnsure === 'stop' ? MAY_STOP : NOT_THEN), stays, ...toDo].filter(Boolean);
-  return { ...a, toDo, outcome: 'booked', needsHuman: moved || !!(stays && /person/.test(stays)) || !!a.optOutUnsure || !!a.dataRequest, callbackReason: stays, escalate: reasons.length > 0, escalateReason: reasons.join('; ') || null,
+  return { ...a, toDo, outcome: 'booked', needsHuman: moved || !!(stays && /person|Says the bill|Cannot pay/.test(stays)) || !!a.optOutUnsure || !!a.dataRequest, callbackReason: stays, escalate: reasons.length > 0, escalateReason: reasons.join('; ') || null,
     followUpKind: !reasons.length ? null : stays ? 'callback' : a.optOutUnsure ? 'check' : a.dataRequest ? 'data_request' : 'to_do' };
 }

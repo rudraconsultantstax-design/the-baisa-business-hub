@@ -53,6 +53,7 @@ A key is shown once when it is created. Replacing it (`POST /api/admin/clients/:
 | `policy` | One text on policies | 1,000 characters |
 | `languages` | Languages the team speaks, a list. The assistant itself speaks Hindi and English and offers a call back for the others | 8, each 30 characters |
 | `bookingLink` | The web address of an online booking page. The assistant never reads it out; it offers to have the link sent | 300 characters |
+| `firstFree` | `true` when the first step costs nothing: the first call with an expert (tax firm), the first check-up (clinic), a visit to the site (property) or the demo class (institute). The assistant then says so when it offers that step. Other trades have no such step, and the value changes nothing there | `true` or `false` |
 | `escalationPhone` | The number for a call back by a person | 20 characters |
 | `transferPhone`, `transferHours` | The person a call is handed over to while it is running, and when. An Indian number only; empty turns it off. Without `transferHours` the opening hours count. Works on Bolna only, when the caller asks for a person or it is an emergency | `transferHours` 160 characters |
 
@@ -163,7 +164,7 @@ The calling rules are checked before the blanks, so a call with a missing blank 
 | `GET /calls/:engine/:callId/recording` | The sound of the call. `recordingUrl` is this address, here and in the events, so it needs the same key as every other request. The service fetches the sound from the voice engine at that moment, stores nothing of it, and notes in the activity log who listened. `404` when there is no recording, or the call is past the retention period or erased; `502` when the voice engine could not hand it out just now |
 | `GET /followups?limit=100&offset=0&q=` | Calls to follow up: `{ ok, followups, total }`. `limit` up to 500. Each call has `followUpKind` and `followUpReason` (below) |
 | `POST /calls/:engine/:callId/followup` | Mark one as handled. Optional `{"note": "…"}`. A second mark is refused with `409` and changes nothing, also when two people mark at the same moment |
-| `GET /leads?limit=100&offset=0&q=&temperature=` | Leads captured on calls: `{ ok, leads, total }`. `limit` up to 500. `temperature`: `hot`, `warm` or `cold` |
+| `GET /leads?limit=100&offset=0&q=&temperature=` | Leads captured on calls: `{ ok, leads, total }`. Besides `name`, `number`, `summary` and `temperature` a lead has what the caller said, as far as it came up: `intent` (what they want), `details` (their case), `neededBy`, `objection` (what holds them back), `callbackTime` and `promised` (what is to be sent on WhatsApp). For a clinic or a lender these stay empty. `limit` up to 500. `temperature`: `hot`, `warm` or `cold` |
 | `POST /downloads` `{what, rows}` | Notes in the activity log that a list was saved to a file. `what` is `calls`, `leads`, `followups` or `bookings`, `rows` a whole number up to 5,000. It sends no file: **Download for Excel** in the portal and the console makes one in the browser from the lists above, with at most 5,000 rows, and calls this |
 | `GET /usage?month=2026-07` | Calls, seconds and minutes, by assistant and direction |
 

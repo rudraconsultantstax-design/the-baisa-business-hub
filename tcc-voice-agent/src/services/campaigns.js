@@ -145,7 +145,10 @@ function scheduleRetry(camp, contact, reason, now) {
 const NO_CREDIT = 'The voice service has no credit left, so calls do not go through.';
 // Called by the webhook processor when a campaign call ends or fails to connect. A report applies only to
 // the call it is about: `callId` (and `attempt`, for the moment before the engine has answered with an id).
-export async function onCallResult({ contactId, callId = null, attempt = null, kind, outcome = null, reason = null, noCredit = false, now = new Date() }) {
+// `callAt`: the time the customer named ("this evening", "kal 11 baje"), when it was understood: they are rung then, not a
+// day later. `byPerson`: they named one that was not understood, so a person of the team keeps it: the contact is settled,
+// and the call goes on the follow-up list (services/events.js).
+export async function onCallResult({ contactId, callId = null, attempt = null, kind, outcome = null, reason = null, noCredit = false, byPerson = false, callAt = null, now = new Date() }) {
   const contact = await db.get('campaign_contacts', contactId);
   if (!contact) return null;
   const camp = await db.get('campaigns', contact.campaignId);
@@ -170,8 +173,8 @@ export async function onCallResult({ contactId, callId = null, attempt = null, k
     if (outcome === 'no_response') patch = contact.earlier ? settled(contact.earlier.outcome) : scheduleRetry(camp, contact, 'no_response', now);
     else if (outcome === 'callback') {
       // "Abhi busy hoon, kal call karna": ring again the next day, if the campaign still has an attempt left.
-      const again = scheduleRetry(camp, contact, 'callback_requested', now);
-      patch = again.status === 'retry' ? { ...again, nextAt: new Date(now.getTime() + CALLBACK_HOURS * 3600000).toISOString() } : settled(outcome);
+      const again = byPerson ? {} : scheduleRetry(camp, contact, 'callback_requested', now);
+      patch = again.status === 'retry' ? { ...again, nextAt: (callAt || new Date(now.getTime() + CALLBACK_HOURS * 3600000)).toISOString() } : settled(outcome);
     } else patch = settled(outcome);
   } else {
     if (contact.status !== 'calling') return null; // a failure status never reopens or rewrites a result

@@ -339,7 +339,7 @@ test('assistants that book get the time for it, and no rules against it', async 
     const on = buildAgentSpec(c.client, k), was = buildAgentSpec(off, k); assert.equal(on.terminate, 240, k); assert.ok(was.terminate <= 120); assert.match(was.systemPrompt, /under \d+ seconds/i); const note = /NOTE: .*/.exec(on.systemPrompt)[0]; assert.doesNotMatch(note, /under \d+|\.\.| \./i, note);
     assert.match(on.systemPrompt, /A time that find_free_times gave you is always allowed/); assert.doesNotMatch(was.systemPrompt, /find_free_times/); assert.ok(on.extract.includes('needs_human'));
   }
-  assert.equal(buildAgentSpec(c.client, 'receptionist').terminate, 300); assert.match(buildAgentSpec(c.client, 'receptionist').systemPrompt, /\(4\) if nothing was booked, say what the team does next/); assert.equal(buildAgentSpec(c.client, 'feedback').terminate, 90); assert.ok(!buildAgentSpec(off, 'lead_qualify').extract.includes('needs_human'));
+  assert.equal(buildAgentSpec(c.client, 'receptionist').terminate, 300); assert.match(buildAgentSpec(c.client, 'receptionist').systemPrompt, /\(4\) if nothing was booked, say what the team does next/); assert.equal(buildAgentSpec(c.client, 'feedback').terminate, 120); assert.ok(!buildAgentSpec(off, 'lead_qualify').extract.includes('needs_human'));
 });
 test('the calendar address stands in no log, and a number that wants no calls is marked in the diary', async () => {
   const c = await clinic({ week: ALWAYS }), feed = new URL(diary.feedUrl(c.client)).pathname, token = feed.split('/').at(-1), seen = [], keep = [process.stdout.write, process.stderr.write, console.log, console.error];

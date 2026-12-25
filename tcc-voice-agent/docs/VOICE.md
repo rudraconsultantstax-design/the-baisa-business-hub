@@ -59,15 +59,19 @@ These are single calls with a machine as the caller, so take them as a direction
 
 `src/verticals/talk.js` holds what every assistant shares: **HOW YOU TALK**, **HOW YOU WIN THE CALLER**, and what to say **WHEN THEY HESITATE**. `src/verticals/index.js` holds what each trade adds: what people ring about, the one question that shows the assistant knows the work, and the next step to offer.
 
-- Service calls (a reminder, a confirmation, feedback) get HOW YOU TALK only. They never sell.
+- Service calls (a reminder, a confirmation, feedback) get HOW YOU TALK and **IF THE CALL GOES ANOTHER WAY**: somebody is busy, upset, or does not want it any more. They never sell.
 - The assistant never asks for the caller's phone number. The team sees it.
 - It never invents hurry, never offers a discount and never speaks badly of anybody else.
 - It hangs up by itself: when the caller says goodbye it calls Bolna's function for that first, and says its own goodbye while the line is being closed.
 - Before it answers a question about the business it looks for the answer in the facts. What is not there, "the team will tell you".
 - It asks nothing twice. A question that was passed over is left to the team, and the assistant offers the next step.
+- **HOW YOUR REPLY ENDS** stands near the end of the script, as pairs of what is said and what follows, because the small model on the phone keeps to that and forgets rules from the middle. It leads from the question about the case to a time, and from the time to the name.
+- "I will think about it" gets one easy offer, the fee and the list on WhatsApp, and then no more pushing.
 - It answers in the language of the last sentence, English or Hindi.
 - Calls about health, a bill or a loan first ask who has picked up, and tell nobody else why they ring.
 - It says that it is an AI and that the call may be recorded in its first line. That cannot be switched off.
+
+When you change a sentence, change one at a time and try the same calls again before and after. Every example is copied word for word on real calls, so write none that is not true for every client of that trade.
 
 The client's own facts matter most. Short answers, the price with the one thing that decides it, and what is free or put right for free: that is what the assistant wins a caller with. Prices, papers and questions are under **What it knows** in the portal.
 

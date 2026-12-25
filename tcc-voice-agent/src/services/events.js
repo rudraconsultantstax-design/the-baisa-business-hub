@@ -10,7 +10,8 @@ import { ARCHETYPES, buildAgentSpec } from '../verticals/index.js';
 import { getClient, findAgentByEngineId } from './clients.js';
 import * as compliance from './compliance.js';
 import * as billing from './billing.js';
-import { analyzeCall, afterBooking, pickName, userText } from './analysis.js';
+import { analyzeCall, afterBooking, pickName, userText, told, namedTime } from './analysis.js';
+import { callbackMoment } from '../util/clock.js';
 import { claimBookings, bookedOnCall, settleBookings } from './diary.js';
 import { bookingEvents, teamNews, tellBusiness, tellOfCaller } from './booking-news.js';
 import { getEngine } from '../engines/index.js';
@@ -20,7 +21,7 @@ import { audit } from './audit.js';
 import * as zoho from '../integrations/zoho.js';
 import { sendTemplate } from '../integrations/interakt.js';
 import { notifyTeam } from '../integrations/notify.js';
-import { dataRequestAlert, optOutAlert, checkAlert, followUpAlert, isMessage } from './alerts.js';
+import { dataRequestAlert, optOutAlert, checkAlert, followUpAlert, isMessage, discreet } from './alerts.js';
 import { keepClientEvents, eventIdOf } from './outbox.js';
 import { recordingAddress } from './recordings.js';
 import { inc } from '../util/metrics.js';
@@ -41,6 +42,12 @@ export const callFacts = ({ spec, a, callId, direction, number, name, seconds, f
   callId, agent: spec.key, agentLabel: spec.label, direction, number, name: name || null, seconds, outcome: a.outcome, score: a.score, temperature: a.temperature, sentiment: a.sentiment,
   needsHuman: a.needsHuman, followUp, isLead, rating: a.rating, summary: a.summary, extracted: a.fields, recordingUrl, optOut: !!a.optOut, attempt, campaignId, consoleUrl: consoleUrl(),
 });
+
+// What closes a sale is kept with the lead: the wish, the case, by when and what holds them back stay until a newer call
+// says something else; when to ring and what was promised belong to the last call alone. A patient's or a borrower's words
+// stay in the call.
+const LEAD_FACTS = { intent: 'intent', details: 'details', neededBy: 'needed_by', objection: 'objection', callbackTime: 'callback_time', promised: 'to_send' }, OF_THIS_CALL = ['callbackTime', 'promised'];
+const leadFacts = (client, a, prev) => (discreet(client) ? {} : Object.fromEntries(Object.entries(LEAD_FACTS).map(([k, f]) => [k, told(a.fields[f]) ? String(a.fields[f]).replace(/\s+/g, ' ').trim().slice(0, 240) : (!OF_THIS_CALL.includes(k) && prev?.[k]) || null])));
 
 const ENV_TEMPLATES = { welcome: 'INTERAKT_TPL_WELCOME', payment: 'INTERAKT_TPL_PAYMENT', gst: 'INTERAKT_TPL_GST' };
 export async function whatsappFor(client, templateKey) {
@@ -199,7 +206,8 @@ async function processOne(evt, id, now) {
 
   // 4) The campaign contact gets its result before anything that talks to another service, so a slow CRM or a
   //    failed WhatsApp message can never leave a finished contact waiting to be rung again.
-  const contact = call.contactId ? await onCallResult({ contactId: call.contactId, callId: evt.callId, attempt: call.attempt, kind: 'completed', outcome: a.outcome, now }) : null;
+  const named = namedTime(a.fields.callback_time), callAt = named ? callbackMoment(a.fields.callback_time, now) : null;
+  const contact = call.contactId ? await onCallResult({ contactId: call.contactId, callId: evt.callId, attempt: call.attempt, kind: 'completed', outcome: a.outcome, byPerson: named && !callAt, callAt, now }) : null;
   // "Call me tomorrow", and the dialer will not: a single call, the last try of a campaign, a caller. Then a person has to.
   if (a.outcome === 'callback' && !a.callbackReason && contact?.status !== 'retry') {
     const time = String(a.fields.callback_time || '').slice(0, 60);
@@ -210,7 +218,7 @@ async function processOne(evt, id, now) {
   }
 
   if (booked.length) result.booked = booked.map((b) => ({ ref: b.ref, date: b.day, time: b.time }));
-  if (news.length && !steps.bookingAlert) alerts.push(['bookingAlert', await teamNews(client, news, { customer, agentKey, now, left }), { clientId, callId: evt.callId, name, summary: a.summary }]);
+  if (news.length && !steps.bookingAlert) alerts.push(['bookingAlert', await teamNews(client, news, { customer, agentKey, now, left }), { clientId, callId: evt.callId, name, ...(discreet(client) ? {} : { summary: a.summary }) }]);
 
   // A request to see or delete personal data is for a person to answer, whoever made it (also someone who opted
   // out in the same breath). The software deletes and sends nothing on the strength of a transcript.
@@ -232,7 +240,7 @@ async function processOne(evt, id, now) {
     if (makesLead(spec, a) && customer) {
       const leadId = `${clientId}:${customer}`;
       const prev = await db.get('leads', leadId);
-      lead = { clientId, number: customer, name: name || prev?.name || '', source: `voice:${agentKey}`, score: a.score, temperature: a.temperature, outcome: a.outcome, summary: a.summary, lastCallId: evt.callId, calls: (prev?.calls || 0) + (prev?.lastCallId === evt.callId ? 0 : 1), purged: false, createdAt: prev?.createdAt || now.toISOString(), at: now.toISOString() };
+      lead = { clientId, number: customer, name: name || prev?.name || '', source: `voice:${agentKey}`, score: a.score, temperature: a.temperature, outcome: a.outcome, summary: a.summary, ...leadFacts(client, a, prev), lastCallId: evt.callId, calls: (prev?.calls || 0) + (prev?.lastCallId === evt.callId ? 0 : 1), purged: false, createdAt: prev?.createdAt || now.toISOString(), at: now.toISOString() };
       await db.put('leads', leadId, lead);
       result.lead = leadId;
       if (client.crm?.type === 'zoho' && !steps.crm) {
@@ -252,10 +260,10 @@ async function processOne(evt, id, now) {
 
     // 7) Escalate hot leads / unhappy customers / requests for a human, and every message if the client wants that.
     const ring = followUpAlert({ client, customer, agentKey, a, name, message });
-    if (ring && !steps.alert) { alerts.push(['alert', ring, { clientId, callId: evt.callId, name, summary: a.summary }]); waiting = true; }
+    if (ring && !steps.alert) { alerts.push(['alert', ring, { clientId, callId: evt.callId, name, ...(discreet(client) ? {} : { summary: a.summary }) }]); waiting = true; }
     // Not a clear "stop": the number is NOT blocked, and nobody is asked to ring back. Someone listens and decides.
     if (a.optOutUnsure) {
-      if (!steps.checkAlert) alerts.push(['checkAlert', checkAlert({ client, customer, agentKey, kind: a.optOutUnsure, inCampaign: !!call.contactId }), { clientId, callId: evt.callId, name, summary: a.summary }]);
+      if (!steps.checkAlert) alerts.push(['checkAlert', checkAlert({ client, customer, agentKey, kind: a.optOutUnsure, inCampaign: !!call.contactId }), { clientId, callId: evt.callId, name, ...(discreet(client) ? {} : { summary: a.summary }) }]);
       result.optOutCheck = a.optOutUnsure;
     }
     if (a.escalate) result.escalated = true;

@@ -520,13 +520,17 @@ test('"call me tomorrow" is never forgotten: whoever will not be rung again by t
 
   // In a campaign the dialer rings again while it has a try left; after the last try a person has to.
   await db.put('campaigns', 'cb-camp', { clientId: c.id, name: 'Fees', agentKey: 'payment_reminder', status: 'running', maxAttempts: 2, retryMinutes: 60 });
-  for (const [n, attempts] of [[1, 1], [2, 2]]) {
+  for (const [n, attempts, said] of [[1, 1, 'tomorrow 11 am'], [2, 2, 'tomorrow 11 am'], [3, 1, 'after lunch'], [4, 1, 'tomorrow']]) {
     const id = `cb-camp-${n}`, to = `+91982907704${n}`;
     await db.put('campaign_contacts', `cc-${n}`, { clientId: c.id, campaignId: 'cb-camp', to, status: 'calling', attempts, callId: id });
     await db.put('calls', `bolna:${id}`, { clientId: c.id, agentKey: 'payment_reminder', engine: 'bolna', callId: id, to, direction: 'outbound', status: 'queued', contactId: `cc-${n}`, campaignId: 'cb-camp', attempt: attempts, day: '2026-08-12', month: '2026-08', at: new Date().toISOString() });
-    await one(id, to);
+    await one(id, to, { data: { callback_time: said } });
   }
-  assert.equal((await db.get('campaign_contacts', 'cc-1')).status, 'retry'); assert.equal((await db.get('calls', 'bolna:cb-camp-1')).followUp, null); assert.equal(told('+919829077041').length, 0);
+  const kept = await db.get('campaign_contacts', 'cc-1'), at = new Date(Date.parse(kept.nextAt) + 19800000); assert.equal(kept.status, 'retry');
+  assert.deepEqual([at.getUTCHours(), at.getUTCMinutes(), at.toISOString().slice(0, 10)], [11, 0, new Date(Date.now() + 19800000 + 86400000).toISOString().slice(0, 10)], 'rung at the time they named, not a day later to the hour');
+  assert.equal((await db.get('campaign_contacts', 'cc-3')).status, 'done', 'a time nobody can work out is kept by a person'); assert.match((await db.get('calls', 'bolna:cb-camp-3')).followUpReason, /Asked for a call back \(after lunch\)/);
+  assert.equal((await db.get('campaign_contacts', 'cc-4')).status, 'retry'); assert.equal((await db.get('calls', 'bolna:cb-camp-4')).followUp, null);
+  assert.equal((await db.get('calls', 'bolna:cb-camp-1')).followUp, null); assert.equal(told('+919829077041').length, 0);
   assert.equal((await db.get('campaign_contacts', 'cc-2')).status, 'done'); assert.equal((await db.get('calls', 'bolna:cb-camp-2')).followUp, 'open'); assert.equal(told('+919829077042').length, 1);
 });
 

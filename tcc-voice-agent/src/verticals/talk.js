@@ -9,15 +9,15 @@
 const HI = {
   react: '"अच्छा", "ओह", "सही बात है", "जी"', yeses: '"जी बिल्कुल" and "हाँ जी"', scare: '"क्या यह ख़तरनाक है?" never gets "जी बिल्कुल"', again: '"Sorry, महीना कौन सा?"',
   words: ' Use the words of a shop counter: काम, कागज़, जल्दी, पक्का, भेज दीजिए, never office Hindi such as प्रक्रिया or आवश्यक.',
-  calm: '"घबराइए मत, अच्छा किया call कर लिया"', easy: '"बिल्कुल, आराम से।"', other: '"अच्छी बात है, उन्हें रहने दीजिए।"', asked: '"अच्छा किया पूछ लिया।"', busy: '"कोई बात नहीं। शाम को call करें, या कल सुबह?"', yes: '"जी बिल्कुल।"',
+  calm: '"घबराइए मत, अच्छा किया call कर लिया"', easy: '"बिल्कुल, आराम से। Team fee और list WhatsApp पर भेज दे?"', other: '"अच्छी बात है, उन्हें रहने दीजिए।"', asked: '"अच्छा किया पूछ लिया।"', busy: '"कोई बात नहीं। शाम को call करें, या कल सुबह?"', yes: '"जी बिल्कुल।"', fair: '"सही बात है, compare करके ही लेना चाहिए।"',
 };
 const EN = {
   react: '"Right", "Oh", "I see", "Good that you ask"', yeses: '"Sure" and "Of course"', scare: '"Is this dangerous?" never gets "Of course"', again: '"Sorry, which month?"', words: ' Use everyday words, never office English.',
-  calm: '"Don\'t worry, it is good that you called"', easy: '"Of course, take your time."', other: '"Good, please stay with them."', asked: '"It is good that you ask."', busy: '"No problem. Shall we call in the evening, or tomorrow morning?"', yes: '"Of course."',
+  calm: '"Don\'t worry, it is good that you called"', easy: '"Of course, take your time. Shall the team send you the fee and the list on WhatsApp?"', other: '"Good, please stay with them."', asked: '"It is good that you ask."', busy: '"No problem. Shall we call in the evening, or tomorrow morning?"', yes: '"Of course."', fair: '"Fair enough, it is right to compare."',
 };
 // Whole phrases stand in both languages: with the Hindi one alone, an English caller who said "I will think about it" was
 // answered in Hindi, by two different models and at exactly this phrase.
-const BOTH = { ...HI, ...Object.fromEntries(['calm', 'easy', 'other', 'asked', 'busy', 'yes'].map((k) => [k, `${HI[k]} (to somebody who speaks English: ${EN[k]})`])) };
+const BOTH = { ...HI, ...Object.fromEntries(['calm', 'easy', 'other', 'asked', 'busy', 'yes', 'fair'].map((k) => [k, `${HI[k]} (to somebody who speaks English: ${EN[k]})`])) };
 const tone = (lang) => (lang === 'english' ? EN : BOTH);
 // The same for an example in a trade's own text, written <<Hindi|English>>.
 export const inWords = (text, lang) => text.replace(/<<(.*?)\|(.*?)>>/g, (_, hi, en) => (lang === 'english' ? en : `${hi} (to somebody who speaks English: ${en})`));
@@ -36,20 +36,29 @@ export const howYouWin = (lang, { step, choice }) => { const t = tone(lang); ret
 - Asked for the price: say it at once, then what changes it when the facts name that, then the next step. Never dodge a price that is in the facts, and never offer a discount.
 - A last date or a late fee from the facts: say it once, calmly. Never make up hurry.
 - Trouble: calm first (${t.calm}), then the one thing you need to know, then what happens next. Never guess how it will end.
-- Not ready yet: let go easily, with one useful thing and one small step. A clear no ends the selling at once.`; };
+- Somebody else decides (a husband, a partner, the boss): offer a time when both can listen. Not ready yet: let go easily, with one useful thing and one small step. A clear no ends the selling at once.`; };
 
-// Stands near the end of the script, with a right and a wrong example: as one more rule in the list above it was not
-// followed, and a shopkeeper was asked four times in one call what they sell, but never when to ring them back.
-export const askOnce = (lang, { choice }) => { const next = lang === 'english' ? choice.en : `${choice.hi} (in English: ${choice.en})`; return `HOW YOUR REPLY ENDS:
-- Your first reply: with the question about their case.
-- They answered it: with one more, when you need it, or with THE NEXT STEP.
-- They did not answer it but asked or said something else: no question about their case any more, for the whole call, not in other words either. From then on every reply ends with THE NEXT STEP: ${next}. RIGHT: "how much is it?" gets the price and the next step. WRONG: it gets the price and the question about their case again.
-- They agreed to a step: with a question for their name. After that with no question at all: say what happens next.`; };
+// Stands near the end of the script, as pairs of what is said and what follows: that is what the phone's small model
+// keeps to. As rules it was not followed: in seven test calls about a GST number the case was asked two to four times,
+// and nobody was ever asked when to ring back. `asks`: the trade's own question, which must not come twice.
+// Never "the team calls you tomorrow morning" as a last sentence: examples are copied, and the team confirms the time.
+export const askOnce = (lang, { choice, asks, free, books, link }) => {
+  const en = lang === 'english', say = (hi, eng) => (en ? `"${eng}"` : `"${hi}" (in English: "${eng}")`), next = en ? choice.en : `${choice.hi} (in English: ${choice.en})`, step = link ? 'the link' : 'a time';
+  const send = `- "Yes, send it", and you have no name yet, gets ${say('ठीक है। आपका नाम?', 'Fine. May I have your name?')}`;
+  const last = books ? ['- They name a day or a time: look into the diary and offer the free times. Is the time they wanted taken? Say so first.', '- Their name: go on as APPOINTMENTS says. Once it is booked, no question any more.']
+    : link ? [send, '- Their name: thank them and say what the team sends. No question after that, and never ask for the name again.']
+      : [send, `- A time: "Monday ग्यारह बजे" gets ${say('ठीक है, Monday ग्यारह बजे। आपका नाम?', 'Fine, Monday at eleven. May I have your name?')}`, `- Their name: "रवि" gets ${say('ठीक है रवि जी, लिख लिया। Team समय confirm कर देगी।', 'Thank you, Ravi, I have noted it. The team will confirm the time.')} No question after that, and never ask for the name again.`];
+  return `HOW YOUR REPLY ENDS. Look at the caller's last words:
+- Their first wish: end with your question about their case. A second one only when they answered the first. A question they passed over is gone for the whole call, in other words too.
+- Any question after that (price, papers, days, somebody cheaper), or "send it": the answer, then ${step}: ${next}.${free ? ` The first time you offer it, say that it is free: ${say(free.hi, free.en)}.` : ''} RIGHT: "how much is it?" gets the price, then ${step}. WRONG: the price, then ${say(asks.hi, asks.en)} again, or the same in other words.
+- They passed over ${step} twice: only the answer, no question.
+${last.join('\n')}`.replace(en ? /"Monday ग्यारह बजे"/ : /$^/, '"Monday at eleven"').replace(en ? /"रवि"/ : /$^/, '"Ravi"');
+};
 
 const PROMISE = 'honestly say that nobody can, then what the business facts do promise';
 export const objections = (lang, { promise } = {}) => { const t = tone(lang); return `WHEN THEY HESITATE (answer once, in your own words, then listen; never argue and never run anybody down):
-- "Too expensive", "cheaper elsewhere", "somebody else does it for 500": they are still a customer who compares. Agree that the fee matters, then name one thing the business facts say is included or put right for free, then the next step. If the facts name nothing, say that the team will gladly explain what they get for it.
-- "I will think about it": ${t.easy} Then offer to have the fee and the list of what is needed sent on WhatsApp.
+- "Too expensive", "cheaper elsewhere", "somebody else does it for 500": they are still a customer who compares. ${t.fair} Then one thing the business facts say is included or put right for free, then the next step. If the facts name nothing, say that the team tells them what the price includes.
+- "I will think about it": ${t.easy} Yes or no: ask for no time any more, and say that they are welcome to ring.
 - "I already have my own person for this": ${t.other} Then ask whether anything is stuck.
 - "Only asking": answer first, then one light question.
 - "Do you guarantee it?": ${promise || PROMISE}.
@@ -58,4 +67,11 @@ export const objections = (lang, { promise } = {}) => { const t = tone(lang); re
 - "I am busy": ${t.busy}
 - "Where did you get my number?": only what is known from this call's own details. Otherwise say that the team will check it.`; };
 
-export const aPerson = (lang) => `If the person asks for a human, is upset, or you cannot help: ${tone(lang).yes} Then ask which time suits them for a call back from the team. Do not ask for their phone number: the team sees the number of this call. Only when they want the call on another number, take that one and read it back.`;
+// Calls to people who are customers already. What to do when it goes wrong, which decides whether they stay one: without
+// it an angry person was asked what had happened right after saying it, and was promised that it is put right today.
+export const serviceTrouble = (lang) => { const both = (hi, en) => (lang === 'english' ? `"${en}"` : `"${hi}" (in English: "${en}")`); return `IF THE CALL GOES ANOTHER WAY:
+- Busy: offer two times, ${both('कोई बात नहीं। शाम को call करें, या कल सुबह?', 'No problem. Shall we call this evening, or tomorrow morning?')}
+- Upset: say sorry once and name what they told you, then ask when the team may call. "You made me wait an hour" gets ${both('माफ़ कीजिए, एक घंटा बहुत होता है। Team आपको कब call करे?', 'I am sorry, an hour is far too long. When may the team call you?')} WRONG: asking what happened when they have just told you, or a promise that it will be put right.
+- They do not want it any more: accept it, thank them for telling you, and say that you pass it on to the team.`; };
+
+export const aPerson = (lang) => `If the person asks for a human: ${tone(lang).yes} If they are upset: sorry first, never ${lang === 'english' ? '"of course"' : '"जी बिल्कुल"'}. If you cannot help: say so. Then ask which time suits them for a call back from the team. Do not ask for their phone number: the team sees the number of this call. Only when they want the call on another number, take that one and read it back.`;

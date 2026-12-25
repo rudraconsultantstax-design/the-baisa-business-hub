@@ -261,7 +261,7 @@ test('practice finish: the assistant\'s own questions are answered and the real 
   assert.equal(said['Does a person from the team have to call back?'], 'Yes');
   assert.ok(j.answers.some((x) => x.value === 'Suresh') && !JSON.stringify(j.answers).includes('made_up'));
   const detail = (what) => j.effects.filter((e) => e.on && e.what === what).map((e) => e.detail).join(' | ');
-  assert.equal(detail('Message to the team'), callbackAlert({ client: c, customer: '+919812345678', agentKey: 'receptionist', reason: a.callbackReason }), 'the exact text of the alert');
+  assert.equal(detail('Message to the team'), callbackAlert({ client: c, customer: '+919812345678', agentKey: 'receptionist', reason: a.callbackReason, a, name: 'Suresh' }), 'the exact text of the alert');
   assert.match(detail('Follow-up list'), new RegExp(a.escalateReason)); assert.match(detail('Lead'), /Suresh.*hot/);
   assert.match(j.effects.find((e) => e.what === 'WhatsApp message').detail, /not set up/i);
   assert.match(j.effects.find((e) => /software/.test(e.what)).detail, /no address/i);

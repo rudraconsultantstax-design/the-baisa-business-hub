@@ -76,3 +76,34 @@ export function readTime(text, open = []) {
 }
 export const partOfDay = (text) => { const s = String(text ?? '').toLowerCase(); return /morning|subah|savere|सुबह/.test(s) ? 'morning' : /afternoon|dopahar|dopeher|दोपहर/.test(s) ? 'afternoon' : /evening|night|shaam|sham\b|raat|शाम|रात/.test(s) ? 'evening' : null; };
 export const PARTS = { morning: [0, 720], afternoon: [720, 1020], evening: [1020, 1440] };
+
+// ---- when somebody wants to be rung again, in their own words ----
+const COUNT = { ek: 1, one: 1, an: 1, a: 1, do: 2, two: 2, teen: 3, three: 3, chaar: 4, char: 4, four: 4, paanch: 5, panch: 5, five: 5, chhah: 6, chhe: 6, che: 6, chah: 6, six: 6, saat: 7, sat: 7, seven: 7, aath: 8, ath: 8, eight: 8, nau: 9, nine: 9, das: 10, ten: 10, gyarah: 11, gyaarah: 11, eleven: 11, barah: 12, baarah: 12, twelve: 12, pandrah: 15, fifteen: 15, bees: 20, twenty: 20, tees: 30, thirty: 30 };
+const HI_COUNT = { एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, पाँच: 5, छह: 6, छः: 6, छे: 6, सात: 7, आठ: 8, नौ: 9, दस: 10, ग्यारह: 11, बारह: 12, पंद्रह: 15, पन्द्रह: 15, बीस: 20, तीस: 30 };
+const USUAL = { morning: 660, afternoon: 870, evening: 1080 }; // "in the evening" is six
+/** "this evening", "kal subah 11 baje", "after 6 pm", "in half an hour" -> the moment meant, or null when it is not clear. */
+export function callbackMoment(text, now = new Date()) {
+  const raw = digits(String(text ?? '')).toLowerCase().replace(/[^\p{L}\p{M}\d:. ]/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (!raw || /\b(?:before|pehle|not|never|any ?time|whenever|kabhi bhi)\b|पहले|कभी भी/.test(raw)) return null;
+  const s = raw.split(' ').map((w) => HI_COUNT[w] ?? w).join(' '), later = (min) => new Date(now.getTime() + min * 60000);
+  const n = (w) => (w === undefined ? 1 : /^\d+$/.test(w) ? Number(w) : COUNT[w]);
+  if (/\bhalf an hour\b|aadh[ae] ghant|आध[ाे] घंट/.test(s)) return later(30);
+  let m = /(?:^|\s)(\d{1,3}|[a-z]+)\s*(minutes?|mins?|मिनट|hours?|hrs?|ghant[ae]|घंट[ाे]|घण्ट[ाे])(?=\s|$)/.exec(s);
+  if (m && n(m[1])) { const min = n(m[1]) * (/^m|मिनट/.test(m[2]) ? 1 : 60); return min <= 720 ? later(min) : null; }
+  const today = dayOf(now), words = s.split(' ');
+  m = /(?:^|\s)(\d{1,2}|[a-z]+) (?:days?|din|दिन)(?=\s|$)/.exec(s);
+  if (m && n(m[1])) return n(m[1]) < 14 ? momentOf(addDays(today, n(m[1])), USUAL[partOfDay(s)] ?? USUAL.morning) : null;
+  // The day: a word for it, a weekday, or a date. What names the day is taken out before the hour is read.
+  let day = /\b(?:day after tomorrow|parso|parson)\b|परसों/.test(s) ? addDays(today, 2) : /\b(?:tomorrow|kal)\b|कल/.test(s) ? addDays(today, 1) : /\b(?:today|aaj|tonight)\b|आज/.test(s) ? today : null;
+  const date = /\b(\d{1,2}) ([a-z]+)(?: (\d{4}))?\b|\b([a-z]+) (\d{1,2})(?: (\d{4}))?\b/g; let rest = s;
+  for (const x of s.matchAll(date)) { const mo = x[2] || x[4]; if (MONTH_NO[mo]) { day = readDay(`${x[1] || x[5]} ${mo}${x[3] || x[6] ? ` ${x[3] || x[6]}` : ''}`, now); rest = rest.replace(x[0], ' '); break; } }
+  rest = rest.replace(/\b\d{4}\b/g, ' ');
+  const wd = words.map((w) => DAY_NO[w] ?? DAY_NO[{ सोमवार: 'somvar', मंगलवार: 'mangalvar', बुधवार: 'budhvar', गुरुवार: 'guruvar', शुक्रवार: 'shukravar', शनिवार: 'shanivar', रविवार: 'ravivar' }[w]]).find((x) => x !== undefined);
+  if (!day && wd !== undefined) day = addDays(today, (wd - placeInWeek(today) + 7) % 7 || 7);
+  const spoken = rest.split(' ').map((w) => (COUNT[w] && !/^(?:a|an|do)$/.test(w) ? COUNT[w] : w)).join(' ').replace(/(\d) (\d{2}) (?=am|pm)/, '$1:$2 ');
+  const part = partOfDay(s), clock = readTime(spoken.replace(/(\d)\s*(?:बजे|baje|bje|o clock)/g, '$1'), [[540, 1260]]), minute = clock ?? (part ? USUAL[part] : null);
+  if (minute === null && !day) return null;
+  const at = (d) => momentOf(d, minute ?? USUAL.morning), soon = now.getTime() + 5 * 60000;
+  const when = day ? at(day) : at(today).getTime() > soon ? at(today) : at(addDays(today, 1)); // an hour that is over today is meant for tomorrow
+  return when.getTime() > soon && when.getTime() < now.getTime() + 14 * DAY ? when : null;
+}

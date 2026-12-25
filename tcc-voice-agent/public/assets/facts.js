@@ -55,6 +55,8 @@ const listField = (label, editor, hint) => h('div', { class: 'field' }, h('span'
 // The voice each trade's assistant has when nothing else is chosen (src/verticals: voice). It decides how the assistant
 // speaks of itself, "bol raha hoon" or "bol rahi hoon", whatever its name is.
 export const USUAL_VOICE = { ca_tax: 'male', clinic: 'female', real_estate: 'female', nbfc: 'male', ecommerce: 'female', education: 'male' };
+// What a trade can offer for nothing as the first step (src/verticals: free). Ticked, the assistant says so when it offers it.
+export const FREE_STEP = { ca_tax: 'The first call with an expert is free', clinic: 'The first check-up is free', real_estate: 'A visit to the site is free', education: 'The demo class is free' };
 const A_VOICE = { female: 'a woman\'s', male: 'a man\'s' }, agreed = new Set(); // names that were kept with the other voice: nobody is asked twice, nor about what was saved like that before
 
 // True when the name of the assistant goes with its voice (`has`: a man's or a woman's; `at`: what stands in the list).
@@ -81,12 +83,14 @@ export function moreFacts(p, { voices = [], fixedVoice = null, sharedVoice = fal
     prices: rowEditor({ rows: p.prices || [], more: 'Add a price', empty: 'No prices yet. When a caller asks what something costs, the assistant says that your team will confirm it.', cols: [{ key: 'item', label: 'What', must: true, hint: 'Consultation' }, { key: 'price', label: 'Price', must: true, hint: '₹500' }, { key: 'note', label: 'Note', hint: 'one visit' }] }),
     documents: rowEditor({ rows: p.documents || [], more: 'Add documents', empty: 'Nothing yet.', cols: [{ key: 'for', label: 'For which service', must: true, hint: 'Registration' }, { key: 'list', label: 'Documents', must: true, hint: 'PAN, Aadhaar, one photo' }] }),
     booking: input({ value: p.bookingLink || '', placeholder: 'https://', inputmode: 'url' }), phone: input({ value: p.transferPhone || '', type: 'tel' }), hours: input({ value: p.transferHours || '', placeholder: 'Mon-Fri 10am-6pm' }),
+    free: FREE_STEP[vertical] ? input({ type: 'checkbox', checked: p.firstFree === true }) : null,
   };
   return {
     voice: h('div', { class: 'two' },
       field('Voice', f.voice, fixedVoice ? `One voice ("${fixedVoice}") is set for every client in the server settings, so this choice is not used.` : sharedVoice ? 'All businesses on this service share one voice at the moment, so this does not change the voice callers hear.' : 'The assistant speaks of itself as a man or a woman to match.'),
       field('Languages your team speaks', f.languages, 'The assistant itself speaks Hindi and English. For another language it offers a call back.')),
     lists: [
+      f.free && h('div', { class: 'field' }, h('label', { class: 'check' }, f.free, h('span', { text: FREE_STEP[vertical] })), h('span', { class: 'hint', text: 'Tick this only if it is really so. The assistant then tells callers, and that gives many of them a reason to agree on a time.' })),
       listField('Prices', f.prices, 'A price is said only when a caller asks, always with its note, and the assistant adds that the final fee is confirmed in writing.'),
       listField('Documents to bring', f.documents, 'What a customer should have ready, for each service.'),
       field('Booking link', f.booking, 'A page where customers choose a time themselves. The assistant offers to have it sent on WhatsApp; it never reads the address out.'),
@@ -104,7 +108,7 @@ export function moreFacts(p, { voices = [], fixedVoice = null, sharedVoice = fal
     read() {
       const prices = f.prices.read(); if (!prices) return null;
       const documents = f.documents.read(); if (!documents) return null;
-      return { voice: f.voice.value, languages: f.languages.value.split(',').map((x) => x.trim()).filter(Boolean), prices, documents, bookingLink: f.booking.value.trim(), transferPhone: f.phone.value.trim(), transferHours: f.hours.value.trim() };
+      return { voice: f.voice.value, languages: f.languages.value.split(',').map((x) => x.trim()).filter(Boolean), prices, documents, bookingLink: f.booking.value.trim(), transferPhone: f.phone.value.trim(), transferHours: f.hours.value.trim(), ...(f.free ? { firstFree: f.free.checked } : {}) };
     },
   };
 }
