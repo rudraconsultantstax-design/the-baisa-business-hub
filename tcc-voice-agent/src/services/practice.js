@@ -246,7 +246,7 @@ const inWords = (q, v) => {
 const hostOf = (url) => { try { return new URL(url).host; } catch { return 'the address on record'; } }; // the rest of the address can hold a secret
 
 // Whether a message to the team can reach anybody at all.
-const teamReached = () => channelsOn().length > 0;
+const teamReached = (client) => channelsOn().some(key => key !== 'whatsapp' || client.id !== 'tcc');
 
 // What a real call would have led to, step by step as services/events.js does it. `on` is false for a step that
 // would do nothing, with the reason: "not set up" is worth knowing before the first real call.
@@ -257,15 +257,16 @@ async function effectsOf({ client, isAdmin, spec, a, customer, name, alerts, mes
   if (a.optOut) add('Do-not-call list', true, `${capital(who)} goes on the do-not-call list at once. No assistant of ${client.name} rings it again, and no lead or WhatsApp message follows.`);
   if (alerts.length) {
     for (const text of alerts) add('Message to the team', true, text);
-    if (!teamReached()) add('Message to the team', false, `As things are, nobody would get it: no way to reach the team is set up yet. ${isAdmin ? 'Add Slack, WhatsApp, Telegram or an address of your own in the server settings.' : 'Please ask us to set one up.'}`);
+    if (!teamReached(client)) add('Message to the team', false, `As things are, nobody would get it: no way to reach the team is set up yet. ${isAdmin ? 'Add Slack, WhatsApp, Telegram or an address of your own in the server settings.' : 'Please ask us to set one up.'}`);
   } else add('Message to the team', false, 'None. The team is told straight away about hot leads, unhappy callers, people who ask for a person or a certain time, and people who want no more calls.');
   if (a.escalate || message) add('Follow-up list', true, `The call stays on the follow-up list until somebody marks it as handled. Reason: ${a.escalateReason || 'Message taken'}.`);
-  if (a.outcome === 'callback' && !a.callbackReason) add('Another call', true, 'In a campaign the assistant rings again the next day, if it has a try left. After a single call, or after the last try, the team is told instead, and the call stays on the follow-up list.');
+  if (a.outcome === 'callback' && !a.callbackReason && !(client.id === 'tcc' && a.optOutUnsure)) add('Another call', true, 'In a campaign the assistant rings again the next day, if it has a try left. After a single call, or after the last try, the team is told instead, and the call stays on the follow-up list.');
   if (!a.optOut) {
-    if (makesLead(spec, a)) add('Lead', true, `${name || 'The person'} is saved under Leads: ${a.temperature}, score ${a.score} of 100.${client.crm?.type === 'zoho' ? ' The lead is also written to Zoho CRM, when that is connected.' : ''}`);
+    if (makesLead(spec, a)) add('Lead', true, `${name || 'The person'} is saved under Leads: ${a.temperature}, score ${a.score} of 100.${client.id !== 'tcc' && client.crm?.type === 'zoho' ? ' The lead is also written to Zoho CRM, when that is connected.' : ''}`);
     if (spec.template) {
       const tpl = await whatsappFor(client, spec.template), on = !!(tpl && (tpl.apiKey || cfg.interaktKey)); // without a key nothing goes out
-      add('WhatsApp message', on, on ? `The approved WhatsApp message "${tpl.name}" goes to ${who}.` : 'Not set up yet, so none is sent, even where the assistant promises one. It needs an approved WhatsApp template and the key of the WhatsApp service (Interakt).');
+      if (client.id === 'tcc') add('WhatsApp message', false, 'TCC uses Meta through n8n. No direct WhatsApp message is sent by this agent. Check the Meta receipt for delivery.');
+      else add('WhatsApp message', on, on ? `The approved WhatsApp message "${tpl.name}" goes to ${who}.` : 'Not set up yet, so none is sent, even where the assistant promises one. It needs an approved WhatsApp template and the key of the WhatsApp service (Interakt).');
     }
   }
   add('The business\'s own software', !!client.webhookUrl, client.webhookUrl

@@ -39,6 +39,9 @@ export const callbackAlert = ({ client, customer, agentKey, reason, a = null, na
 };
 
 export const checkAlert = ({ client, customer, agentKey, kind, inCampaign }) =>
+  client?.id === 'tcc'
+    ? `TCC | HOLD · ${kind === 'stop' ? 'Possible do-not-call request' : 'Calling hours need review'} ${onA(agentKey)}\nNo calls or messages until reviewed.\nTeam lead · Check the call in the voice console. ${kind === 'stop' ? 'If confirmed, add to do-not-call.' : 'Record the permitted hours.'} No automatic block applied.`
+    :
   `${client.name}: please check the call with ${customer || WHO_CALLED}. ${kind === 'stop' ? 'They may have asked not to be called again' : 'They asked not to be called at certain times'}. The number was not blocked${inCampaign ? ', and the campaign will not ring them again by itself' : ''}. Listen to the call; if they want no more calls, add the number to the do-not-call list. ${onA(agentKey)}`;
 
 // A message taken on an incoming call, with what is needed to ring back: who, what they want, and when.
@@ -54,6 +57,8 @@ export function messageAlert({ client, customer, agentKey, a, name = '' }) {
 // With a number for handing calls over, the caller may have been put through already: the engine does not say so.
 const maybeConnected = (client, a) => (client.profile?.transferPhone && client.engine === 'bolna' && /^Asked for a person/.test(a.callbackReason || '') ? ' The assistant may have connected them already: check before you ring.' : '');
 export function followUpAlert({ client, customer, agentKey, a, name, message }) {
+  // One review alert owns the uncertain consent decision. Do not send conflicting contact instructions.
+  if (client?.id === 'tcc' && a.optOutUnsure) return null;
   if (message && client.alertOn === 'every_message' && (a.callbackReason || !(a.optOutUnsure || a.dataRequest))) return messageAlert({ client, customer, agentKey, a, name }) + maybeConnected(client, a);
   if (a.callbackReason) return callbackAlert({ client, customer, agentKey, reason: a.callbackReason, a, name }) + maybeConnected(client, a);
   return a.toDo?.length ? toDoAlert({ client, customer, agentKey, a, name }) : null;

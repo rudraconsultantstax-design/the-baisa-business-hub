@@ -9,7 +9,7 @@ import { spoken, teamReport, PER_DAY, EXAMPLE_DAY, reply, resetPractice } from '
 import { createClient, updateClient, getClient } from '../src/services/clients.js';
 import { buildAgentSpec } from '../src/verticals/index.js';
 import { analyzeCall } from '../src/services/analysis.js';
-import { callbackAlert, optOutAlert } from '../src/services/alerts.js';
+import { alertsFor, callbackAlert, optOutAlert } from '../src/services/alerts.js';
 import { callFacts } from '../src/services/events.js';
 import { sent as alerts } from '../src/integrations/notify.js';
 import { exampleStore, exampleId } from '../src/services/example.js';
@@ -286,13 +286,28 @@ test('practice finish: a message that would reach nobody is not shown as sent', 
   assert.match((await effects(KEY)).find((e) => e.what === 'Message to the team' && !e.on).detail, /nobody.*ask us/i);
   process.env.SLACK_WEBHOOK_URL = 'https://hooks.example/x';
   try { assert.deepEqual(team(await effects(KEY)), [true]); } finally { delete process.env.SLACK_WEBHOOK_URL; }
-  // Our own account uses the WhatsApp templates of the server. Without the key of the WhatsApp service nothing goes out.
+  // TCC routes delivery through Meta in n8n. Legacy credentials must never re-enable a direct send.
   const whatsapp = (list) => list.find((e) => e.what === 'WhatsApp message');
   process.env.INTERAKT_TPL_WELCOME = 'welcome_tpl';
   try {
-    assert.equal(whatsapp(await effects(own)).on, false); assert.match(whatsapp(await effects(own)).detail, /key/);
-    process.env.INTERAKT_API_KEY = 'x'; assert.equal(whatsapp(await effects(own)).on, true);
+    assert.equal(whatsapp(await effects(own)).on, false); assert.match(whatsapp(await effects(own)).detail, /Meta through n8n/);
+    process.env.INTERAKT_API_KEY = 'x';
+    const ownEffects = await effects(own);
+    assert.equal(whatsapp(ownEffects).on, false);
+    assert.match(whatsapp(ownEffects).detail, /Meta through n8n/);
+    assert.doesNotMatch(JSON.stringify(ownEffects), /Zoho CRM|welcome_tpl/);
   } finally { delete process.env.INTERAKT_TPL_WELCOME; delete process.env.INTERAKT_API_KEY; }
+});
+test('TCC keeps possible do-not-call requests out of callback alerts', () => {
+  const client = { id: 'tcc', name: 'The Consulting Crew', alertOn: 'every_message' };
+  for (const kind of ['stop', 'hours']) {
+    const result = alertsFor({client, customer: 'PRIVATE_CALLER', agentKey: 'receptionist',
+      a: { outcome: 'callback', callbackReason: 'Requested callback', optOutUnsure: kind }});
+    assert.equal(result.length, 1);
+    assert.match(result[0], /HOLD/);
+    assert.match(result[0], /No calls or messages until reviewed/);
+    assert.doesNotMatch(result[0], /PRIVATE_CALLER|#reply|callback needed/);
+  }
 });
 test('practice finish: a clear "stop" shows the do-not-call list, and no lead or WhatsApp message', async () => {
   answer = () => ({ text: JSON.stringify({ opt_out: 'true', call_summary: 'Wants no more calls.' }) });
