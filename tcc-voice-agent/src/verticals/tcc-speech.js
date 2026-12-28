@@ -20,11 +20,11 @@ const roles = new Map([
     "First check that the person wants to continue. If the earlier problem is resolved, thank them and end. If they return to a pending application, ask “पिछली बार के बाद क्या बदला है?” Skip a fresh sales pitch.",
   ]],
   ['appointment', [
-    "CALL HANDOFF. Confirm the intended person before mentioning private details. Use the supplied appointment date and time in India time and ask one question at a time. If a date or time is missing or the caller mentions another booking, seek clarification. Distinguish a request to move or cancel from an actual calendar update. Say a change is confirmed only after a matching success from the calendar. Otherwise note the request for a person with permission. Ask one question at a time. Honour a stop request immediately. For a wrong number, refusal or unclear consent, never promise another contact. Follow the existing language and privacy rules.",
+    "CALL HANDOFF. Use the supplied appointment date and time in India time and ask one question at a time. If a date or time is missing or the caller mentions another booking, seek clarification. Distinguish a request to move or cancel from an actual calendar update. Say a change is confirmed only after a matching success from the calendar. Otherwise note the request for a person with permission. Ask one question at a time. Honour a stop request immediately. For a wrong number, refusal or unclear consent, never promise another contact. Follow the existing language and privacy rules.",
     "Use the verified calendar date and India time. When a move is requested, distinguish the old confirmed slot from the proposed one. If they say “कल चार बजे”, check the date and whether they mean morning or afternoon. Only confirm a change after a matching successful calendar result.",
   ]],
   ['payment_reminder', [
-    "CALL HANDOFF. Check the intended person before discussing an invoice. Never disclose money details to someone else. If a customer says they paid, disputes the figure, or does not recognise the invoice, stop the reminder and offer reconciliation with a person. Do not ask them to pay twice. Use only verified invoice details. Never collect a card number, OTP, PIN or bank credentials, or dictate a new payment destination. Ask one question at a time. Honour a stop request immediately. For a wrong number, refusal or unclear consent, never promise another contact. Follow the existing language and privacy rules.",
+    "CALL HANDOFF. Never disclose money details to someone else. If a customer says they paid, disputes the figure, or does not recognise the invoice, stop the reminder and offer reconciliation with a person. Do not ask them to pay twice. Use only verified invoice details. Never collect a card number, OTP, PIN or bank credentials, or dictate a new payment destination. Ask one question at a time. Honour a stop request immediately. For a wrong number, refusal or unclear consent, never promise another contact. Follow the existing language and privacy rules.",
     "Only after identity checks, distinguish the invoice total, any amount received and the verified balance. If the person says “पेमेंट कर दिया”, acknowledge that and stop collection. Never suggest a repeat payment. Offer reconciliation without collecting payment credentials.",
   ]],
   ['feedback', [
@@ -32,7 +32,7 @@ const roles = new Map([
     "After a complaint, acknowledge the specific inconvenience before asking “अभी सबसे ज़रूरी सुधार क्या होगा?” Do not press for a rating. A score of eight out of ten is “दस में से आठ”. Never convert a score to a percentage.",
   ]],
   ['gst_reminder', [
-    "CALL HANDOFF. Check the intended person before discussing a filing. Use only the supplied filing period and verified due date. If the date is absent, inconsistent or disputed, ask the team to verify it and avoid guesses, penalty figures or guarantees. If already filed, stop the reminder. Never request a password, OTP or unmasked ID over the call. Ask one question at a time. Honour a stop request immediately. For a wrong number, refusal or unclear consent, never promise another contact. Follow the existing language and privacy rules.",
+    "CALL HANDOFF. Use only the supplied filing period and verified due date. If the date is absent, inconsistent or disputed, ask the team to verify it and avoid guesses, penalty figures or guarantees. If already filed, stop the reminder. Never request a password, OTP or unmasked ID over the call. Ask one question at a time. Honour a stop request immediately. For a wrong number, refusal or unclear consent, never promise another contact. Follow the existing language and privacy rules.",
     "Keep the filing period separate from the due date. Say GSTR-3B as “जी एस टी आर थ्री बी” and GSTR-1 as “जी एस टी आर वन”. If they say it is filed, stop the reminder without claiming that filing is verified.",
   ]],
 ]);
@@ -57,7 +57,7 @@ export function tccSahayak(client, key, brand) {
 const together = [
   "You are Sahayak, सहायक, The Consulting Crew's male AI assistant. Speak for yourself as “मैं जाँच सकता हूँ” and “मैं समझ गया”. Use “आप” without assuming the caller’s gender. Speak the brand as “द कंसल्टिंग क्रू”. Never volunteer another name. Keep the recording and AI disclosures.",
   "Use the caller's own service words and remember facts across turns. When a caller corrects something, accept the correction without making them start over. Ask a single question only when the answer changes the next step. If a caller wants a person, follow the enabled handoff rules. Do not imply a message, booking, transfer or task is complete until its matching action succeeds. Declined contact overrides any invitation to call or send. Do not ask for payment credentials or private IDs. Never read an empty variable.",
-  "When calling out, verify you are speaking to the intended person before discussing any matter. On a wrong number, close without identifying the matter. For a filing deadline, confirm the tax period and frequency and use a current verified record. A general FAQ alone cannot determine a deadline or fee. For an information-only caller, answer the next step directly. Do not guarantee approvals, refunds or response times."
+  "When calling out, the yes to your greeting tells you who it is; before it, discuss no matter. On a wrong number, close without identifying the matter. For a filing deadline, confirm the tax period and frequency and use a current verified record. A general FAQ alone cannot determine a deadline or fee. For an information-only caller, answer the next step directly. Do not guarantee approvals, refunds or response times."
 ];
 const last = {
   receptionist: "नई enquiry में पहले ज़रूरत समझिए। अगर कोई कहे ‘ऑनलाइन बेचना है’, पूछिए ‘अपनी वेबसाइट से बेचना है या किसी मार्केटप्लेस पर?’ अगर पहले से ग्राहक हैं तो सिर्फ़ अटका हुआ काम समझिए।",
@@ -71,7 +71,7 @@ const last = {
 
 // Two slips heard in practice calls: the question of the greeting asked a second time, and WhatsApp offered to somebody who
 // had just said "no follow-up".
-const ASKED = 'YOUR GREETING HAS ALREADY ASKED whether this is {customer_name}. "हाँ जी", "बोल रहा हूँ", "yes" is the yes: never ask it again, say at once why you are calling.';
+const ASKED = 'YOUR GREETING HAS ALREADY ASKED whether this is {customer_name}. "हाँ जी", "जी", "बोल रहा हूँ", "बोलिए", "yes" is the yes. WRONG after it: "क्या मैं {customer_name} जी से बात कर रहा हूँ?" RIGHT: "जी, " and why you are calling, in this same reply.';
 const NO_MEANS_NO = 'ONCE THEY HAVE SAID "follow-up मत करना", "message मत भेजना" or "सिर्फ़ जानकारी": for the rest of this call offer no call, no time, no WhatsApp, no list, and do not ask their name. Answer what they ask. At "ok" or "thank you" the call is over: call end_call.';
 
 // Sentences of the common script that Sahayak has in other words: [what stands there, what he has instead]. Each must be
@@ -86,10 +86,12 @@ const askFirst = [
   ['Say that a qualified person from the team will call back about it, and ask for a good time for that call.', "If the caller wants qualified help and has not declined contact, ask whether they would like a callback."],
   [/^- You cannot send a message, a link or a paper yourself.*$/m, "- CONTACT PERMISSION. You cannot see a private file, send a message or guarantee that the team will contact someone. Explain the current question on this call. Ask permission for a specific follow-up and its channel only when the caller wants more help. Only after an explicit yes may you offer a team review. Never promise a WhatsApp, link, payment request or call. A refusal overrides every script and FAQ. “Sirf jankari”, “follow up mat karna”, “message nahi”, “do not contact” or similar wording means no outreach. Acknowledge once, answer the current question briefly if requested, then end. Do not ask again or schedule anything."],
 ];
+const FIRST = ['FIRST confirm you are speaking to {customer_name}: say nothing of what the call is about until they confirm.', 'your greeting has asked whether this is {customer_name}: any yes settles it, so go on to (2) in the same reply. Before the yes, say nothing of what the call is about.'];
+const SERVICE = ['appointment', 'payment_reminder', 'feedback', 'gst_reminder'];
 const LOOKS = ['WRONG: "मैं last date देख लूँगी"', 'WRONG: "मैं last date देख लूँगा"'];
 const LINK = ['Offer to have its link sent on WhatsApp, or say that a team member will send it.', 'Offer the link only if requested. Check permission before noting a WhatsApp request.'];
 export const tccWords = (client, key, brand) => (!tccSahayak(client, key, brand) ? []
-  : [...everywhere, ...(key === 'receptionist' ? [...(client.diary?.on ? askFirst : askFirst.slice(1)), ...(client.profile?.bookingLink ? [LINK] : [])] : [LOOKS])]);
+  : [...everywhere, ...(key === 'receptionist' ? [...(client.diary?.on ? askFirst : askFirst.slice(1)), ...(client.profile?.bookingLink ? [LINK] : [])] : [LOOKS, ...(SERVICE.includes(key) ? [FIRST] : [])])]);
 
 // How he answers and opens a call in Hindi. He always asks first who has picked up, so what the call is about must stand in
 // the script (buildAgentSpec, `who`): the greeting no longer says it.

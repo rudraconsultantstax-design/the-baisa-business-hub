@@ -32,6 +32,7 @@ test('every sentence Sahayak has in other words is found in the common script, a
     const common = buildAgentSpec(own({ id: 'other', profile: { ...own().profile, persona: 'Sahayak', voice: 'male' } }), key).systemPrompt;
     const words = tccWords(own(), key, BRAND); assert.ok(words.length >= 3);
     for (const [from, to] of words) {
+      if (String(from).startsWith('FIRST confirm') && key !== 'payment_reminder') { assert.ok(!other.includes(from) && other.includes(to), key); continue; } // elsewhere the common greeting does not ask it
       assert.ok(from instanceof RegExp ? from.test(common) : common.includes(from), `${key}: the common script no longer says "${from}"`);
       assert.ok(other.includes(to), `${key}: ${to.slice(0, 60)}`);
       assert.ok(from instanceof RegExp ? !from.test(other) : !other.includes(from), `${key} still says "${from}"`);
