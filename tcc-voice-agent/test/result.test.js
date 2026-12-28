@@ -370,19 +370,22 @@ test('uploads: real-world headers, stray quotes, and rows that lack what the scr
     '9820600013,"Asha,GSTR-3B,20 Aug',      // a quote that never closes
     '9820600014,Jain, S,GSTR-1,11 Aug',     // a comma inside a value, no quotes
     'not-a-number,Om,GSTR-1,11 Aug',
-    '9820600015,,GSTR-1,11 Aug',            // no name: the script copes
+    '9820600015,,GSTR-1,11 Aug',            // no name, and the greeting asks for this person by name
   ].join('\n');
   const c = await campaigns.createCampaign({ clientId: 'tcc', name: 'GST list', agentKey: 'gst_reminder', csv });
-  assert.equal(c.total, 2); assert.equal(c.invalid, 4);
-  assert.deepEqual(c.requiredColumns, ['return_type', 'due_date'], 'the answer says which columns this assistant needs');
-  assert.deepEqual(c.skipped.map((s) => s.row), [3, 4, 5, 6]);
+  assert.equal(c.total, 1); assert.equal(c.invalid, 5);
+  assert.deepEqual(c.requiredColumns, ['customer_name', 'return_type', 'due_date'], 'the answer says which columns this assistant needs');
+  assert.deepEqual(c.skipped.map((s) => s.row), [3, 4, 5, 6, 7]);
+  // An assistant whose greeting is no such question copes without a name.
+  const nameless = await campaigns.createCampaign({ clientId: 'demo-realtors', name: 'No name', agentKey: 'feedback', csv: 'Name,Mobile\n,9820600016\n' });
+  assert.equal(nameless.total, 1); await cancel(nameless.id);
   assert.match(c.skipped[0].reason, /missing due_date/); assert.match(c.skipped[1].reason, /quotation mark/); assert.match(c.skipped[2].reason, /more values/); assert.match(c.skipped[3].reason, /phone number/);
   const rows = await contacts(c.id);
-  assert.deepEqual(rows.map((r) => r.to), ['+919820600011', '+919820600015']);
+  assert.deepEqual(rows.map((r) => r.to), ['+919820600011']); assert.match(c.skipped[4].reason, /customer_name/);
   assert.deepEqual(rows[0].vars, { customer_name: 'Ravi', return_type: 'GSTR-3B', due_date: '20 Aug' });
   await cancel(c.id);
 
-  await assert.rejects(() => campaigns.createCampaign({ clientId: 'tcc', name: 'No details', agentKey: 'gst_reminder', csv: 'Phone,Name\n9820600021,Ravi\n' }), /every row needs them: return_type, due_date/);
+  await assert.rejects(() => campaigns.createCampaign({ clientId: 'tcc', name: 'No details', agentKey: 'gst_reminder', csv: 'Phone,Name\n9820600021,Ravi\n' }), /every row needs them: customer_name, return_type, due_date/);
   await assert.rejects(() => campaigns.createCampaign({ clientId: 'tcc', name: 'No phone column', agentKey: 'feedback', csv: 'Name,City\nRavi,Jaipur\n' }), /no phone number column.*Columns found: name, city/);
   // One value for everyone fills the gap.
   const filled = await campaigns.createCampaign({ clientId: 'tcc', name: 'Defaults', agentKey: 'gst_reminder', csv: 'Phone,Name\n9820600021,Ravi\n', defaultVars: { return_type: 'GSTR-3B', due_date: '20 Aug' } });
@@ -480,7 +483,7 @@ test('export and erase reach every place a number is kept; the do-not-call entri
   assert.equal((await env.post('/api/public/lead', { name: 'Kavita', phone: n, business: 'Kavita Traders', consent: true })).status, 201);
   await compliance.addSuppression('tcc', n, 'manual');
   await compliance.addSuppression('*', n, 'asked us never to call');
-  const c = await campaigns.createCampaign({ clientId: 'tcc', name: 'Privacy list', agentKey: 'feedback', contacts: [{ to: n, vars: { customer_name: 'Kavita' } }, { to: '9820800002' }] });
+  const c = await campaigns.createCampaign({ clientId: 'tcc', name: 'Privacy list', agentKey: 'feedback', contacts: [{ to: n, vars: { customer_name: 'Kavita' } }, { to: '9820800002', vars: { customer_name: 'Meena' } }] });
   const usage = await db.count('usage', { clientId: 'tcc' });
   assert.ok(alerts.some((x) => x.message.includes(n)), 'the website enquiry alerted the team by number');
 

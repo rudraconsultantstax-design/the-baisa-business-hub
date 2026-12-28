@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.3.3 — Sahayak, as he speaks on live calls
+
+- **"Update assistants" no longer puts an older script in place of the firm's own assistant.** What had been written for Sahayak in the voice engine's dashboard now stands in the code: his greeting, his rules on asking before anybody calls or writes back, and his closing rules.
+- **Reminders and appointment calls know again what they are about.** His greeting only asks who is there; the return and its last date, or the day, time and expert, now stand in the script and are said once the right person has answered.
+- As that greeting asks for the person by name, his reminder, appointment and feedback calls need one: a row without a name is left out of a list, with the reason.
+- If his voice fails, a man's voice takes over, not a woman's.
+- Other clients' assistants are unchanged.
+
 ## v3.3.2 — The program works it out, not the AI
 
 - Whether a due date is over or still to come, and that 1,00,000 is said "1 लाख", now stands in the script of each call. As a rule alone it was followed only sometimes.

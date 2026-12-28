@@ -16,7 +16,7 @@ import { inRupees } from './say.js';
 import { businessFacts, leftOutNote, pricesOf, clean } from './facts.js';
 import { voiceFor } from '../engines/voices.js';
 import { booksFor } from '../services/diary-settings.js';
-import { tccSahayak, tccSpeech } from './tcc-speech.js';
+import { tccSahayak, tccSpeech, tccWords, tccOpening } from './tcc-speech.js';
 
 export const LANGUAGES = ['hinglish', 'english', 'hindi'];
 export const TIER_AGENT_LIMIT = { reception: 3, growth: 7, scale: 99 };
@@ -267,13 +267,8 @@ export function buildAgentSpec(client, key) {
   }
   // The trade's own assistant is called by its Hindi name; a name the client gave is said as it was typed.
   const personaHi = sahayak?.personaHi || (persona.toLowerCase() === v.persona.toLowerCase() ? v.personaHi : null);
-  const who = a.who || !!v.discreet?.includes(key); // it first asks who has picked up
-  const first = opening({ persona, personaHi, brand, ask: who ? WHO : a.ask, named: a.vars.includes('customer_name'), gender: voice.gender });
-
-  const callRules = COMMON_RULES(lang, a.category === 'inbound').map(rule =>
-    sahayak && typeof rule === 'string' && rule.startsWith('You cannot send a message, a link or a paper yourself')
-      ? 'You cannot inspect a private file or send messages or documents. Only offer a human review with permission. Never promise outbound contact or request credentials.'
-      : rule);
+  const who = a.who || !!v.discreet?.includes(key) || (!!sahayak && a.category === 'service'); // it first asks who has picked up
+  const first = { ...opening({ persona, personaHi, brand, ask: who ? WHO : a.ask, named: a.vars.includes('customer_name'), gender: voice.gender }), ...tccOpening(client, key, brand, WHO) };
 
   const { lines: facts, leftOut } = businessFacts(p);
   const transfer = bolna && p.transferPhone ? { phone: clean(p.transferPhone, 20), hours: clean(p.transferHours || p.hours, 160) || 'any time' } : null;
@@ -292,7 +287,7 @@ export function buildAgentSpec(client, key) {
   // With the diary the next step is an appointment made on this call, whatever the trade offers otherwise.
   const offers = books ? { ...v, step: `${v.terms.appointment === 'consultation' ? 'a consultation' : `the ${v.terms.appointment}`}, booked now with the diary.`, choice: { hi: '"सुबह ठीक रहेगा, या शाम को?"', en: '"in the morning, or in the evening?"' }, books, link: false } : { ...v };
   offers.free = p.firstFree === true ? v.free : null;
-  const prompt = [
+  let prompt = [
     `You are ${persona}${personaHi ? ` (in Hindi: ${personaHi})` : ''}, the AI voice assistant of ${brand}, ${v.about}.`,
     ...howToSpeak(lang, voice.gender),
     `ROLE: ${a.role(ctx)}`,
@@ -308,7 +303,7 @@ export function buildAgentSpec(client, key) {
     books && DIARY({ appt: v.terms.appointment, inbound: a.category === 'inbound', meet: client.diary?.meet }),
     facts.length ? `BUSINESS FACTS (the ONLY source of truth):\n- ${inRupees(facts.join('\n- '))}` : '',
     `INDUSTRY RULES:\n- ${[...v.rules, priced ? FEES(v) : v.noFees].filter(Boolean).join('\n- ')}`,
-    `ALWAYS:\n- ${[...callRules, clockRule(p.hours, books), transfer && TRANSFER(transfer.hours)].filter(Boolean).join('\n- ')}`,
+    `ALWAYS:\n- ${[...COMMON_RULES(lang, a.category === 'inbound'), clockRule(p.hours, books), transfer && TRANSFER(transfer.hours)].filter(Boolean).join('\n- ')}`,
     CHECK_FACTS(lang),
     sells ? askOnce(lang, offers) : serviceTrouble(lang),
     a.category !== 'inbound' && (sells ? A_MACHINE : `${A_MACHINE} To it say only: ${lang === 'english' ? '"This is ' + brand + '. I would like to speak to {customer_name}. I will wait."' : '"' + brand + ' से {customer_name} जी के लिए call है। मैं line पर हूँ।"'}`),
@@ -316,6 +311,7 @@ export function buildAgentSpec(client, key) {
     whichLanguage(lang, sells && offers),
     tccSpeech(client, key, brand),
   ].filter(Boolean).join('\n');
+  for (const [from, to] of tccWords(client, key, brand)) prompt = prompt.replace(from, () => to);
 
   return {
     key, vertical: v.key, label: a.label, name: `${brand} — ${sahayak ? 'Sahayak | ' : ''}${a.label}`.slice(0, 100),
