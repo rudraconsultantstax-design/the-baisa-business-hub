@@ -6,7 +6,7 @@
 // (services/analysis.js, alerts.js and events.js) and told in plain words. Something leaves this server only when
 // the person ticked "send", and it is marked as practice.
 import { buildAgentSpec, agentKeysFor, describeVars, varLabel, VERTICALS } from '../verticals/index.js';
-import { asSpoken, diaryInWords } from '../verticals/say.js';
+import { asSpoken, hints, diaryInWords } from '../verticals/say.js';
 import { chat, aiSetup, AiError } from './ai.js';
 import { analyzeCall, afterBooking, pickName, userText } from './analysis.js';
 import { freeTimes, checkOnCall, bookingLine, samePerson, MAX, NOT_NOW } from './diary.js';
@@ -106,7 +106,8 @@ function readVars(spec, vars) {
   const filled = Object.fromEntries(spec.vars.map((v) => [v, one(vars && Object.hasOwn(Object(vars), v) ? vars[v] : '', 300)]));
   const missing = spec.required.filter((v) => !filled[v]);
   if (missing.length) throw new ValidationError(`The assistant says these on the call, so they cannot be left blank: ${describeVars(missing)}.`);
-  return asSpoken(filled, spec.language === 'english' ? 'english' : 'hi');
+  const heard = spec.language === 'english' ? 'english' : 'hi';
+  return { ...hints(filled, heard), ...asSpoken(filled, heard) };
 }
 // In one pass, so that a value which itself holds "{date}" is spoken as it is.
 const fill = (text, filled) => text.replace(/\{([a-z_][a-z0-9_]*)\}/gi, (raw, k) => (Object.hasOwn(filled, k) ? filled[k] : raw));

@@ -6,7 +6,7 @@ import { analyzeCall, afterBooking } from '../src/services/analysis.js';
 import { followUpAlert, callerWaiting } from '../src/services/alerts.js';
 import { detectOptOut, optOutSignal } from '../src/services/compliance.js';
 import { buildAgentSpec, ARCHETYPES, VERTICALS } from '../src/verticals/index.js';
-import { asSpoken, diaryInWords } from '../src/verticals/say.js';
+import { asSpoken, hints, diaryInWords } from '../src/verticals/say.js';
 
 const call = (agentKey, words, extracted = {}) => analyzeCall({ agentKey, transcript: `assistant: नमस्ते\nuser: ${words}`, extracted, seconds: 40 });
 const client = (vertical, more = {}) => ({ id: 'firm', name: 'Firm A', vertical, ...more });
@@ -103,6 +103,36 @@ test('times, dates and amounts from a list are spoken as people say them', () =>
   assert.equal(t('शाम 4'), 'शाम 4'); assert.equal(t('after lunch'), 'after lunch'); assert.equal(t('25:00'), '25:00'); assert.equal(t(''), '');
   assert.deepEqual(asSpoken({ amount: 'Rs 1,499/-', date: '2026-12-28', due_date: '05/01/2027', order_id: '16:00' }, 'hi'), { amount: '1,499', date: '28 December', due_date: '5 January', order_id: '16:00' });
   assert.deepEqual(['₹2,000', '1499 रुपये', 'INR 500', '1,499', 'free'].map((amount) => asSpoken({ amount }, 'hi').amount), ['2,000', '1499', '500', '1,499', 'free']);
+});
+
+test('names, dates and returns are said as people say them, however the list has them', () => {
+  const said = (k, v, lang = 'hi') => asSpoken({ [k]: v }, lang)[k];
+  assert.deepEqual(['PRASAD JI', 'ankit ji', 'Mohan जी', 'Mr. Karan Sharma sir', 'A K SHARMA', 'ABC Traders', 'राकेश जी', 'Ji', 'Rajiv', 'Sanjit'].map((x) => said('customer_name', x)), ['Prasad', 'Ankit', 'Mohan', 'Karan Sharma', 'A K Sharma', 'ABC Traders', 'राकेश', 'Ji', 'Rajiv', 'Sanjit']);
+  assert.equal(said('customer_name', 'Mr Sharma', 'english'), 'Mr Sharma');
+  assert.deepEqual(['31 dec', '25 DEC 2026', '31-Dec-2026', '1st January', 'Dec 31, 2026', 'December 31', '20 tareekh', 'next march', '45 dec'].map((x) => said('due_date', x)), ['31 December', '25 December', '31 December', '1 January', '31 December', '31 December', '20 tareekh', 'next march', '45 dec']);
+  assert.deepEqual(['gstr9', 'GSTR 3b', 'gstr-1', 'itr', 'Annual return'].map((x) => said('return_type', x)), ['GSTR-9', 'GSTR-3B', 'GSTR-1', 'ITR', 'Annual return']);
+});
+
+test('whether a due date is over, and how a round amount is said, is worked out and not left to the AI', () => {
+  const now = new Date('2026-12-25T19:00:00Z'); // the 26th in India already
+  const due = (due_date, lang = 'hi') => hints({ due_date }, lang, now).due_hint, amount = (a, lang = 'hi') => hints({ amount: a }, lang, now).amount_hint;
+  assert.deepEqual(['28 DEC 2026', '2026-12-25', '26 dec', '5 Jan', '20 nov', '31/12/2025'].map((x) => due(x)), [' (still to come: "due है")', ' (over: "due था")', ' (today: "due है")', ' (still to come: "due है")', ' (over: "due था")', ' (over: "due था")']);
+  assert.equal(due('28 dec', 'english'), ' (still to come: "is due")'); assert.equal(due('month end'), ''); assert.equal(due(''), '');
+  assert.deepEqual(['100000', 'Rs 1,50,000/-', '50,000', '1,499', '12,500', 'free', ''].map((x) => amount(x)), [' (say "1 लाख")', ' (say "1 लाख 50 हज़ार")', ' (say "50 हज़ार")', '', '', '', '']);
+  assert.equal(amount('2,00,000', 'english'), ' (say "2 lakh")'); assert.deepEqual(hints({ customer_name: 'A' }, 'hi', now), {});
+  // Every {blank} of every script is one that a call fills.
+  for (const [vertical, v] of Object.entries(VERTICALS)) for (const language of ['hinglish', 'english']) for (const key of v.agents) {
+    const spec = buildAgentSpec(client(vertical, { profile: { language } }), key), filled = Object.fromEntries(spec.vars.map((k) => [k, 'x']));
+    for (const [, blank] of `${spec.systemPrompt} ${spec.welcome}`.matchAll(/\{([a-z_]+)\}/g)) assert.ok(blank in { ...filled, ...hints(filled, 'hi', now) }, `${vertical} ${key} {${blank}}`);
+  }
+});
+
+test('a phone that answers for its owner is not taken for the person', () => {
+  for (const [vertical, v] of Object.entries(VERTICALS)) for (const key of v.agents || []) {
+    const spec = buildAgentSpec(client(vertical), key);
+    assert.equal(/A MACHINE \(/.test(spec.systemPrompt), spec.category !== 'inbound', `${vertical} ${key}`);
+  }
+  assert.doesNotMatch(buildAgentSpec(client('ca_tax'), 'payment_reminder').systemPrompt, /due since/);
 });
 
 test('on every kind of call the assistant is asked what it promised to send', () => {

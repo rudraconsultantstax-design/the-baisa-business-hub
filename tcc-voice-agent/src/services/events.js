@@ -36,7 +36,7 @@ export { emitClientEvent, queueClientEvent, flushClientEvents } from './outbox.j
 const consoleUrl = () => `${cfg.publicBaseUrl}/admin`;
 // What the assistant was given for this call (invoice, amount, return, last date, and any further column of the list, an
 // email address for example): the receiving software needs it to send the right paper.
-const OURS = ['timezone', 'client_id', 'agent', 'agent_key', 'call_sid', 'from_number', 'to_number', 'recipient_phone_number'];
+const OURS = ['timezone', 'client_id', 'agent', 'agent_key', 'call_sid', 'from_number', 'to_number', 'recipient_phone_number', 'amount_hint', 'due_hint'];
 const givenFor = (vars) => { const kept = Object.entries(vars || {}).filter(([k, v]) => !OURS.includes(k) && !/token|secret|key$/i.test(k) && String(v ?? '').trim()).slice(0, 30).map(([k, v]) => [k, String(v).slice(0, 300)]); return kept.length ? Object.fromEntries(kept) : null; };
 // What "call.completed" says about a call. A practice call (services/practice.js) is described by the same lines, so
 // the receiving software can be tried out with exactly what a real call will send it.

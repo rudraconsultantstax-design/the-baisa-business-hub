@@ -77,6 +77,10 @@ export const serviceTrouble = (lang) => { const both = (hi, en) => (lang === 'en
 - Upset: say sorry once and name what they told you, then ask when the team may call. "You made me wait an hour" gets ${both('माफ़ कीजिए, एक घंटा बहुत होता है। Team आपको कब call करे?', 'I am sorry, an hour is far too long. When may the team call you?')} WRONG: asking what happened when they have just told you, or a promise that it will be put right.
 - They do not want it any more: accept it, thank them for telling you, and say that you pass it on to the team.`; };
 
+// Many phones now answer for their owner. On a real call "please stay on the line" was taken for the customer's yes, and
+// the machine was promised a list of documents.
+export const A_MACHINE = 'A MACHINE ("please stay on the line") never answers for them: say who you are and whom you want, not why, and wait.';
+
 // Whoever rings to complain. Without it a caller whose goods were five days late heard "the team is working on it and
 // calls you soon", and one whose flat stood still was asked for the name three times and never heard a sorry.
 export const complaints = (lang) => { const both = (hi, en) => (lang === 'english' ? `"${en}"` : `"${hi}" (in English: "${en}")`); return `WHEN THEY COMPLAIN ABOUT US (late, broken, nobody came, the work has stopped, a wrong bill): sell nothing.
