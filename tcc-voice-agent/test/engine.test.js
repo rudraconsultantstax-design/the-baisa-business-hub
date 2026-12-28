@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { mockQuestions } from './bolna-questions.js';
 import { boot, db, ADMIN } from './helpers.js';
 import * as clients from '../src/services/clients.js';
 import * as bolna from '../src/engines/bolna.js';
@@ -273,7 +274,8 @@ test('ElevenLabs gets the same Hindi, and the date and time', () => {
 
 // ---------------------------------------------------------------- the account and its phone numbers
 async function standIn() {
-  const questions = new Map();
+  const questions = mockQuestions();
+  let made = 0;
   const st = { agents: new Map(), numbers: [], seen: [], me: { wallet: 1250, concurrency: { max: 10, current: 0 } }, fail: {} };
   const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', async () => {
     const { pathname: p } = new URL(req.url, 'http://x'), data = b ? JSON.parse(b) : null, send = (code, j) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); };
@@ -285,19 +287,10 @@ async function standIn() {
     if (p === '/phone-numbers/all') return send(200, st.numbers);
     if (p === '/inbound/setup' || p === '/inbound/unlink') { const x = st.numbers.find((y) => dashed(y.id) === data.phone_number_id); if (!x) return send(400, { message: 'no such number' }); x.agent_id = p === '/inbound/setup' ? data.agent_id : null; return send(200, { url: null, phone_number: x.phone_number, id: x.id }); }
     if (p === '/call') return send(200, { execution_id: `ex-${st.seen.length}`, status: 'queued' });
-    if (req.method === 'POST' && p === '/v2/agent') { const id = `eng-${st.agents.size + 1}`; st.agents.set(id, data); return send(200, { agent_id: id }); }
+    if (req.method === 'POST' && p === '/v2/agent') { const id = `eng-${++made}`; st.agents.set(id, data); return send(200, { agent_id: id }); }
     if (req.method === 'PUT' && p.startsWith('/v2/agent/') && !st.agents.has(p.split('/').pop())) return send(404, {});
     if (req.method === 'PUT' && p.startsWith('/v2/agent/')) { st.agents.set(p.split('/').pop(), data); return send(200, {}); }
-    if (req.method === 'GET' && p === '/dispositions/') {
-      const id = new URL(req.url, 'http://x').searchParams.get('agent_id');
-      return send(200, { agent_dispositions: questions.get(id) || [], global_dispositions: [] });
-    }
-    if (req.method === 'POST' && p === '/dispositions/bulk') {
-      const rows = questions.get(data.agent_id) || [];
-      for (const d of data.dispositions) rows.push({ ...d, id: data.agent_id + '-q' + rows.length });
-      questions.set(data.agent_id, rows);
-      return send(200, { ids: rows.map((d) => d.id) });
-    }
+    if (questions(req, res, data)) return;
     return send(404, {});
   }); }).listen(0, '127.0.0.1');
   await new Promise((r) => srv.once('listening', r));

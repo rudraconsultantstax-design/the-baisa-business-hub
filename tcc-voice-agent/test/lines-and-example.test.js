@@ -4,6 +4,7 @@ import { asSpoken } from '../src/verticals/say.js';
 import test, { after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { mockQuestions } from './bolna-questions.js';
 import { boot, db, ADMIN } from './helpers.js';
 import { createClient, getClient, getAgent, updateClient, provisionAgents } from '../src/services/clients.js';
 import * as diary from '../src/services/diary.js';
@@ -84,13 +85,16 @@ test('how the two sides meet is told to the caller, and a change of it reaches t
 });
 
 test('a WhatsApp line: listed with who answers it, adopted from the dashboard, given, taken away, and kept to one client', async () => {
+  const questions = mockQuestions();
   const wa = [{ id: 'w1', phone_number: '+919116000001', state: 'live', agent_id: null, last_error: null }, { id: 'w2', phone_number: '+919116000002', state: 'error', last_error: 'messaging limit too low.' }], seen = [], agents = new Map(); let odd = null;
   const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
     const p = req.url, data = b ? JSON.parse(b) : null, send = (code, j) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); }; seen.push(`${req.method} ${p}`);
     if (odd && p === '/whatsapp/integrations') { res.writeHead(odd[0], { 'content-type': 'application/json' }); return res.end(typeof odd[1] === 'string' ? odd[1] : JSON.stringify(odd[1])); }
     if (p === '/phone-numbers/all') return send(200, []); if (p === '/whatsapp/integrations') return send(200, { integrations: [{ id: 'i', numbers: wa }] });
     const m = /^\/whatsapp\/numbers\/(\w+)\/(map|unlink)-agent$/.exec(p); if (m) { wa.find((x) => x.id === m[1]).agent_id = m[2] === 'map' ? data.agent_id : null; return send(200, {}); }
-    if (req.method === 'POST' && p === '/v2/agent') { const id = `eng-${agents.size + 1}`; agents.set(id, data); return send(200, { agent_id: id }); } if (p.startsWith('/dispositions')) return send(200, []); return send(req.method === 'PUT' ? 200 : 404, {});
+    if (req.method === 'POST' && p === '/v2/agent') { const id = `eng-${agents.size + 1}`; agents.set(id, data); return send(200, { agent_id: id }); }
+    if (questions(req, res, data)) return;
+    return send(req.method === 'PUT' ? 200 : 404, {});
   }); }).listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
   try {
     await withEnv({ DRY_RUN: 'false', BOLNA_API_KEY: 'test-key', BOLNA_BASE_URL: `http://127.0.0.1:${srv.address().port}` }, async () => {
@@ -116,10 +120,12 @@ test('a WhatsApp line: listed with who answers it, adopted from the dashboard, g
   } finally { srv.closeAllConnections(); await new Promise((r) => srv.close(r)); }
 });
 test('a receptionist made anew gets both numbers, and one that fails does not keep the other', async () => {
+  const questions = mockQuestions();
   const agents = new Set(), on = {}; let made = 0; const fail = new Set();
   const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
     const data = b ? JSON.parse(b) : null, send = (code, j) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); }, id = /^\/v2\/agent\/([\w-]+)$/.exec(req.url)?.[1];
     if (req.method === 'POST' && req.url === '/v2/agent') { agents.add(`eng-${++made}`); return send(200, { agent_id: `eng-${made}` }); } if (id) return send(agents.has(id) ? 200 : 404, {});
+    if (questions(req, res, data)) return;
     const line = req.url === '/inbound/setup' ? 'phone' : /map-agent$/.test(req.url) ? 'whatsapp' : null; if (line) { if (fail.has(line)) return send(500, {}); on[line] = data.agent_id; return send(200, {}); } return send(200, []);
   }); }).listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
   try {
