@@ -91,7 +91,7 @@ test('Bolna: a new assistant gets its questions, nothing is sent twice, a change
   } finally { await st.close(); }
 });
 
-test('Bolna: when the questions cannot be set up, the assistant is kept, the console says so, and the next try finishes the job without a second assistant', async () => {
+test('Bolna: failed initialization keeps the assistant and waits for reviewed questions before recovery', async () => {
   const st = await bolnaStandIn();
   try {
     await withEnv(st.live, async () => {
@@ -100,10 +100,23 @@ test('Bolna: when the questions cannot be set up, the assistant is kept, the con
       const agents = await clients.listAgents(client.id), made = st.agents.size;
       assert.ok(made >= 1 && agents.length === made && agents.every((a) => st.agents.has(a.engineAgentId)), 'the ids are kept');
       const again = await clients.provisionAgents(client.id);
-      assert.ok(again.every((r) => r.action === 'error' && /questions it answers after each call/.test(r.error)), JSON.stringify(again));
+      assert.ok(again.every((r) => r.action === 'error' && /Bolna Call result needs review/.test(r.error)), JSON.stringify(again));
       assert.equal(st.agents.size, made, 'no second assistant while it fails');
       assert.equal((await db.get('clients', client.id)).assistantsNeedUpdate ?? null, true, 'the account is marked');
       st.failQuestions = false;
+      // An empty read on an existing assistant must never authorize another bulk create.
+      const held = await clients.provisionAgents(client.id);
+      assert.ok(held.every((r) => r.incomplete && /empty inventory/.test(r.error)));
+      assert.equal(st.seen.some((r) => r.path === '/dispositions/bulk'), false);
+      assert.equal(st.agents.size, made);
+      // Simulate operator reconciliation in this local fixture, then verify the next sync.
+      const profile = await clients.getClient(client.id);
+      for (const a of agents) {
+        const fields = bolna.extractions(buildAgentSpec(profile, a.key));
+        for (const field of fields) st.questions.push({
+          ...field, category: bolna.EXTRACTION_CATEGORY, id: 'restored-' + st.questions.length, agent_ids: [a.engineAgentId],
+        });
+      }
       const done = await clients.provisionAgents(client.id);
       assert.ok(done.every((r) => r.action === 'updated'), JSON.stringify(done));
       assert.equal(st.agents.size, made);
@@ -195,11 +208,21 @@ test('two updates at once: no assistant and no question is made twice', async ()
       assert.equal(st.agents.size, agents.length, 'one assistant each');
       const twice = st.questions.map((q) => `${q.agent_ids[0]}:${q.name}`).filter((k, i, all) => all.indexOf(k) !== i);
       assert.deepEqual(twice, []);
-      // A copy that is there twice all the same (made before this version, or by hand) is put right in both places.
+      // Never rewrite duplicates automatically, even if both copies have stale wording.
       const one = st.questions.find((q) => q.name === 'opt_out');
       one.question = 'old wording'; st.questions.push({ ...one, id: 'copy-1' });
-      await clients.provisionAgents(client.id, { force: true });
-      assert.ok(st.questions.filter((q) => q.name === 'opt_out').every((q) => q.question === QUESTIONS.opt_out.ask));
+      st.seen.length = 0;
+      const blocked = await clients.provisionAgents(client.id, { force: true });
+      assert.ok(blocked.some((r) => r.incomplete && /duplicate/.test(r.error)));
+      assert.equal(st.seen.some((r) => r.path.startsWith('/dispositions') && r.method !== 'GET'), false);
+      assert.equal(one.question, 'old wording');
+      assert.equal(st.questions.at(-1).question, 'old wording');
+      // Only the fixture owner removes the duplicate. A later sync may update the single original.
+      st.questions.pop();
+      const fixed = await clients.provisionAgents(client.id);
+      assert.ok(fixed.some((r) => r.action === 'updated'));
+      assert.equal(one.question, QUESTIONS.opt_out.ask);
+      assert.equal(st.seen.filter((r) => r.path.startsWith('/dispositions') && r.method === 'PUT').length, 1);
       await assert.rejects(clients.provisionAgents('no-such-client'), /unknown client/);
       assert.ok((await clients.provisionAgents(client.id)).every((r) => r.action === 'unchanged'), 'a failed run does not block the next');
     });

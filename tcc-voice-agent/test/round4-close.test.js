@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { mockQuestions } from './bolna-questions.js';
 import { boot, db, bolnaEvent, ADMIN } from './helpers.js';
 import * as compliance from '../src/services/compliance.js';
 import * as billing from '../src/services/billing.js';
@@ -409,9 +410,11 @@ test('a valid key that has never been used gets in from an address that is being
 
 // ---------------------------------------------------------------- assistants
 async function mockEngine() {
+  const questions = mockQuestions();
   const seen = [];
   const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
     seen.push({ method: req.method, url: req.url, body: b });
+    if (questions(req, res, b)) return;
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify(req.method === 'POST' ? { agent_id: `agt-${seen.length}` } : {}));
   }); }).listen(0, '127.0.0.1');

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { mockQuestions } from './bolna-questions.js';
 import { boot, db, ADMIN, bolnaEvent } from './helpers.js';
 import * as clients from '../src/services/clients.js';
 import * as bolna from '../src/engines/bolna.js';
@@ -21,10 +22,12 @@ const auditRows = () => db.list('audit', { limit: 5000 });
 const GSTIN = { rajasthan: '08ABCDE1234F1Z0', maharashtra: '27ABCDE1234F1Z0', karnataka: '29ABCDE1234F1ZW' };
 
 // A stand-in for the Bolna API on this machine, so "live" provisioning can run without any network.
-async function mockBolna() {
+async function mockBolna(initial) {
+  const questions = mockQuestions(initial);
   const seen = [];
   const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
     seen.push({ method: req.method, url: req.url, body: b ? JSON.parse(b) : null });
+    if (questions(req, res, b)) return;
     res.setHeader('content-type', 'application/json');
     if (req.method === 'PUT' && req.url.includes('gone')) { res.statusCode = 404; return res.end(JSON.stringify({ message: 'agent not found' })); }
     res.end(JSON.stringify(req.method === 'POST' ? { agent_id: `agt-${seen.length}` } : {}));
@@ -86,7 +89,9 @@ test('going live: a real assistant is kept, and one the engine no longer has is 
   // A live install that was provisioned once in dry run on an older version: real ids, wrongly flagged as simulated.
   await db.put('agents', `${c.id}:receptionist`, { clientId: c.id, key: 'receptionist', engine: 'bolna', engineAgentId: 'real-agent-1', version: 'old', dryRun: true, at });
   await db.put('agents', `${c.id}:appointment`, { clientId: c.id, key: 'appointment', engine: 'bolna', engineAgentId: 'gone-agent-2', version: 'old', dryRun: false, at });
-  const mock = await mockBolna();
+  // The existing live receptionist has a complete inventory. Only the missing agent needs initialization.
+  const existing = bolna.extractions(buildAgentSpec(await clients.getClient(c.id), 'receptionist'));
+  const mock = await mockBolna({ 'real-agent-1': existing.map((d) => ({ ...d, category: bolna.EXTRACTION_CATEGORY })) });
   try {
     await withEnv(mock.live, async () => {
       const r = Object.fromEntries((await clients.provisionAgents(c.id)).map((x) => [x.key, x]));
