@@ -273,6 +273,7 @@ test('ElevenLabs gets the same Hindi, and the date and time', () => {
 
 // ---------------------------------------------------------------- the account and its phone numbers
 async function standIn() {
+  const questions = new Map();
   const st = { agents: new Map(), numbers: [], seen: [], me: { wallet: 1250, concurrency: { max: 10, current: 0 } }, fail: {} };
   const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', async () => {
     const { pathname: p } = new URL(req.url, 'http://x'), data = b ? JSON.parse(b) : null, send = (code, j) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); };
@@ -287,7 +288,16 @@ async function standIn() {
     if (req.method === 'POST' && p === '/v2/agent') { const id = `eng-${st.agents.size + 1}`; st.agents.set(id, data); return send(200, { agent_id: id }); }
     if (req.method === 'PUT' && p.startsWith('/v2/agent/') && !st.agents.has(p.split('/').pop())) return send(404, {});
     if (req.method === 'PUT' && p.startsWith('/v2/agent/')) { st.agents.set(p.split('/').pop(), data); return send(200, {}); }
-    if (p.startsWith('/dispositions')) return send(200, []);
+    if (req.method === 'GET' && p === '/dispositions/') {
+      const id = new URL(req.url, 'http://x').searchParams.get('agent_id');
+      return send(200, { agent_dispositions: questions.get(id) || [], global_dispositions: [] });
+    }
+    if (req.method === 'POST' && p === '/dispositions/bulk') {
+      const rows = questions.get(data.agent_id) || [];
+      for (const d of data.dispositions) rows.push({ ...d, id: data.agent_id + '-q' + rows.length });
+      questions.set(data.agent_id, rows);
+      return send(200, { ids: rows.map((d) => d.id) });
+    }
     return send(404, {});
   }); }).listen(0, '127.0.0.1');
   await new Promise((r) => srv.once('listening', r));

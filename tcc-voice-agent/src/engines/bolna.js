@@ -189,26 +189,98 @@ export const extractions = (spec) => (spec.questions || []).map((q) => ({
 }));
 const sameQuestion = (have, want) => have.question === want.question && !!have.is_objective === want.is_objective && !!have.is_subjective === want.is_subjective
   && JSON.stringify((have.objective_options || []).map((o) => [o.value, o.condition])) === JSON.stringify((want.objective_options || []).map((o) => [o.value, o.condition]));
-// Adds what is missing and corrects what differs, in every copy should a question be there twice. Questions the
-// owner added in Bolna's dashboard are left alone. Called after createAgent and updateAgent, once the assistant's id
-// is on record. -> null, or what went wrong. It does not throw: the assistant itself is in place, and a 404 from here
-// must not read as "this assistant does not exist".
+// Provisioning passes the same server-built spec object to createAgent and finishAgent.
+// Only a successful creation may initialize a completely empty inventory, once.
+// No retry on timeout, process restart or an ordinary profile refresh. A missing or
+// ambiguous inventory must be reconciled manually, never converted to an empty one.
+const uninitialized = new WeakMap();
+const questionKey = (s) => typeof s === 'string' ? s.trim().toLowerCase() : '';
+class InventoryReview extends Error {}
+const review = (why) => new InventoryReview(why);
+function inventory(got, agentId, want) {
+  // The live response separates agent and global questions. Never merge the two
+  // lists. Reject unknown siblings, pagination and embedded errors. Keep support
+  // for the two complete flat forms recognized by the previous engine.
+  let rows = got, globals = [];
+  if (got && typeof got === 'object' && ('agent_dispositions' in got || 'global_dispositions' in got)) {
+    if (Object.keys(got).sort().join(',') !== 'agent_dispositions,global_dispositions'
+        || !Array.isArray(got.agent_dispositions) || !Array.isArray(got.global_dispositions)) {
+      throw review('inventory incomplete or unrecognized');
+    }
+    rows = got.agent_dispositions;
+    globals = got.global_dispositions;
+  } else if (!Array.isArray(rows)) {
+    rows = got?.dispositions;
+    if (!Array.isArray(rows) || Object.keys(got).some((k) => !['dispositions', 'total', 'count', 'has_more', 'next'].includes(k))
+      || ('total' in got && got.total !== rows.length) || ('count' in got && got.count !== rows.length)
+      || ('has_more' in got && got.has_more !== false) || ('next' in got && got.next !== null)) {
+      throw review('inventory incomplete or unrecognized');
+    }
+  }
+  const targets = new Map(want.map((w) => [questionKey(w.name), w]));
+  if (targets.has('') || targets.size !== want.length) throw review('duplicate or blank requested key');
+  const seen = new Set(), found = new Map();
+  function validateRow(d) {
+    const name = questionKey(d?.name);
+    if (!name || !questionKey(d.category) || (d.agent_id != null && String(d.agent_id) !== String(agentId))
+        || !(typeof d.id === 'string' && d.id.trim() || Number.isSafeInteger(d.id))
+        || seen.has(String(d.id)) || 'dispositions' in d || 'questions' in d || 'items' in d
+        || 'global_dispositions' in d || 'agent_dispositions' in d) {
+      throw review('unrecognized or repeated inventory row');
+    }
+    seen.add(String(d.id));
+    return name;
+  }
+  for (const d of globals) {
+    if (targets.has(validateRow(d))) throw review('global question conflicts with a managed key');
+  }
+  for (const d of rows) {
+    const name = validateRow(d);
+    if (!targets.has(name)) continue; // Never modify owner-added fields.
+    if (found.has(name) || d.category !== EXTRACTION_CATEGORY || d.name !== targets.get(name).name) {
+      throw review('duplicate or conflicting managed question');
+    }
+    if (!questionKey(d.question) || typeof d.is_subjective !== 'boolean' || typeof d.is_objective !== 'boolean'
+        || d.is_subjective === d.is_objective || (d.is_objective && !Array.isArray(d.objective_options))
+        || (d.objective_options != null && (!Array.isArray(d.objective_options)
+          || d.objective_options.some((o) => typeof o?.value !== 'string' || typeof o?.condition !== 'string')))) {
+      throw review('question details incomplete');
+    }
+    found.set(name, d);
+  }
+  if (found.size !== want.length && rows.length) throw review('managed questions missing');
+  return found;
+}
 export async function finishAgent(agentId, spec) {
+  const fresh = uninitialized.has(spec) && uninitialized.get(spec) === agentId;
+  uninitialized.delete(spec); // Consume before awaiting I/O, including failures.
   const want = extractions(spec);
   if (!want.length || isDry() || String(agentId).startsWith('dry-')) return null;
+  const read = async () => inventory(await api('GET', '/dispositions/?agent_id=' + encodeURIComponent(agentId)), agentId, want);
   try {
-    const got = await api('GET', `/dispositions/?agent_id=${encodeURIComponent(agentId)}`);
-    const have = (Array.isArray(got) ? got : got?.dispositions || []).filter((d) => d?.category === EXTRACTION_CATEGORY);
-    const missing = [];
-    for (const w of want) {
-      const copies = have.filter((d) => d.name === w.name);
-      if (!copies.length) missing.push({ ...w, category: EXTRACTION_CATEGORY });
-      for (const h of copies) if (!sameQuestion(h, w)) await api('PUT', `/dispositions/${encodeURIComponent(h.id)}`, { agent_id: agentId, ...w });
+    const have = await read();
+    if (!have.size) {
+      if (!fresh) throw review('empty inventory for existing agent');
+      await api('POST', '/dispositions/bulk', {
+        agent_id: agentId, dispositions: want.map((w) => ({ ...w, category: EXTRACTION_CATEGORY })),
+      });
+    } else {
+      const changes = want.filter((w) => !sameQuestion(have.get(questionKey(w.name)), w));
+      if (!changes.length) return null;
+      for (const w of changes) {
+        const h = have.get(questionKey(w.name));
+        await api('PUT', '/dispositions/' + encodeURIComponent(h.id), { agent_id: agentId, ...w });
+      }
     }
-    if (missing.length) await api('POST', '/dispositions/bulk', { agent_id: agentId, dispositions: missing });
+    const after = await read();
+    if (!after.size || want.some((w) => !sameQuestion(after.get(questionKey(w.name)), w))) {
+      throw review('verification did not confirm all questions');
+    }
     return null;
   } catch (e) {
-    return `the assistant is on Bolna, but the questions it answers after each call could not be set up (${e.message}). Update the assistants again.`;
+    // Raw provider errors can contain credentials or payloads. Keep only local reasons.
+    const reason = e instanceof InventoryReview ? e.message : 'provider read or write not verified';
+    return 'Bolna Call result needs review (' + reason + '). Inspect the original inventory before making changes. Do not retry initialization.';
   }
 }
 
@@ -216,6 +288,7 @@ export async function createAgent(spec, ctx) {
   if (isDry()) return { agentId: `dry-bolna-${ctx.clientId}-${spec.key}`, dryRun: true };
   const r = await api('POST', '/v2/agent', buildBody(spec, ctx));
   if (!r.agent_id) throw new Error('Bolna create agent: no agent_id in response');
+  uninitialized.set(spec, r.agent_id);
   return { agentId: r.agent_id };
 }
 export async function updateAgent(agentId, spec, ctx) {
