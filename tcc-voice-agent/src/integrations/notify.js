@@ -111,6 +111,8 @@ export async function notifyTeam(message, meta = {}, { test = false } = {}) {
   if (cfg.dryRun && !test) return { logged: true, ...out };
   const alert = { message, meta: meta || {}, at, test, text: alertText(message, meta || {}) };
   await Promise.all(channelsOn().map(async (key) => {
+    // The TCC webhook feeds the Meta sender. Never also use the direct Interakt template.
+    if (key === 'whatsapp' && meta?.clientId === 'tcc') return;
     const ch = CHANNELS[key];
     let error = null;
     try { await ch.send(alert); out.delivered.push(key); }

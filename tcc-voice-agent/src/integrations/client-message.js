@@ -22,6 +22,7 @@ export const outbox = []; // the last few, for the tests
 const value = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) || '-';
 export async function messageClient({ client, kind, to, values, text }) {
   if (!INDIAN.test(String(to || ''))) return { state: 'skipped', detail: 'There is no Indian phone number to send it to.' };
+  if (client?.id === 'tcc' && !cfg.clientMessageUrl) return { state: 'skipped', detail: 'TCC requires the configured Meta message route.' };
   if (!canMessage(kind)) return { state: 'skipped', detail: 'WhatsApp messages to clients are not set up yet.' };
   const body = { kind, to, clientId: client.id, client: client.name, values: values.map(value), text };
   outbox.push(body); if (outbox.length > 50) outbox.shift();

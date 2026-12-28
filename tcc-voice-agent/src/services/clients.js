@@ -577,7 +577,7 @@ export async function seed() {
   // Two instances starting on an empty database both get here; the one that loses a create carries on.
   const make = (input) => createClient(input, 'system').catch((e) => { if (!(e instanceof ValidationError && /already exists/.test(e.message))) throw e; });
   await make({
-    id: 'tcc', name: cfg.seller.name, tier: 'growth', vertical: 'ca_tax', status: 'active', internal: true, crm: { type: 'zoho' },
+    id: 'tcc', name: cfg.seller.name, tier: 'growth', vertical: 'ca_tax', status: 'active', internal: true, crm: { type: 'none' },
     // The team's alert number doubles as the contact number, when it is a number: a mistyped setting must not stop the first start.
     phone: isValidE164(normalizePhone(cfg.escalationWhatsapp)) ? cfg.escalationWhatsapp : undefined,
     profile: { businessName: cfg.seller.name, persona: 'Sahayak', city: 'Jaipur', escalationPhone: cfg.escalationWhatsapp || '' },

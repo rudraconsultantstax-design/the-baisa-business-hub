@@ -56,7 +56,8 @@ const leadFacts = (client, a, prev) => (discreet(client) ? {} : Object.fromEntri
 
 const ENV_TEMPLATES = { welcome: 'INTERAKT_TPL_WELCOME', payment: 'INTERAKT_TPL_PAYMENT', gst: 'INTERAKT_TPL_GST' };
 export async function whatsappFor(client, templateKey) {
-  if (!templateKey) return null;
+  // TCC customer messages are owned by n8n's Meta route, including on older profiles.
+  if (client?.id === 'tcc' || !templateKey) return null;
   const name = client.whatsapp?.templates?.[templateKey] || (client.internal && ENV_TEMPLATES[templateKey] ? envStr(ENV_TEMPLATES[templateKey]).trim() : null);
   if (!name) return null;
   const secrets = (await db.get('client_secrets', client.id)) || {};
@@ -248,7 +249,7 @@ async function processOne(evt, id, now) {
       lead = { clientId, number: customer, name: name || prev?.name || '', source: `voice:${agentKey}`, score: a.score, temperature: a.temperature, outcome: a.outcome, summary: a.summary, ...leadFacts(client, a, prev), lastCallId: evt.callId, calls: (prev?.calls || 0) + (prev?.lastCallId === evt.callId ? 0 : 1), purged: false, createdAt: prev?.createdAt || now.toISOString(), at: now.toISOString() };
       await db.put('leads', leadId, lead);
       result.lead = leadId;
-      if (client.crm?.type === 'zoho' && !steps.crm) {
+      if (client.id !== 'tcc' && client.crm?.type === 'zoho' && !steps.crm) {
         try { const z = await zoho.upsertLead({ name: name || customer, phone: customer, intent: agentKey, source: `AI Voice (${agentKey})`, score: a.score, summary: a.summary, transcript: evt.transcript, recordingUrl: null }); result.crmLead = z.id; await mark('crm'); }
         catch (e) { log.error('events', 'zoho failed', { error: e.message }); result.leadError = e.message; }
       }

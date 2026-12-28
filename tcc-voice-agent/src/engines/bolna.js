@@ -58,7 +58,10 @@ function speaker(spec, lang) {
   const model = spec.voice.model || cfg.bolnaVoiceModel, provider = providerOf(model);
   const own = { provider, provider_config: { voice: spec.voice.name, voice_id: spec.voice.id, model, language: lang }, stream: true, buffer_size: 80, audio_format: 'wav' };
   if (provider === 'sarvam') return own;
-  return { ...own, ...(lang === 'hi' ? { pronunciation_rules: pronunciation } : {}), fallbacks: [{ provider: 'sarvam', provider_config: { ...SPARE[spec.voice.gender], language: lang }, stream: true, buffer_size: 80 }] };
+  const rules = spec.tccPronunciation && lang === 'hi'
+    ? Object.entries({ ...spec.tccPronunciation, ...SAY }).map(([word, say_as]) => ({ word, say_as })).sort((a,b) => b.word.length - a.word.length)
+    : pronunciation;
+  return { ...own, ...(lang === 'hi' ? { pronunciation_rules: rules } : {}), fallbacks: [{ provider: 'sarvam', provider_config: { ...SPARE[spec.voice.gender], language: lang }, stream: true, buffer_size: 80 }] };
 }
 
 // Handing the call to a person. The name is the one Bolna's own description of the request uses, and `param` is

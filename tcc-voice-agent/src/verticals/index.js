@@ -16,6 +16,7 @@ import { inRupees } from './say.js';
 import { businessFacts, leftOutNote, pricesOf, clean } from './facts.js';
 import { voiceFor } from '../engines/voices.js';
 import { booksFor } from '../services/diary-settings.js';
+import { tccSahayak, tccSpeech } from './tcc-speech.js';
 
 export const LANGUAGES = ['hinglish', 'english', 'hindi'];
 export const TIER_AGENT_LIMIT = { reception: 3, growth: 7, scale: 99 };
@@ -255,15 +256,24 @@ export function buildAgentSpec(client, key) {
   const p = spokenProfile({ ...client, vertical: v.key });
   const lang = LANGUAGES.includes(p.language) ? p.language : 'hinglish';
   const brand = clean(p.businessName || client.name, 80);
-  const persona = clean(p.persona || v.persona, 30);
+  const sahayak = tccSahayak(client, key, brand);
+  const persona = sahayak?.persona || clean(p.persona || v.persona, 30);
   const ctx = { brand, customer: v.terms.customer, payNoun: v.terms.payment, apptNoun: v.terms.appointment };
 
   const bolna = client.engine !== 'elevenlabs';
-  const voice = voiceFor({ wanted: p.voice, persona: v.voice, bolna });
+  const voice = voiceFor({ wanted: sahayak?.voiceId || p.voice, persona: v.voice, bolna });
+  if (sahayak && (voice.gender !== 'male' || voice.id !== sahayak.voiceId)) {
+    throw new Error('TCC Sahayak voice conflict. Check the approved Cartesia model and deployment voice override before sync.');
+  }
   // The trade's own assistant is called by its Hindi name; a name the client gave is said as it was typed.
-  const personaHi = persona.toLowerCase() === v.persona.toLowerCase() ? v.personaHi : null;
+  const personaHi = sahayak?.personaHi || (persona.toLowerCase() === v.persona.toLowerCase() ? v.personaHi : null);
   const who = a.who || !!v.discreet?.includes(key); // it first asks who has picked up
   const first = opening({ persona, personaHi, brand, ask: who ? WHO : a.ask, named: a.vars.includes('customer_name'), gender: voice.gender });
+
+  const callRules = COMMON_RULES(lang, a.category === 'inbound').map(rule =>
+    sahayak && typeof rule === 'string' && rule.startsWith('You cannot send a message, a link or a paper yourself')
+      ? 'You cannot inspect a private file or send messages or documents. Only offer a human review with permission. Never promise outbound contact or request credentials.'
+      : rule);
 
   const { lines: facts, leftOut } = businessFacts(p);
   const transfer = bolna && p.transferPhone ? { phone: clean(p.transferPhone, 20), hours: clean(p.transferHours || p.hours, 160) || 'any time' } : null;
@@ -298,15 +308,17 @@ export function buildAgentSpec(client, key) {
     books && DIARY({ appt: v.terms.appointment, inbound: a.category === 'inbound', meet: client.diary?.meet }),
     facts.length ? `BUSINESS FACTS (the ONLY source of truth):\n- ${inRupees(facts.join('\n- '))}` : '',
     `INDUSTRY RULES:\n- ${[...v.rules, priced ? FEES(v) : v.noFees].filter(Boolean).join('\n- ')}`,
-    `ALWAYS:\n- ${[...COMMON_RULES(lang, a.category === 'inbound'), clockRule(p.hours, books), transfer && TRANSFER(transfer.hours)].filter(Boolean).join('\n- ')}`,
+    `ALWAYS:\n- ${[...callRules, clockRule(p.hours, books), transfer && TRANSFER(transfer.hours)].filter(Boolean).join('\n- ')}`,
     CHECK_FACTS(lang),
     sells ? askOnce(lang, offers) : serviceTrouble(lang),
     who && SECRET(lang),
     whichLanguage(lang, sells && offers),
+    tccSpeech(client, key, brand),
   ].filter(Boolean).join('\n');
 
   return {
-    key, vertical: v.key, label: a.label, name: `${brand} — ${a.label}`.slice(0, 100),
+    key, vertical: v.key, label: a.label, name: `${brand} — ${sahayak ? 'Sahayak | ' : ''}${a.label}`.slice(0, 100),
+    ...(sahayak ? { tccPronunciation: sahayak.pronunciation } : {}),
     category: a.category, createsLead: a.createsLead, template: a.template, terminate: longest(client, key),
     vars: a.vars, required: who ? a.vars : a.required, language: lang, systemPrompt: prompt,
     welcome: lang === 'english' ? first.english : first.hi, // what the engine says
