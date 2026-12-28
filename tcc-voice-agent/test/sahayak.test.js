@@ -41,7 +41,7 @@ test('every sentence Sahayak has in other words is found in the common script, a
 
 test('a caller who wants no message and no call is promised none', () => {
   const s = buildAgentSpec(own(), 'receptionist').systemPrompt;
-  assert.match(s, /CONTACT PERMISSION\./); assert.match(s, /A refusal overrides every script and FAQ/); assert.match(s, /follow-up mat karna/);
+  assert.match(s, /CONTACT PERMISSION\./); assert.match(s, /A refusal overrides every script and FAQ/); assert.match(s, /follow-up mat karna/); assert.match(s, /ONCE THEY HAVE SAID .*offer no call, no time, no WhatsApp/);
   assert.doesNotMatch(s, /So say that the team sends it/);
 });
 
@@ -51,6 +51,7 @@ test('the greeting asks who is there, so the script holds what the call is about
     assert.match(s.welcome, /क्या मेरी बात \{customer_name\} जी से हो रही है\?$/);
     for (const b of blanks) { assert.ok(!s.welcome.includes(`{${b}}`)); assert.ok(s.systemPrompt.includes(`{${b}}`), `${key}: {${b}}`); assert.ok(s.required.includes(b)); }
     assert.match(s.systemPrompt, /WHO IS ON THE LINE/);
+    assert.match(s.systemPrompt, /GREETING HAS ALREADY ASKED/);
   }
 });
 

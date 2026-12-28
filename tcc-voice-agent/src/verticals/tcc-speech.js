@@ -69,6 +69,11 @@ const last = {
   reactivation: "If identity is confirmed, ask whether the previous request is still open. If resolved, end warmly. Only if still open, ask what has changed."
 };
 
+// Two slips heard in practice calls: the question of the greeting asked a second time, and WhatsApp offered to somebody who
+// had just said "no follow-up".
+const ASKED = 'YOUR GREETING HAS ALREADY ASKED whether this is {customer_name}. "हाँ जी", "बोल रहा हूँ", "yes" is the yes: never ask it again, say at once why you are calling.';
+const NO_MEANS_NO = 'ONCE THEY HAVE SAID "follow-up मत करना", "message मत भेजना" or "सिर्फ़ जानकारी": for the rest of this call offer no call, no time, no WhatsApp, no list, and do not ask their name. Answer what they ask. At "ok" or "thank you" the call is over: call end_call.';
+
 // Sentences of the common script that Sahayak has in other words: [what stands there, what he has instead]. Each must be
 // found: test/sahayak.test.js fails when the common script changes and one of them no longer fits.
 const everywhere = [
@@ -100,5 +105,5 @@ export function tccOpening(client, key, brand, who) {
 export function tccSpeech(client, key, brand) {
   if (!tccSahayak(client, key, brand)) return '';
   const role = roles.get(key);
-  return [role[0], guide, role[1], ...together, last[key]].join('\n');
+  return [role[0], guide, role[1], ...together, last[key], key === 'receptionist' ? NO_MEANS_NO : ASKED].join('\n');
 }
